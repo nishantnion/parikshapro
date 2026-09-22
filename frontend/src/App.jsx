@@ -7,7 +7,7 @@ import Sidebar from './components/Sidebar';
 import { Dashboard, ScheduleExam, MyTests, Results, Contests, Study, Forum, AITutor, Profile, Billing, Notifications } from './pages/index';
 import ExamRoom from './pages/ExamRoom';
 import Admin from './pages/admin/index';
-import { Login, Register, ForgotPassword } from './pages/Auth';
+import { Login, Register, ForgotPassword, ResetPassword } from './pages/Auth';
 import './styles/global.css';
 
 function ProtectedRoute({ children }) {
@@ -57,6 +57,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><AppLayout><Dashboard /></AppLayout></ProtectedRoute>} />
           <Route path="/schedule" element={<ProtectedRoute><AppLayout><ScheduleExam /></AppLayout></ProtectedRoute>} />

@@ -54,8 +54,8 @@ body {
   overflow-y: auto;
   z-index: 50;
 }
-.main-content { flex: 1; overflow-y: auto; background: var(--bg); }
-.page-container { padding: 28px 32px; max-width: 1100px; }
+.main-content { flex: 1; overflow-y: auto; background: var(--bg); min-width: 0; }
+.page-container { padding: 28px 32px; width: 100%; }
 .page-title { font-family: 'Bebas Neue', sans-serif; font-size: 40px; letter-spacing: 2px; line-height: 1; }
 .page-sub { color: var(--muted); font-size: 15px; margin-top: 6px; }
 
@@ -89,7 +89,7 @@ body {
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; transition: all .2s; font-family: 'DM Sans', sans-serif; text-decoration: none; white-space: nowrap; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
-.btn-primary { background: var(--accent); color: #000; }
+.btn-primary { background: var(--accent); color: #000; border: 1px solid transparent; }
 .btn-primary:hover:not(:disabled) { background: #ffcc40; transform: translateY(-1px); }
 .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
 .btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }

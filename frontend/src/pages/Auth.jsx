@@ -1,8 +1,19 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
 import { authAPI } from '../api';
+
+const Eye = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+  </svg>
+);
+const EyeOff = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>
+  </svg>
+);
 
 const EXAMS = [
   { id: 'jee', icon: '⚙️', name: 'JEE' },
@@ -20,6 +31,7 @@ export function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: '', password: '' });
+  const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -66,7 +78,12 @@ export function Login() {
           </div>
           <div className="form-group">
             <label className="label">Password</label>
-            <input className="input" type="password" placeholder="Your password" value={form.password} onChange={e => set('password', e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+            <div style={{ position: 'relative' }}>
+              <input className="input" type={showPw ? 'text' : 'password'} placeholder="Your password" value={form.password} onChange={e => set('password', e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSubmit()} style={{ paddingRight: 40 }} />
+              <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
+                {showPw ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
           </div>
 
           <div style={{ textAlign: 'right', marginBottom: 16 }}>
@@ -101,6 +118,7 @@ export function Register() {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({ name: '', email: '', password: '', target_exams: ['jee'], referral_code: '' });
+  const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -154,7 +172,12 @@ export function Register() {
           <div className="grid-2">
             <div className="form-group">
               <label className="label">Password *</label>
-              <input className="input" type="password" placeholder="Min 6 chars" value={form.password} onChange={e => set('password', e.target.value)} />
+              <div style={{ position: 'relative' }}>
+                <input className="input" type={showPw ? 'text' : 'password'} placeholder="Min 6 chars" value={form.password} onChange={e => set('password', e.target.value)} style={{ paddingRight: 40 }} />
+                <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
+                  {showPw ? <EyeOff /> : <Eye />}
+                </button>
+              </div>
             </div>
             <div className="form-group">
               <label className="label">Referral Code (optional)</label>
@@ -248,6 +271,86 @@ export function OTPVerify({ email, onSuccess }) {
           <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
             OTP valid for 10 minutes. Check spam folder too.
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── RESET PASSWORD ────────────────────────────────────────────────────────────
+export function ResetPassword() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get('token');
+  const [form, setForm] = useState({ password: '', confirm: '' });
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!token) { toast.error('Invalid or missing reset token'); return; }
+    if (form.password.length < 6) { toast.error('Password must be at least 6 characters'); return; }
+    if (form.password !== form.confirm) { toast.error('Passwords do not match'); return; }
+    setLoading(true);
+    try {
+      await authAPI.resetPassword({ token, password: form.password });
+      setDone(true);
+      toast.success('Password reset successfully!');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Reset failed. The link may have expired.');
+    }
+    setLoading(false);
+  };
+
+  if (!token) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+        <div className="card" style={{ textAlign: 'center', maxWidth: 400, width: '100%' }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>❌</div>
+          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>INVALID LINK</div>
+          <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 20 }}>This reset link is invalid or has expired.</div>
+          <Link to="/forgot-password" className="btn btn-primary btn-full">Request a new link</Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+      <div style={{ width: '100%', maxWidth: 400 }}>
+        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 44, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+        </div>
+        <div className="card" style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>🔐</div>
+          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>RESET PASSWORD</div>
+          {done ? (
+            <>
+              <div style={{ color: 'var(--green)', fontSize: 15, margin: '16px 0' }}>✅ Password updated successfully!</div>
+              <button className="btn btn-primary btn-full" onClick={() => navigate('/login')}>Go to Login →</button>
+            </>
+          ) : (
+            <>
+              <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 20 }}>Enter your new password below</div>
+              <div className="form-group" style={{ textAlign: 'left' }}>
+                <label className="label">New Password</label>
+                <div style={{ position: 'relative' }}>
+                  <input className="input" type={showPw ? 'text' : 'password'} placeholder="Min 6 characters" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} style={{ paddingRight: 40 }} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+                  <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
+                    {showPw ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+              </div>
+              <div className="form-group" style={{ textAlign: 'left' }}>
+                <label className="label">Confirm New Password</label>
+                <input className="input" type={showPw ? 'text' : 'password'} placeholder="Repeat password" value={form.confirm} onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+              </div>
+              <button className="btn btn-primary btn-full btn-lg" onClick={handleSubmit} disabled={loading || !form.password || !form.confirm} style={{ marginTop: 8 }}>
+                {loading ? '⏳ Resetting...' : '🔐 Reset Password'}
+              </button>
+              <div style={{ marginTop: 16 }}><Link to="/login" style={{ color: 'var(--muted)', fontSize: 13, textDecoration: 'none' }}>← Back to login</Link></div>
+            </>
+          )}
         </div>
       </div>
     </div>
