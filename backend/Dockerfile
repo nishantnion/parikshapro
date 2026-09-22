@@ -1,4 +1,4 @@
-# Used by Koyeb (production backend) and portable to any container host.
+# Used by Northflank (both backends) and portable to any container host.
 FROM node:20-alpine
 
 WORKDIR /app

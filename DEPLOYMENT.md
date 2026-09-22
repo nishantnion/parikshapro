@@ -8,7 +8,7 @@ mein rakho — India se sabse kam latency.
 | Layer | Test (staging) | Production |
 |---|---|---|
 | Frontend | Vercel project `parikshapro-test` → branch `staging` | Vercel project `parikshapro` → branch `master` |
-| Backend | Render free web service → branch `staging` | Koyeb free service → branch `master` |
+| Backend | Northflank service `parikshapro-test-api` → branch `staging` | Northflank service `parikshapro-api` → branch `master` |
 | Database | TiDB Cloud cluster `parikshapro-test` | TiDB Cloud cluster `parikshapro-prod` |
 | Repo | `github.com/nishantnion/parikshapro` | same |
 
@@ -19,12 +19,15 @@ mein rakho — India se sabse kam latency.
 | Service | Free limit | Catch |
 |---|---|---|
 | Vercel Hobby | 100 GB bandwidth/month | Commercial use technically Pro-only; early stage ke liye theek |
-| Koyeb free | 1 service, 512 MB RAM, 0.1 vCPU | 1 ghante idle ke baad sleep — uptime pinger se awake rakhenge |
-| Render free | 750 instance-hours/month, 512 MB | 15 min idle ke baad sleep, wapas jaagne mein ~50 sec |
+| Northflank Sandbox | **2 services, always-on (koi sleep nahi)**, 1 DB, 2 cron jobs | Card verification chahiye; Sandbox chhota hai, teesri service = paid |
 | TiDB Cloud Starter | 5 GiB storage, 50M RU/month, 5 clusters | MySQL 8 compatible (100% MySQL nahi), idle par cold start |
 
-Isliye **cron jobs sirf production par ON hain** (`ENABLE_CRON=true`). Test instance sota
-rehta hai, to uspar cron `false` — warna reminder emails random time par fire honge.
+> **Koyeb ab option nahi hai** — Feb 2026 mein Mistral AI ne acquire kar liya aur free
+> Starter tier naye users ke liye band kar diya. Northflank uski jagah use kar rahe hain,
+> aur wo behtar hai: 2 services, dono always-on.
+
+**Cron jobs sirf production par ON hain** (`ENABLE_CRON=true`). Test env par `false` —
+warna reminder emails test data par real users ko chale jayenge.
 
 ---
 
@@ -55,24 +58,33 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 Ye 3 baar chalao (JWT_SECRET, JWT_REFRESH_SECRET, ADMIN_SECRET) — har environment ke liye alag.
 
-## Step 3 — Production backend (Koyeb)
+## Step 3 & 4 — Dono backends (Northflank)
 
-1. [koyeb.com](https://www.koyeb.com) → GitHub se sign up → card verify (charge nahi hota).
-2. **Create Service** → **GitHub** → repo `nishantnion/parikshapro` → branch `master`.
-3. Builder: **Dockerfile**, Dockerfile location `backend/Dockerfile`, work directory `backend`.
-4. Instance: **Free (nano)**, region **Singapore**, port **5000**, health check path `/api/health`.
-5. Environment variables — neeche wali reference table, Production column.
-6. Deploy. URL milega: `https://parikshapro-<org>.koyeb.app`
+Sandbox plan mein exactly 2 services milti hain — ek production, ek test. Dono same
+tarike se banti hain, bas branch aur env vars alag:
 
-## Step 4 — Test backend (Render)
+1. [northflank.com](https://northflank.com) → **Sign up with GitHub** → card verify
+   (Sandbox par charge nahi hota, sirf anti-abuse verification).
+2. **Create Project** → naam `parikshapro` → region **Asia** (Singapore ke sabse paas).
+3. **Create Service → Combined (build + deploy)**:
 
-1. [render.com](https://render.com) → GitHub se sign up.
-2. **New → Blueprint** → repo select karo → Render repo ka `render.yaml` padhega.
-3. Jo secrets maange (`sync: false` wale), Test column ki values daalo.
-4. Deploy. URL: `https://parikshapro-test-api.onrender.com`
+| Setting | Production | Test |
+|---|---|---|
+| Service name | `parikshapro-api` | `parikshapro-test-api` |
+| Repository | `nishantnion/parikshapro` | same |
+| Branch | `master` | `staging` |
+| Build type | **Dockerfile** | Dockerfile |
+| Dockerfile path | `/backend/Dockerfile` | `/backend/Dockerfile` |
+| Build context | `/backend` | `/backend` |
+| Port | `5000` (HTTP, public) | `5000` (HTTP, public) |
+| Health check | `/api/health` | `/api/health` |
+| Env vars | reference table, Production column | Test column |
 
-> Blueprint use nahi karna? **New → Web Service**, root directory `backend`,
-> build `npm ci`, start `node server.js`, plan Free — aur env vars manually.
+4. Deploy. URL milega: `https://<service>--<project>--<org>.code.run`
+
+> **Fallback:** card nahi dena chahte to test backend Render free par daal sakte ho —
+> `render.yaml` repo mein already hai (**New → Blueprint**). Render 15 min idle par sota
+> hai aur 750 instance-hours/month deta hai, isliye production ke liye theek nahi.
 
 ## Step 5 — Frontends (Vercel, 2 projects)
 
@@ -83,7 +95,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | Project name | `parikshapro` | `parikshapro-test` |
 | Root directory | `frontend` | `frontend` |
 | Production branch | `master` | `staging` |
-| `VITE_API_URL` | `https://<koyeb-url>/api` | `https://parikshapro-test-api.onrender.com/api` |
+| `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
 | `VITE_RAZORPAY_KEY` | `rzp_live_...` | `rzp_test_...` |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
@@ -96,8 +108,8 @@ Dusre project ke liye: Settings → Git → **Production Branch** = `staging`.
 
 Frontend deploy hone ke baad backend ka `FRONTEND_URL` update karo, warna CORS block karega:
 
-- Koyeb (prod) → `FRONTEND_URL=https://parikshapro.vercel.app`
-- Render (test) → `FRONTEND_URL=https://parikshapro-test.vercel.app`
+- Northflank `parikshapro-api` (prod) → `FRONTEND_URL=https://parikshapro.vercel.app`
+- Northflank `parikshapro-test-api` (test) → `FRONTEND_URL=https://parikshapro-test.vercel.app`
 
 Comma se multiple origins bhi chalte hain: `https://a.vercel.app,https://parikshapro.in`
 
@@ -105,7 +117,11 @@ Comma se multiple origins bhi chalte hain: `https://a.vercel.app,https://pariksh
 
 Pehli baar production par:
 
-1. Koyeb env mein temporarily `DB_SYNC=alter` set karo → redeploy → logs mein
+> **Ye ho chuka hai** — dono TiDB clusters par schema sync aur seed local se chala diya gaya
+> hai (17 tables, 11 exam categories, admin user, 5 sample contests). Neeche sirf reference
+> ke liye hai, agar dobara karna pade.
+
+1. Service ke env mein temporarily `DB_SYNC=alter` set karo → redeploy → logs mein
    `✅ Tables synced (alter)` dikhega → wapas `DB_SYNC=none` kar do.
 2. Seed (exam categories + admin user) local se production DB par chalao:
    ```bash
@@ -116,22 +132,22 @@ Pehli baar production par:
 
 Test env par `DB_SYNC=alter` chhod sakte ho, wahan data throwaway hai.
 
-## Step 8 — Production ko jagaye rakho
+## Step 8 — Monitoring
 
-Koyeb free 1 ghante idle par sleep karta hai, aur sota hua server cron nahi chalata.
+Northflank always-on hai, to jagaye rakhne wali jugaad ki zarurat nahi. Lekin alert phir
+bhi chahiye — backend gire to pata chalna chahiye, students ke complain karne se pehle.
 
 [uptimerobot.com](https://uptimerobot.com) (free) → **New Monitor** → HTTP(s) →
-URL `https://<koyeb-url>/api/health` → interval **5 minutes**.
+URL `https://<production-url>/api/health` → interval **5 minutes** → apna email daalo.
 
-Bonus: backend down ho to email alert bhi mil jayega. Test env par pinger mat lagana —
-Render ke 750 free hours khatam ho jayenge.
+Ye sirf alerting ke liye hai, keep-alive ke liye nahi.
 
 ## Step 9 — Razorpay webhooks
 
 Razorpay Dashboard → Settings → Webhooks → har environment ke liye alag:
 
-- Test: `https://parikshapro-test-api.onrender.com/api/payments/webhook` (test mode keys)
-- Prod: `https://<koyeb-url>/api/payments/webhook` (live mode keys)
+- Test: `https://<test-service-url>/api/payments/webhook` (test mode keys)
+- Prod: `https://<production-url>/api/payments/webhook` (live mode keys)
 
 Webhook secret ko dono jagah `RAZORPAY_WEBHOOK_SECRET` mein daalo.
 
@@ -143,8 +159,8 @@ Webhook secret ko dono jagah `RAZORPAY_WEBHOOK_SECRET` mein daalo.
 |---|---|---|---|
 | CNAME | `@` / `www` | Vercel ka target | `parikshapro.in` |
 | CNAME | `test` | Vercel ka target | `test.parikshapro.in` |
-| CNAME | `api` | Koyeb ka target | `api.parikshapro.in` |
-| CNAME | `api-test` | Render ka target | `api-test.parikshapro.in` |
+| CNAME | `api` | Northflank prod service ka target | `api.parikshapro.in` |
+| CNAME | `api-test` | Northflank test service ka target | `api-test.parikshapro.in` |
 
 Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke redeploy karo.
 
@@ -152,11 +168,11 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 
 ## Environment variables reference
 
-| Variable | Test (Render) | Production (Koyeb) |
+| Variable | Test | Production |
 |---|---|---|
 | `NODE_ENV` | `production` | `production` |
 | `APP_ENV` | `test` | `production` |
-| `PORT` | Render khud deta hai | `5000` |
+| `PORT` | `5000` | `5000` |
 | `FRONTEND_URL` | test frontend URL | prod frontend URL |
 | `ALLOW_VERCEL_PREVIEWS` | `true` | `false` |
 | `SERVE_FRONTEND` | `false` | `false` |
@@ -180,8 +196,8 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 |---|---|
 | Frontend par network error, console mein CORS | Backend ka `FRONTEND_URL` frontend URL se match nahi kar raha (trailing slash hata do) |
 | `ECONNREFUSED` / `Access denied` deploy logs mein | `DB_SSL=true` missing, ya TiDB password galat |
-| Pehli request 50 sec leti hai | Render free ka cold start — normal |
-| Reminder emails nahi aa rahe | `ENABLE_CRON=true` hai? UptimeRobot pinger chal raha hai? |
+| Pehli query slow (~2-3 sec) | TiDB Starter ka cold start — normal, app server nahi sota |
+| Reminder emails nahi aa rahe | `ENABLE_CRON=true` hai? Service logs mein `⏱️ Cron jobs enabled` dikha? |
 | Uploads redeploy ke baad gayab | Container disk ephemeral hai — Cloudinary/S3 par shift karna padega |
 | Razorpay webhook fail | Webhook URL galat env par point kar raha, ya secret mismatch |
 
@@ -190,7 +206,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 Ye setup permanently free hai. Paise tab lagenge jab:
 - TiDB 5 GiB storage ya 50M RU/month cross ho (hazaaron active users ke baad)
 - Vercel 100 GB bandwidth cross ho
-- Ya aap Render/Koyeb ka sleep hatana chaho (~$5–7/month per service)
+- Northflank Sandbox ki 2-service limit cross ho, ya service ko zyada RAM chahiye ho
 
 Us stage par sabse sasta upgrade: Hetzner CPX11 VPS (~₹450/month) par dono env +
 apna MySQL — ya Oracle Cloud Always Free ARM VM (free, lekin khud maintain karna padega).

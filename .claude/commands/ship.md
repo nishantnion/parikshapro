@@ -14,7 +14,7 @@ description: Staging ko production par promote karo, verification ke saath
 2. **Confirm** — mujhe ye summary dikhao aur **mera "haan" lo**. Bina confirmation ke
    production par kuch mat bhejo.
 
-3. **Promote** — `staging` ko `master` mein merge karo, push karo. Koyeb (backend) aur
+3. **Promote** — `staging` ko `master` mein merge karo, push karo. Northflank (backend) aur
    Vercel (frontend) apne aap deploy karenge.
 
 4. **Verify** — production `/api/health` curl karo, confirm karo `app_env: production` aa
@@ -22,6 +22,6 @@ description: Staging ko production par promote karo, verification ke saath
    load karke ek core flow check karo.
 
 5. **Report** — kya ship hua, health check ka actual output, aur rollback ka exact step
-   (Koyeb/Vercel dono previous deployment rakhte hain).
+   (Northflank/Vercel dono previous deployment rakhte hain).
 
 Agar kuch bhi toota — pehle rollback, baad mein debug. Production par hurried patch mat karo.

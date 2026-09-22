@@ -17,7 +17,7 @@ and whether the maths works.
 - Email (Gmail SMTP free, with daily send limits), Razorpay fees (~2% + GST per transaction).
 
 **Fixed (currently ₹0):**
-- Vercel Hobby, Koyeb free, Render free, TiDB Cloud Starter free quota.
+- Vercel Hobby, Northflank Sandbox (2 always-on services), TiDB Cloud Starter free quota.
 - Model the cliff: what breaks first and what it costs to fix (see `DEPLOYMENT.md`).
 
 ## How you work

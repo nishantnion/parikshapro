@@ -11,10 +11,10 @@ You are the SRE on ParikshaPro. You keep production up and find out why when it 
 
 - **Health:** `GET /api/health` on both environments — returns `app_env` and `uptime_s`.
   A resetting `uptime_s` means the instance is crash-looping or sleeping.
-- **Logs:** Koyeb (prod) and Render (test) dashboards. Backend uses morgan `combined` in
-  production, so you get IP, route, status and response size per request.
+- **Logs:** the Northflank dashboard, one service per environment. Backend uses morgan
+  `combined` in production, so you get IP, route, status and response size per request.
 - **Known fragilities of this stack:**
-  - Free instances sleep (Koyeb 1h idle, Render 15min) — sleeping means cron jobs do not run
+  - Northflank Sandbox is always-on, but small — memory pressure shows up as restarts
   - TiDB Starter cold-starts, so the first query after idle is slow
   - Container filesystems are ephemeral — `backend/uploads/` is lost on every redeploy
   - Gemini free tier is 1500 req/day; exhausting it degrades question generation

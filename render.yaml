@@ -1,5 +1,7 @@
-# Render blueprint — TEST backend only.
-# Production backend runs on Koyeb (see DEPLOYMENT.md); the frontends are on Vercel.
+# Render blueprint — FALLBACK for the test backend only.
+# Both backends normally run on Northflank (2 always-on Sandbox services); keep this for
+# the case where Northflank's card verification is a blocker. See DEPLOYMENT.md.
+# Note: Render free sleeps after 15 min idle and caps at 750 instance-hours/month.
 # Secrets are marked sync:false, so Render prompts for them instead of storing
 # them in git.
 services:

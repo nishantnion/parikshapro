@@ -25,8 +25,8 @@ npm run build:frontend       # production build
 
 | | Branch | Frontend | Backend | DB |
 |---|---|---|---|---|
-| Test | `staging` | Vercel | Render (free, sleeps) | TiDB test cluster |
-| Production | `master` | Vercel | Koyeb (free) | TiDB prod cluster |
+| Test | `staging` | Vercel | Northflank (free, always-on) | TiDB test cluster |
+| Production | `master` | Vercel | Northflank (free, always-on) | TiDB prod cluster |
 
 Setup, env vars aur troubleshooting: [DEPLOYMENT.md](DEPLOYMENT.md).
 
