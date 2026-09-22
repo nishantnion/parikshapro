@@ -1,17 +1,32 @@
 const { Sequelize } = require('sequelize');
 require('dotenv').config();
 
+// Managed MySQL (TiDB Cloud, Aiven, PlanetScale) only accepts TLS connections.
+// Set DB_SSL=true in every hosted environment; leave it off for local MySQL.
+const useSSL = String(process.env.DB_SSL).toLowerCase() === 'true';
+
 const sequelize = new Sequelize(
   process.env.DB_NAME || 'parikshapro',
   process.env.DB_USER || 'root',
   process.env.DB_PASSWORD || null,
   {
     host: process.env.DB_HOST || 'localhost',
-    port: process.env.DB_PORT || 3306,
+    port: Number(process.env.DB_PORT) || 3306,
     dialect: 'mysql',
     logging: process.env.NODE_ENV === 'development' ? console.log : false,
-    pool: { max: 10, min: 0, acquire: 30000, idle: 10000 },
+    // Free DB tiers cap connections — keep the pool small on hosted envs
+    pool: {
+      max: Number(process.env.DB_POOL_MAX) || 10,
+      min: 0,
+      acquire: 30000,
+      idle: 10000,
+    },
     define: { timestamps: true, underscored: true },
+    dialectOptions: useSSL
+      ? { ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true } }
+      : {},
+    // Serverless DBs cold-start; a dropped first connection shouldn't kill boot
+    retry: { max: 3 },
   }
 );
 

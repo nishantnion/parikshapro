@@ -11,12 +11,33 @@ const cron = require('node-cron');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Render/Koyeb terminate TLS at their proxy. Without this, express-rate-limit
+// sees the proxy IP for every request and its X-Forwarded-For check throws.
+app.set('trust proxy', 1);
+
+// FRONTEND_URL accepts a comma-separated list so prod + test frontends can
+// share a backend during testing.
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
+  .split(',')
+  .map(o => o.trim().replace(/\/$/, ''))
+  .filter(Boolean)
+  .concat(['http://localhost:3000', 'http://localhost:5173']);
+
 // ── MIDDLEWARE ────────────────────────────────────────────────────────────────
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
-app.use(morgan('dev'));
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(cors({
-  origin: [process.env.FRONTEND_URL || 'http://localhost:3000', 'http://localhost:5173'],
+  origin: (origin, cb) => {
+    // No origin = server-to-server, curl or the Razorpay webhook
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) return cb(null, true);
+    // Vercel preview deploys get a new URL per commit — allow them on test only
+    if (process.env.ALLOW_VERCEL_PREVIEWS === 'true' && /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)) return cb(null, true);
+    // Refuse by omitting the CORS headers — throwing here would turn every
+    // stray origin into a 500 with a stack trace in the logs.
+    console.warn(`CORS blocked: ${origin}`);
+    return cb(null, false);
+  },
   credentials: true,
 }));
 
@@ -56,10 +77,19 @@ app.use('/api/tutor', tutorRouter);
 app.use('/api/admin', adminRouter);
 
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
-app.get('/api/health', (req, res) => res.json({ status: 'ok', timestamp: new Date(), env: process.env.NODE_ENV }));
+// Also the keep-alive target for the uptime pinger, so keep it cheap (no DB hit).
+app.get('/api/health', (req, res) => res.json({
+  status: 'ok',
+  timestamp: new Date(),
+  env: process.env.NODE_ENV,
+  app_env: process.env.APP_ENV || 'local',
+  uptime_s: Math.round(process.uptime()),
+}));
 
-// ── SERVE FRONTEND IN PRODUCTION ──────────────────────────────────────────────
-if (process.env.NODE_ENV === 'production') {
+// ── SERVE FRONTEND (only when the backend also hosts the SPA) ─────────────────
+// On Vercel the frontend is separate, so this stays off — otherwise unknown
+// routes 500 trying to read a frontend/dist that was never built here.
+if (process.env.SERVE_FRONTEND === 'true') {
   app.use(express.static(path.join(__dirname, '../frontend/dist')));
   app.use((req, res) => res.sendFile(path.join(__dirname, '../frontend/dist/index.html')));
 }
@@ -77,12 +107,30 @@ const startServer = async () => {
   try {
     await sequelize.authenticate();
     console.log('✅ MySQL connected');
-    await sequelize.sync({ alter: true });
-    console.log('✅ Tables synced');
+
+    // DB_SYNC: alter (dev/test default) | sync | none (production default).
+    // alter rewrites live tables, so production runs it deliberately, not on
+    // every boot.
+    const syncMode = process.env.DB_SYNC || (process.env.NODE_ENV === 'production' ? 'none' : 'alter');
+    if (syncMode === 'alter') {
+      await sequelize.sync({ alter: true });
+      console.log('✅ Tables synced (alter)');
+    } else if (syncMode === 'sync') {
+      await sequelize.sync();
+      console.log('✅ Tables synced');
+    } else {
+      console.log('ℹ️  DB_SYNC=none — schema left untouched');
+    }
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
+    // Off by default on a sleeping test instance (ENABLE_CRON=false) so it
+    // never fires reminder emails at real users.
+    const cronEnabled = process.env.ENABLE_CRON !== 'false';
+    const schedule = (expr, fn) => { if (cronEnabled) cron.schedule(expr, fn); };
+    console.log(cronEnabled ? '⏱️  Cron jobs enabled' : '⏸️  Cron jobs disabled (ENABLE_CRON=false)');
+
     // Check scheduled exams every 5 minutes
-    cron.schedule('*/5 * * * *', async () => {
+    schedule('*/5 * * * *', async () => {
       try {
         const { ScheduledExam, Notification, User } = require('./models');
         const now = new Date();
@@ -115,7 +163,7 @@ const startServer = async () => {
     });
 
     // Purge expired question cache rows every hour
-    cron.schedule('0 * * * *', async () => {
+    schedule('0 * * * *', async () => {
       try {
         const { QuestionCache } = require('./models');
         const deleted = await QuestionCache.destroy({ where: { expires_at: { [require('sequelize').Op.lt]: new Date() } } });
@@ -124,7 +172,7 @@ const startServer = async () => {
     });
 
     // Contest status updates every minute
-    cron.schedule('* * * * *', async () => {
+    schedule('* * * * *', async () => {
       try {
         const { Contest } = require('./models');
         const now = new Date();
@@ -142,11 +190,20 @@ const startServer = async () => {
       } catch (e) {}
     });
 
-    app.listen(PORT, () => {
+    // 0.0.0.0 — container platforms route to the published port, not localhost
+    const server = app.listen(PORT, '0.0.0.0', () => {
       console.log(`\n🚀 ParikshaPro backend running on port ${PORT}`);
       console.log(`📡 Health: http://localhost:${PORT}/api/health`);
-      console.log(`🌍 Mode: ${process.env.NODE_ENV}`);
+      console.log(`🌍 Mode: ${process.env.NODE_ENV} / ${process.env.APP_ENV || 'local'}`);
     });
+
+    // Platforms send SIGTERM on redeploy — finish in-flight requests first
+    const shutdown = (signal) => {
+      console.log(`\n${signal} received — shutting down`);
+      server.close(() => sequelize.close().finally(() => process.exit(0)));
+      setTimeout(() => process.exit(1), 10000).unref();
+    };
+    ['SIGTERM', 'SIGINT'].forEach(sig => process.on(sig, () => shutdown(sig)));
   } catch (err) {
     console.error('❌ Failed to start:', err.message);
     process.exit(1);
