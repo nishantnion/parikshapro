@@ -5,6 +5,10 @@ const { generateExamPaper, analyzePerformance, getAIDifficulty } = require('../u
 const { sendMail, emailTemplates } = require('../utils/email');
 const { Op } = require('sequelize');
 
+// Smallest paper size, used for every generation while exam access is
+// allow-listed (users.test_mode). Keeps AI spend predictable.
+const TEST_MODE_QUESTIONS = Number(process.env.TEST_MODE_QUESTIONS) || 15;
+
 const EXAM_CONFIGS = {
   // JEE Main — 90Q, 3 hours, +4/-1
   jee: { name: 'JEE Main', sections: [{ name: 'Physics', count: 30 }, { name: 'Chemistry', count: 30 }, { name: 'Mathematics', count: 30 }], duration: 180, marking: { correct: 4, wrong: -1 } },
@@ -31,8 +35,19 @@ const EXAM_CONFIGS = {
 };
 
 // ── GET CATEGORIES ────────────────────────────────────────────────────────────
+// Field names here must match what the UI reads (total_questions /
+// duration_minutes / marking_scheme) — a mismatch renders blank cards.
 router.get('/categories', async (req, res) => {
-  res.json({ categories: Object.entries(EXAM_CONFIGS).map(([id, cfg]) => ({ id, ...cfg })) });
+  res.json({
+    categories: Object.entries(EXAM_CONFIGS).map(([id, cfg]) => ({
+      id,
+      name: cfg.name,
+      sections: cfg.sections,
+      total_questions: cfg.sections.reduce((a, s) => a + s.count, 0),
+      duration_minutes: cfg.duration,
+      marking_scheme: cfg.marking,
+    })),
+  });
 });
 
 // ── SCHEDULE EXAM ─────────────────────────────────────────────────────────────
@@ -40,6 +55,10 @@ router.post('/schedule', auth, async (req, res) => {
   try {
     const { exam_category_id, difficulty, num_questions, language, scheduled_at } = req.body;
     const user = req.user;
+
+    if (!user.test_mode) {
+      return res.status(403).json({ error: 'Exam generation is open to test accounts only right now. Ask the admin to enable it for your email.' });
+    }
 
     if (user.tests_remaining <= 0) {
       return res.status(402).json({ error: 'No tests remaining. Please upgrade your plan.' });
@@ -55,7 +74,9 @@ router.post('/schedule', auth, async (req, res) => {
       user_id: user.id,
       exam_category_id,
       difficulty: difficulty || 'Medium',
-      num_questions: num_questions || config.sections.reduce((a, s) => a + s.count, 0),
+      // While test mode is the gate, every paper is the smallest size —
+      // a full paper costs ~5x the tokens and there is no budget for it yet.
+      num_questions: TEST_MODE_QUESTIONS,
       language: language || 'en',
       scheduled_at: scheduledDate,
       expires_at: expiresAt,
@@ -108,6 +129,8 @@ router.delete('/scheduled/:id', auth, async (req, res) => {
 router.post('/:id/start', auth, async (req, res) => {
   try {
     const user = await User.findByPk(req.user.id);
+    // Re-checked here, not just at schedule time — access can be revoked between the two
+    if (!user.test_mode) return res.status(403).json({ error: 'Exam generation is open to test accounts only right now.' });
     if (user.tests_remaining <= 0) return res.status(402).json({ error: 'No tests remaining' });
 
     const scheduled = await ScheduledExam.findOne({ where: { id: req.params.id, user_id: user.id } });

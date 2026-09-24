@@ -59,9 +59,11 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // ── RATE LIMITING ─────────────────────────────────────────────────────────────
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 200, message: { error: 'Too many requests' } });
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { error: 'Too many auth attempts' } });
-const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: 5, message: { error: 'AI rate limit exceeded' } });
+// Configurable so limits can differ per environment and so load tests can run
+// against a copy without being throttled by the limiter itself.
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.RATE_LIMIT_MAX) || 200, message: { error: 'Too many requests' } });
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 10, message: { error: 'Too many auth attempts' } });
+const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: Number(process.env.AI_RATE_LIMIT_MAX) || 5, message: { error: 'AI rate limit exceeded' } });
 
 app.use('/api/', limiter);
 app.use('/api/auth/login', authLimiter);

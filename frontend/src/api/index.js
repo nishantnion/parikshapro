@@ -2,7 +2,9 @@ import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-const api = axios.create({ baseURL: API_BASE, timeout: 60000 });
+// 2 minutes: exam generation runs several AI calls in parallel (~25s typical),
+// and a retried chunk can push past a 60s ceiling.
+const api = axios.create({ baseURL: API_BASE, timeout: 120000 });
 
 // Attach token to every request
 api.interceptors.request.use(config => {

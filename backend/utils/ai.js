@@ -1,7 +1,16 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Anthropic = require('@anthropic-ai/sdk');
 
-const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';
+const CLAUDE_MODEL = 'claude-haiku-4-5';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+
+// A full paper is 75-270 questions. Generating them in one call needs 30-70k
+// output tokens and takes minutes, which no HTTP request should wait for — so
+// questions are generated in parallel chunks and stitched back together.
+// Measured: ~370 output tokens per question (English, with solution).
+const QUESTIONS_PER_CHUNK = Number(process.env.AI_CHUNK_SIZE) || 15;
+const TOKENS_PER_QUESTION = 600;
+const MAX_PARALLEL_CHUNKS = Number(process.env.AI_MAX_PARALLEL) || 5;
 // Cache TTL: exam papers cached for 6 hours, study notes for 24 hours
 const EXAM_CACHE_TTL_MS  = 6  * 60 * 60 * 1000;
 const NOTE_CACHE_TTL_MS  = 24 * 60 * 60 * 1000;
@@ -9,7 +18,7 @@ const NOTE_CACHE_TTL_MS  = 24 * 60 * 60 * 1000;
 const getGemini = () => {
   if (!process.env.GEMINI_API_KEY) return null;
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-  return genAI.getGenerativeModel({ model: 'gemini-2.0-flash-lite' });
+  return genAI.getGenerativeModel({ model: GEMINI_MODEL });
 };
 
 const getClaude = () => {
@@ -17,10 +26,17 @@ const getClaude = () => {
   return new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 };
 
-// Parse JSON from AI response — strips markdown fences if present
+// Parse JSON from an AI response. Strips markdown fences, and escapes stray
+// backslashes — maths and chemistry questions come back full of LaTeX
+// (\frac, \times, \alpha) which is invalid JSON as written.
 const parseJSON = (text) => {
   const clean = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
-  return JSON.parse(clean);
+  try {
+    return JSON.parse(clean);
+  } catch {
+    const repaired = clean.replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, '\\\\');
+    return JSON.parse(repaired);
+  }
 };
 
 // ── CACHE HELPERS ─────────────────────────────────────────────────────────────
@@ -56,10 +72,20 @@ const setCache = async (key, data, ttlMs) => {
 
 // ── GEMINI CALL ───────────────────────────────────────────────────────────────
 
-const callGemini = async (prompt) => {
+const callGemini = async (prompt, maxTokens, json) => {
   const model = getGemini();
   if (!model) throw new Error('No Gemini key');
-  const result = await model.generateContent(prompt);
+  const result = await model.generateContent({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      ...(maxTokens ? { maxOutputTokens: maxTokens } : {}),
+      ...(json ? { responseMimeType: 'application/json' } : {}),
+    },
+  });
+  // A truncated response still returns 200 — parsing it would throw something
+  // unhelpful further down, so fail here where the cause is obvious.
+  const finish = result.response.candidates?.[0]?.finishReason;
+  if (finish && finish !== 'STOP') throw new Error(`Gemini stopped early: ${finish}`);
   return result.response.text();
 };
 
@@ -68,23 +94,47 @@ const callGemini = async (prompt) => {
 const callClaude = async ({ system, userPrompt, maxTokens }) => {
   const client = getClaude();
   if (!client) throw new Error('No Claude key');
-  const response = await client.messages.create({
+  const params = {
     model: CLAUDE_MODEL,
     max_tokens: maxTokens,
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: userPrompt }],
-  });
-  return response.content[0].text;
+  };
+  // Long generations must stream, or the request can outlive the HTTP timeout
+  const response = maxTokens > 8000
+    ? await client.messages.stream(params).finalMessage()
+    : await client.messages.create(params);
+
+  if (response.stop_reason === 'max_tokens') throw new Error('Claude response truncated at max_tokens');
+  const text = response.content.find(b => b.type === 'text')?.text;
+  if (!text) throw new Error(`Claude returned no text (stop_reason: ${response.stop_reason})`);
+  return text;
 };
 
-// Try Gemini first, fall back to Claude if Gemini fails or is unavailable
-const callAI = async ({ prompt, system, maxTokens }) => {
+// Gemini first (free tier), Claude as fallback when it fails or is unavailable
+const callAI = async ({ prompt, system, maxTokens, json = false }) => {
   try {
-    return await callGemini(prompt);
+    return await callGemini(prompt, maxTokens, json);
   } catch (geminiErr) {
-    console.warn('[AI] Gemini failed, falling back to Claude:', geminiErr.message);
+    console.warn(`[AI] Gemini (${GEMINI_MODEL}) failed, falling back to Claude:`, geminiErr.message);
     return await callClaude({ system, userPrompt: prompt, maxTokens });
   }
+};
+
+// Run tasks with a concurrency cap — unbounded parallelism would trip the
+// providers' per-minute rate limits on a free tier.
+const runWithLimit = async (items, limit, fn) => {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await fn(items[i]);
+      }
+    })
+  );
+  return results;
 };
 
 // ── GENERATE EXAM PAPER ───────────────────────────────────────────────────────
@@ -108,49 +158,98 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
 
   const system = 'You are an expert Indian competitive exam paper setter with 20 years of experience. Return ONLY valid JSON, no markdown, no explanation outside JSON.';
 
-  const prompt = `Generate a complete ${examName} mock test with EXACTLY ${totalQ} questions.
+  const bilingual = language === 'hi';
+  const tokensPerQuestion = TOKENS_PER_QUESTION * (bilingual ? 2 : 1);
 
-Exam specifications:
-- Sections: ${JSON.stringify(sections)}
+  // One call per chunk, several chunks in flight — a 75-question paper in a
+  // single call is ~28k output tokens and takes minutes.
+  const chunks = [];
+  for (const s of sections) {
+    const parts = Math.ceil(s.count / QUESTIONS_PER_CHUNK);
+    for (let p = 0; p < parts; p++) {
+      chunks.push({
+        section: s.name,
+        count: Math.min(QUESTIONS_PER_CHUNK, s.count - p * QUESTIONS_PER_CHUNK),
+        part: p + 1,
+        parts,
+      });
+    }
+  }
+
+  const chunkPrompt = ({ section, count, part, parts }) => `Generate EXACTLY ${count} ${examName} exam questions for the section "${section}".
+
 - Difficulty: ${difficulty}
 - Marking scheme: +${markingScheme.correct} correct, ${markingScheme.wrong} wrong
-- Language: ${language === 'hi' ? 'Bilingual Hindi+English' : 'English only'}
+- Language: ${bilingual ? 'Bilingual Hindi+English' : 'English only'}
+${parts > 1 ? `- This is part ${part} of ${parts} for this section. Cover DIFFERENT topics from the other parts — no repeated or near-duplicate questions.` : ''}
 ${weakTopics.length ? `- Focus more on weak topics: ${weakTopics.join(', ')}` : ''}
 
 Return this JSON structure exactly:
 {
-  "exam_title": "${examName} Mock Test",
-  "total_marks": <number>,
-  "duration_minutes": <number>,
-  "sections": [
+  "questions": [
     {
-      "name": "<section name>",
-      "questions": [
-        {
-          "id": <number>,
-          "type": "MCQ",
-          "question": "<question in English>",
-          "question_hi": "<question in Hindi, only if bilingual>",
-          "options": ["A) <opt1>", "B) <opt2>", "C) <opt3>", "D) <opt4>"],
-          "options_hi": ["A) <hindi1>", "B) <hindi2>", "C) <hindi3>", "D) <hindi4>"],
-          "correct": "A",
-          "marks": ${markingScheme.correct},
-          "negative": ${markingScheme.wrong},
-          "topic": "<specific topic>",
-          "difficulty": "${difficulty}",
-          "solution": "<detailed step-by-step solution>",
-          "solution_hi": "<solution in Hindi>"
-        }
-      ]
+      "type": "MCQ",
+      "question": "<question in English>",${bilingual ? '\n      "question_hi": "<question in Hindi>",' : ''}
+      "options": ["A) <opt1>", "B) <opt2>", "C) <opt3>", "D) <opt4>"],${bilingual ? '\n      "options_hi": ["A) <hindi1>", "B) <hindi2>", "C) <hindi3>", "D) <hindi4>"],' : ''}
+      "correct": "A",
+      "topic": "<specific topic>",
+      "difficulty": "${difficulty}",
+      "solution": "<detailed step-by-step solution>"${bilingual ? ',\n      "solution_hi": "<solution in Hindi>"' : ''}
     }
   ]
 }
 
-Generate realistic, exam-standard questions matching the actual ${examName} pattern.
-Each section must have EXACTLY the number of questions specified.`;
+Generate realistic, exam-standard questions matching the actual ${examName} pattern. Exactly ${count} questions.`;
 
-  const text = await callAI({ prompt, system, maxTokens: 6000 });
-  const data = parseJSON(text);
+  const startedAt = Date.now();
+  const chunkResults = await runWithLimit(chunks, MAX_PARALLEL_CHUNKS, async (chunk) => {
+    const run = async () => {
+      const text = await callAI({
+        prompt: chunkPrompt(chunk),
+        system,
+        maxTokens: chunk.count * tokensPerQuestion + 800,
+        json: true,
+      });
+      const parsed = parseJSON(text);
+      const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+      if (!Array.isArray(questions) || !questions.length) throw new Error('chunk returned no questions');
+      return { section: chunk.section, questions };
+    };
+    // One retry — a single flaky chunk shouldn't lose the whole paper
+    try {
+      return await run();
+    } catch (err) {
+      console.warn(`[AI] Chunk ${chunk.section} ${chunk.part}/${chunk.parts} failed (${err.message}), retrying`);
+      return await run();
+    }
+  });
+
+  // Stitch chunks back into sections, numbering ids across the whole paper
+  const bySection = new Map(sections.map(s => [s.name, []]));
+  for (const r of chunkResults) bySection.get(r.section).push(...r.questions);
+
+  let nextId = 1;
+  const builtSections = sections.map(s => ({
+    name: s.name,
+    questions: bySection.get(s.name).slice(0, s.count).map(q => ({
+      ...q,
+      id: nextId++,
+      type: q.type || 'MCQ',
+      marks: markingScheme.correct,
+      negative: markingScheme.wrong,
+    })),
+  }));
+
+  const produced = builtSections.reduce((a, s) => a + s.questions.length, 0);
+  if (produced < totalQ) console.warn(`[AI] Paper short: ${produced}/${totalQ} questions generated`);
+  console.log(`[AI] ${examName}: ${produced} questions, ${chunks.length} chunks, ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
+
+  const data = {
+    exam_title: `${examName} Mock Test`,
+    total_marks: produced * markingScheme.correct,
+    duration_minutes: 0, // the caller recomputes this from the exam config
+    sections: builtSections,
+  };
 
   await setCache(cacheKey, data, EXAM_CACHE_TTL_MS);
   return data;

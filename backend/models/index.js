@@ -17,6 +17,9 @@ const User = sequelize.define('User', {
   referral_code: { type: DataTypes.STRING(20), unique: true },
   referred_by: { type: DataTypes.UUID, defaultValue: null },
   is_verified: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Exam generation is allow-listed while AI cost is being controlled.
+  // Flip per user: UPDATE users SET test_mode = 1 WHERE email = '...';
+  test_mode: { type: DataTypes.BOOLEAN, defaultValue: false },
   otp: { type: DataTypes.STRING(10), defaultValue: null },
   otp_expires: { type: DataTypes.DATE, defaultValue: null },
   role: { type: DataTypes.ENUM('student', 'admin', 'superadmin'), defaultValue: 'student' },

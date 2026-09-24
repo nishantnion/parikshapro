@@ -7,6 +7,11 @@ const { User, Referral, Notification } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { auth } = require('../middleware/auth');
 
+// bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
+// per hash, which caps logins at under 2/sec per core. 10 is the OWASP floor
+// and ~4x faster. Existing hashes keep their own cost — bcrypt stores it.
+const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 10;
+
 const generateTokens = (user) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
   const refresh = jwt.sign({ id: user.id }, process.env.JWT_REFRESH_SECRET, { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d' });
@@ -31,7 +36,7 @@ router.post('/register', [
     const existing = await User.findOne({ where: { email } });
     if (existing) return res.status(409).json({ error: 'Email already registered' });
 
-    const password_hash = await bcrypt.hash(password, 12);
+    const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const otp = generateOTP();
     const referralCodeNew = generateReferralCode();
 
@@ -216,7 +221,7 @@ router.post('/reset-password', async (req, res) => {
     const { token, password } = req.body;
     const user = await User.findOne({ where: { reset_token: token } });
     if (!user || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
-    const password_hash = await bcrypt.hash(password, 12);
+    const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await user.update({ password_hash, reset_token: null, reset_token_expires: null });
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
