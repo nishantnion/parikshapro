@@ -1,0 +1,53 @@
+name: Mirror to GitLab
+
+# GitHub is the source of truth. Every push to master/staging is mirrored to
+# gitlab.com/Mynkbis/parikshapro so both remotes always hold the same code.
+#
+# Setup (once): create a GitLab personal access token with the `write_repository`
+# scope, then add it to this repo as a secret named GITLAB_TOKEN
+# (Settings → Secrets and variables → Actions → New repository secret).
+# Without the secret this job skips quietly rather than failing every push.
+
+on:
+  push:
+    branches: [master, staging]
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    name: Push to GitLab
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mirror branch
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GITLAB_TOKEN" ]; then
+            echo "::warning::GITLAB_TOKEN secret is not set — skipping mirror."
+            exit 0
+          fi
+
+          git remote add gitlab "https://oauth2:${GITLAB_TOKEN}@gitlab.com/Mynkbis/parikshapro.git"
+
+          # No --force on purpose. The two histories were joined, so these pushes
+          # fast-forward. A rejection means someone committed directly on GitLab —
+          # that needs a real merge, not an overwrite that would delete their work.
+          if ! git push gitlab "HEAD:refs/heads/${BRANCH}"; then
+            echo "::error::GitLab rejected the push to ${BRANCH}. Someone likely committed directly on GitLab. Fetch that branch, merge it into GitHub, and push again — do not force-push."
+            exit 1
+          fi
+
+          # GitLab's default branch is `main`; keep it level with `master`.
+          if [ "$BRANCH" = "master" ]; then
+            if ! git push gitlab "HEAD:refs/heads/main"; then
+              echo "::error::GitLab rejected the push to main. Merge GitLab's commits into GitHub master first."
+              exit 1
+            fi
+          fi
+
+          echo "Mirrored ${BRANCH} to GitLab."
