@@ -368,7 +368,9 @@ export function ForgotPassword() {
     try {
       await authAPI.forgotPassword({ email });
       setSent(true);
-      toast.success('Password reset link sent!');
+      // The API deliberately doesn't reveal whether the account exists, so
+      // don't promise a mail that may never have been sent.
+      toast.success('If this email is registered, the reset link is on its way');
     } catch { toast.error('Failed'); }
     setLoading(false);
   };

@@ -200,7 +200,13 @@ router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
     const user = await User.findOne({ where: { email } });
-    if (!user) return res.json({ message: 'If email exists, reset link sent' });
+    if (!user) {
+      // Same response either way, so the API can't be used to discover who has
+      // an account — but log it, or "the reset mail never arrived" is
+      // impossible to debug.
+      console.warn(`[auth] password reset requested for unregistered email: ${email}`);
+      return res.json({ message: 'If email exists, reset link sent' });
+    }
     const token = uuidv4();
     await user.update({ reset_token: token, reset_token_expires: new Date(Date.now() + 3600000) });
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
