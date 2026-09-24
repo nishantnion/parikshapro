@@ -1,4 +1,5 @@
 import axios from 'axios';
+import toast from 'react-hot-toast';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -18,6 +19,13 @@ api.interceptors.response.use(
   res => res,
   async err => {
     const original = err.config;
+
+    // Rate limited — say so, otherwise every call just looks broken
+    if (err.response?.status === 429) {
+      toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
+      return Promise.reject(err);
+    }
+
     if (err.response?.status === 401 && !original._retry) {
       original._retry = true;
       try {

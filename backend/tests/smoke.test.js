@@ -89,9 +89,16 @@ test('unknown origin gets no CORS grant', async () => {
   assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
 });
 
-test('rate limiter counts the forwarded client IP, not the proxy', async () => {
-  const res = await fetch(`${BASE}/api/health`, { headers: { 'X-Forwarded-For': '49.36.1.1' } });
+test('rate limiter applies to API routes behind a proxy', async () => {
+  const res = await fetch(`${BASE}/api/exams/categories`, { headers: { 'X-Forwarded-For': '49.36.1.1' } });
   assert.ok(res.headers.get('x-ratelimit-limit'), 'rate limit headers should be present');
+});
+
+test('health is exempt from the rate limiter', async () => {
+  // The uptime monitor polls this every few minutes; it must not consume a
+  // real user's budget.
+  const res = await fetch(`${BASE}/api/health`);
+  assert.strictEqual(res.headers.get('x-ratelimit-limit'), null);
 });
 
 test('unmatched route does not fall through to a frontend build', async () => {

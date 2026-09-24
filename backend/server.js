@@ -64,9 +64,33 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // ── RATE LIMITING ─────────────────────────────────────────────────────────────
+// Key by user when the request carries a valid token, by IP otherwise. Without
+// this, everyone behind one NAT (a hostel, a college, a mobile carrier's CGNAT)
+// shares a single budget and blocks each other. A forged token fails
+// verification and falls back to the IP, so this can't be used to dodge limits.
+const jwt = require('jsonwebtoken');
+const limiterKey = (req) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+  if (token) {
+    try {
+      return 'u:' + jwt.verify(token, process.env.JWT_SECRET).id;
+    } catch { /* fall through to IP */ }
+  }
+  return req.ip;
+};
+
 // Configurable so limits can differ per environment and so load tests can run
 // against a copy without being throttled by the limiter itself.
-const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.RATE_LIMIT_MAX) || 200, message: { error: 'Too many requests' } });
+// 200/15min was too low for a logged-in session: the sidebar alone polls
+// notifications, and every page load makes several calls.
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_MAX) || 1000,
+  keyGenerator: limiterKey,
+  // The uptime monitor shouldn't eat into a real user's budget
+  skip: (req) => req.path === '/health',
+  message: { error: 'Too many requests' },
+});
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 10, message: { error: 'Too many auth attempts' } });
 const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: Number(process.env.AI_RATE_LIMIT_MAX) || 5, message: { error: 'AI rate limit exceeded' } });
 

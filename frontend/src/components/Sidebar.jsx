@@ -34,11 +34,14 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
         setUnread(data.notifications.filter(n => !n.is_read).length);
       }).catch(() => {});
 
+      // Every 2 minutes, and only while the tab is visible. At 30s this alone
+      // burned a third of the request budget with the app sitting idle.
       const interval = setInterval(() => {
+        if (document.hidden) return;
         userAPI.notifications().then(({ data }) => {
           setUnread(data.notifications.filter(n => !n.is_read).length);
         }).catch(() => {});
-      }, 30000);
+      }, 120000);
       return () => clearInterval(interval);
     }
   }, [user]);
