@@ -15,13 +15,20 @@ const PORT = process.env.PORT || 5000;
 // sees the proxy IP for every request and its X-Forwarded-For check throws.
 app.set('trust proxy', 1);
 
-// FRONTEND_URL accepts a comma-separated list so prod + test frontends can
-// share a backend during testing.
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
-  .split(',')
-  .map(o => o.trim().replace(/\/$/, ''))
-  .filter(Boolean)
-  .concat(['http://localhost:3000', 'http://localhost:5173']);
+// FRONTEND_URL is the canonical app URL — password-reset links and email
+// templates build on it, so it must stay a single value. Additional allowed
+// origins go in CORS_EXTRA_ORIGINS, comma-separated.
+const trimSlash = u => u.trim().replace(/\/$/, '');
+const allowedOrigins = [
+  trimSlash(process.env.FRONTEND_URL || 'http://localhost:3000'),
+  ...(process.env.CORS_EXTRA_ORIGINS || '').split(',').map(trimSlash).filter(Boolean),
+  'http://localhost:3000',
+  'http://localhost:5173',
+];
+
+// Private-network origins, for running the mobile app against a dev machine.
+// Off in production — only meaningful while developing.
+const LAN_ORIGIN = /^http:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/;
 
 // ── MIDDLEWARE ────────────────────────────────────────────────────────────────
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -33,6 +40,8 @@ app.use(cors({
     if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) return cb(null, true);
     // Vercel preview deploys get a new URL per commit — allow them on test only
     if (process.env.ALLOW_VERCEL_PREVIEWS === 'true' && /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)) return cb(null, true);
+    // Mobile app talking to a dev machine on the local network
+    if (process.env.ALLOW_LAN_ORIGINS === 'true' && LAN_ORIGIN.test(origin)) return cb(null, true);
     // Refuse by omitting the CORS headers — throwing here would turn every
     // stray origin into a 500 with a stack trace in the logs.
     console.warn(`CORS blocked: ${origin}`);

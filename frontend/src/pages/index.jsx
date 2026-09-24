@@ -193,7 +193,7 @@ export function ScheduleExam() {
   );
 
   return (
-    <div className="page-container" style={{ maxWidth: 800 }}>
+    <div className="page-container">
       <div className="mb-24"><div className="page-title">SCHEDULE EXAM</div><div className="page-sub">AI generates a unique paper every time • Never repeats</div></div>
 
       {/* Exam selector */}
@@ -947,7 +947,7 @@ export function Profile() {
   const BADGE_INFO = { topper: { icon: '🏆', label: 'Topper', desc: '90%+ score' }, consistent: { icon: '🎯', label: 'Consistent', desc: '10+ tests' }, helper: { icon: '🤝', label: 'Helper', desc: '5+ forum posts' }, ambassador: { icon: '👑', label: 'Ambassador', desc: '5+ referrals' }, perfectionist: { icon: '💯', label: 'Perfectionist', desc: '100% score' } };
 
   return (
-    <div className="page-container" style={{ maxWidth: 700 }}>
+    <div className="page-container">
       <div className="mb-24"><div className="page-title">MY PROFILE</div></div>
 
       <div className="card mb-16">
@@ -1272,7 +1272,7 @@ export function Notifications() {
   const ICONS = { exam_reminder: '⏰', result_ready: '📊', contest_result: '🏆', plan_expiry: '⚠', referral_bonus: '🎁', badge_earned: '🏅', system: 'ℹ️' };
 
   return (
-    <div className="page-container" style={{ maxWidth: 700 }}>
+    <div className="page-container">
       <div className="flex-between mb-24">
         <div><div className="page-title">🔔 NOTIFICATIONS</div><div className="page-sub">{notifs.filter(n => !n.is_read).length} unread</div></div>
         {notifs.some(n => !n.is_read) && <button className="btn btn-secondary btn-sm" onClick={markAll}>Mark all read</button>}

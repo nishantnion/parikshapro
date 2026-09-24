@@ -111,7 +111,8 @@ Frontend deploy hone ke baad backend ka `FRONTEND_URL` update karo, warna CORS b
 - Northflank `parikshapro-api` (prod) → `FRONTEND_URL=https://parikshapro.vercel.app`
 - Northflank `parikshapro-test-api` (test) → `FRONTEND_URL=https://parikshapro-test.vercel.app`
 
-Comma se multiple origins bhi chalte hain: `https://a.vercel.app,https://parikshapro.in`
+Extra origins chahiye to `CORS_EXTRA_ORIGINS` use karo (comma-separated). `FRONTEND_URL`
+mein list mat daalo — password reset link aur emails usi se bante hain, toot jayenge.
 
 ## Step 7 — Tables banao aur seed karo
 
@@ -175,6 +176,8 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `PORT` | `5000` | `5000` |
 | `FRONTEND_URL` | test frontend URL | prod frontend URL |
 | `ALLOW_VERCEL_PREVIEWS` | `true` | `false` |
+| `ALLOW_LAN_ORIGINS` | `true` (mobile dev) | `false` |
+| `CORS_EXTRA_ORIGINS` | khaali | khaali |
 | `SERVE_FRONTEND` | `false` | `false` |
 | `ENABLE_CRON` | `false` | `true` |
 | `DB_HOST` / `DB_PORT` | TiDB test | TiDB prod |

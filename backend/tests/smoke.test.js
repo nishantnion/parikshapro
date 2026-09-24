@@ -5,12 +5,15 @@ const assert = require('node:assert');
 const { spawn } = require('node:child_process');
 const path = require('path');
 
-const PORT = 5099;
+// Random high port — a fixed one fails the whole suite when something else
+// (a stray dev server, a previous run) already holds it.
+const PORT = 5100 + Math.floor(Math.random() * 400);
 const BASE = `http://127.0.0.1:${PORT}`;
 const ALLOWED = 'https://parikshapro.vercel.app';
 const backendDir = path.join(__dirname, '..');
 
 let server;
+let serverOutput = '';
 
 before(async () => {
   server = spawn(process.execPath, ['-r', './tests/stub-db.js', 'server.js'], {
@@ -23,10 +26,16 @@ before(async () => {
       DB_SYNC: 'none',
       ENABLE_CRON: 'false',
       FRONTEND_URL: ALLOWED,
+      CORS_EXTRA_ORIGINS: 'https://parikshapro.in, https://www.parikshapro.in',
       ALLOW_VERCEL_PREVIEWS: 'false',
+      ALLOW_LAN_ORIGINS: 'true',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+
+  // Keep the server's own output so a startup failure says why
+  server.stdout.on('data', d => { serverOutput += d; });
+  server.stderr.on('data', d => { serverOutput += d; });
 
   // Poll until it answers, rather than sleeping a fixed amount
   const deadline = Date.now() + 20000;
@@ -35,7 +44,9 @@ before(async () => {
       await fetch(`${BASE}/api/health`);
       return;
     } catch {
-      if (Date.now() > deadline) throw new Error('server did not start within 20s');
+      if (Date.now() > deadline) {
+        throw new Error(`server did not start within 20s on port ${PORT}\n--- server output ---\n${serverOutput}`);
+      }
       await new Promise(r => setTimeout(r, 300));
     }
   }
@@ -54,6 +65,23 @@ test('health endpoint reports the running environment', async () => {
 test('configured frontend origin is allowed through CORS', async () => {
   const res = await fetch(`${BASE}/api/health`, { headers: { Origin: ALLOWED } });
   assert.strictEqual(res.headers.get('access-control-allow-origin'), ALLOWED);
+});
+
+test('extra origins from CORS_EXTRA_ORIGINS are allowed', async () => {
+  const origin = 'https://www.parikshapro.in';
+  const res = await fetch(`${BASE}/api/health`, { headers: { Origin: origin } });
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), origin);
+});
+
+test('local-network origin is allowed when ALLOW_LAN_ORIGINS is on', async () => {
+  const origin = 'http://192.168.1.7:8081';
+  const res = await fetch(`${BASE}/api/health`, { headers: { Origin: origin } });
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), origin);
+});
+
+test('a public IP-shaped origin is not mistaken for a local one', async () => {
+  const res = await fetch(`${BASE}/api/health`, { headers: { Origin: 'http://172.67.1.1' } });
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
 });
 
 test('unknown origin gets no CORS grant', async () => {
