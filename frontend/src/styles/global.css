@@ -171,6 +171,7 @@ body {
 
 /* Exam room */
 .exam-room { display: grid; grid-template-columns: 1fr 240px; height: 100vh; background: var(--bg); }
+.exam-body { display: grid; grid-template-columns: 1fr 240px; }
 .exam-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 10; }
 .exam-timer { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 700; }
 .exam-timer.warn { color: #ff8c00; }
@@ -214,12 +215,68 @@ body {
 .recharts-tooltip-wrapper { font-family: 'DM Sans', sans-serif !important; }
 
 /* Responsive */
+/* Mobile top bar — only rendered below 768px, where the sidebar is a drawer */
+.mobile-topbar { display: none; }
+.sidebar-overlay { display: none; }
+
 @media (max-width: 768px) {
-  .sidebar { display: none; }
+  .app-layout { flex-direction: column; }
+
+  /* The sidebar slides in instead of disappearing — without this there is no
+     navigation at all on a phone. */
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: min(82vw, 300px);
+    transform: translateX(-100%);
+    transition: transform .22s ease;
+    z-index: 200;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .sidebar-open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,.5); }
+
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.55);
+    z-index: 150;
+  }
+
+  .mobile-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    flex-shrink: 0;
+  }
+  .menu-btn {
+    background: none;
+    border: none;
+    color: var(--text);
+    font-size: 22px;
+    line-height: 1;
+    padding: 4px 8px;
+    cursor: pointer;
+  }
+  .mobile-logo { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1px; }
+  .mobile-logo span { color: var(--accent); }
+
+  .main-content { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .page-container { padding: 16px; }
   .grid-4 { grid-template-columns: 1fr 1fr; }
   .grid-3 { grid-template-columns: 1fr; }
   .grid-2 { grid-template-columns: 1fr; }
-  .exam-room { grid-template-columns: 1fr; }
-  .palette-panel { display: none; }
+  .exam-room, .exam-body { grid-template-columns: 1fr; }
+  .exam-body { overflow-y: auto; }
+  /* The palette is how a student sees what is answered and jumps between
+     questions — on a phone it moves below the question instead of vanishing. */
+  .palette-panel { border-left: none; border-top: 1px solid var(--border); }
+  .palette-grid { grid-template-columns: repeat(8, 1fr); }
 }

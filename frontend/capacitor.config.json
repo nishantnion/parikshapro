@@ -1,0 +1,20 @@
+{
+  "appId": "in.parikshapro.app",
+  "appName": "ParikshaPro",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#0d0d0f",
+      "androidSpinnerStyle": "small",
+      "spinnerColor": "#f7b731",
+      "showSpinner": true
+    }
+  }
+}

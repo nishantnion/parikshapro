@@ -175,7 +175,9 @@ export default function ExamRoom() {
       </div>
 
       {/* Main content + palette */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 240px', flex: 1, overflow: 'hidden' }}>
+      {/* Class, not an inline grid — an inline style beats the mobile media
+          query, which left the question column 135px wide on a phone. */}
+      <div className="exam-body" style={{ flex: 1, overflow: 'hidden' }}>
         {/* Question area */}
         <div style={{ overflowY: 'auto', padding: 24 }}>
           <div className="flex-between mb-16">

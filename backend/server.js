@@ -24,6 +24,11 @@ const allowedOrigins = [
   ...(process.env.CORS_EXTRA_ORIGINS || '').split(',').map(trimSlash).filter(Boolean),
   'http://localhost:3000',
   'http://localhost:5173',
+  // The Android app is the same web build inside a WebView; Capacitor serves it
+  // from these fixed origins (androidScheme: https), so they are not the
+  // developer's machine and stay allowed in production.
+  'https://localhost',
+  'capacitor://localhost',
 ];
 
 // Private-network origins, for running the mobile app against a dev machine.

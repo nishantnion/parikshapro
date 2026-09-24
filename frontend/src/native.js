@@ -1,0 +1,35 @@
+// Android-only behaviour for the Capacitor build. Every call is a no-op on the
+// web build, so importing this from main.jsx is safe for both targets.
+import { Capacitor } from '@capacitor/core';
+
+export async function initNative() {
+  if (!Capacitor.isNativePlatform()) return;
+
+  const [{ App }, { StatusBar, Style }, { SplashScreen }] = await Promise.all([
+    import('@capacitor/app'),
+    import('@capacitor/status-bar'),
+    import('@capacitor/splash-screen'),
+  ]);
+
+  // Without this the hardware back button closes the app outright — including
+  // mid-exam, which would lose the attempt.
+  App.addListener('backButton', ({ canGoBack }) => {
+    if (window.location.pathname === '/exam') {
+      // The exam player owns this decision; let it prompt rather than leaving.
+      window.dispatchEvent(new CustomEvent('android-back-during-exam'));
+      return;
+    }
+    if (canGoBack) window.history.back();
+    else App.exitApp();
+  });
+
+  // The app is dark-themed, so the status bar needs light content on a dark bar
+  try {
+    await StatusBar.setStyle({ style: Style.Dark });
+    await StatusBar.setBackgroundColor({ color: '#0d0d0f' });
+  } catch {
+    // Not fatal — some Android builds disallow setting the bar colour
+  }
+
+  await SplashScreen.hide();
+}

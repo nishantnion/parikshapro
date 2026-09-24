@@ -22,7 +22,7 @@ const NAV = [
   ]},
 ];
 
-export default function Sidebar({ theme, toggleTheme }) {
+export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -43,14 +43,17 @@ export default function Sidebar({ theme, toggleTheme }) {
     }
   }, [user]);
 
+  // On mobile the sidebar is a drawer — every navigation must close it
+  const go = (path) => { navigate(path); onNavigate?.(); };
+
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
   return (
-    <div className="sidebar">
-      <div className="sidebar-logo" onClick={() => navigate('/dashboard')}>
+    <div className={`sidebar${open ? ' sidebar-open' : ''}`}>
+      <div className="sidebar-logo" onClick={() => go('/dashboard')}>
         Pariksha<span>Pro</span>
       </div>
 
@@ -75,7 +78,7 @@ export default function Sidebar({ theme, toggleTheme }) {
             <button
               key={item.path}
               className={`nav-item ${pathname === item.path || pathname.startsWith(item.path + '/') ? 'active' : ''}`}
-              onClick={() => navigate(item.path)}
+              onClick={() => go(item.path)}
             >
               <span style={{ fontSize: 16 }}>{item.icon}</span>
               <span style={{ flex: 1 }}>{item.label}</span>
@@ -91,7 +94,7 @@ export default function Sidebar({ theme, toggleTheme }) {
       {user?.role && ['admin', 'superadmin'].includes(user.role) && (
         <>
           <div className="nav-section">Admin</div>
-          <button className={`nav-item ${pathname.startsWith('/admin') ? 'active' : ''}`} onClick={() => navigate('/admin')}>
+          <button className={`nav-item ${pathname.startsWith('/admin') ? 'active' : ''}`} onClick={() => go('/admin')}>
             <span>🛡️</span> Admin Panel
           </button>
         </>
