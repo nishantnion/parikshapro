@@ -4,7 +4,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const path = require('path');
 const cron = require('node-cron');
 
@@ -35,6 +35,14 @@ const allowedOrigins = [
 // Off in production — only meaningful while developing.
 const LAN_ORIGIN = /^http:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/;
 
+// Vercel gives every deployment its own hostname (project-hash-org.vercel.app)
+// and the dashboard links to that, not the stable domain. Allow the ones that
+// belong to THIS project, derived from FRONTEND_URL — not every *.vercel.app.
+const vercelProject = (trimSlash(process.env.FRONTEND_URL || '').match(/^https:\/\/([a-z0-9-]+)\.vercel\.app$/) || [])[1];
+const PROJECT_DEPLOYMENT = vercelProject
+  ? new RegExp(`^https://${vercelProject}-[a-z0-9-]+\\.vercel\\.app$`)
+  : null;
+
 // ── MIDDLEWARE ────────────────────────────────────────────────────────────────
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(compression());
@@ -43,7 +51,9 @@ app.use(cors({
   origin: (origin, cb) => {
     // No origin = server-to-server, curl or the Razorpay webhook
     if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) return cb(null, true);
-    // Vercel preview deploys get a new URL per commit — allow them on test only
+    // This project's own Vercel deployment URLs (per-deploy and per-branch)
+    if (PROJECT_DEPLOYMENT && PROJECT_DEPLOYMENT.test(origin)) return cb(null, true);
+    // Any Vercel app — test environment only, never production
     if (process.env.ALLOW_VERCEL_PREVIEWS === 'true' && /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)) return cb(null, true);
     // Mobile app talking to a dev machine on the local network
     if (process.env.ALLOW_LAN_ORIGINS === 'true' && LAN_ORIGIN.test(origin)) return cb(null, true);
@@ -76,7 +86,9 @@ const limiterKey = (req) => {
       return 'u:' + jwt.verify(token, process.env.JWT_SECRET).id;
     } catch { /* fall through to IP */ }
   }
-  return req.ip;
+  // ipKeyGenerator normalises IPv6 to its /56 prefix — keying on the raw
+  // address would let an IPv6 user get a fresh budget per address.
+  return ipKeyGenerator(req.ip);
 };
 
 // Configurable so limits can differ per environment and so load tests can run

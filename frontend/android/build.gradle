@@ -22,6 +22,20 @@ allprojects {
         google()
         mavenCentral()
     }
+
+    // A transitive dependency pulls kotlin-stdlib-jdk7/jdk8 1.6.21 while the
+    // build resolves kotlin-stdlib 1.8.22. Those two artifacts were folded into
+    // kotlin-stdlib in 1.8, so both on the classpath means duplicate classes and
+    // a failed APK build. Point them at the single modern stdlib.
+    configurations.all {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin'
+                    && (details.requested.name == 'kotlin-stdlib-jdk7'
+                        || details.requested.name == 'kotlin-stdlib-jdk8')) {
+                details.useTarget "org.jetbrains.kotlin:kotlin-stdlib:1.8.22"
+            }
+        }
+    }
 }
 
 task clean(type: Delete) {

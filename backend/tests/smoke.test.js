@@ -84,6 +84,18 @@ test('a public IP-shaped origin is not mistaken for a local one', async () => {
   assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
 });
 
+test("this project's own Vercel deployment URL is allowed", async () => {
+  // Vercel's dashboard links to the per-deploy hostname, not the stable domain
+  const origin = 'https://parikshapro-oqljd0r4a-nishants-projects-54721e18.vercel.app';
+  const res = await fetch(`${BASE}/api/health`, { headers: { Origin: origin } });
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), origin);
+});
+
+test("another project's Vercel app is still refused", async () => {
+  const res = await fetch(`${BASE}/api/health`, { headers: { Origin: 'https://someone-else-app.vercel.app' } });
+  assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
+});
+
 test('unknown origin gets no CORS grant', async () => {
   const res = await fetch(`${BASE}/api/health`, { headers: { Origin: 'https://evil-site.com' } });
   assert.strictEqual(res.headers.get('access-control-allow-origin'), null);
