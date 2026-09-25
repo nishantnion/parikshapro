@@ -255,6 +255,47 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
   return data;
 };
 
+// ── TRANSLATE A PAPER TO HINDI ────────────────────────────────────────────────
+// Papers are generated in English once; Hindi is produced on demand and stored
+// back onto the paper, so it costs one translation per paper ever — far cheaper
+// than generating every paper bilingually.
+
+const translateToHindi = async (questions) => {
+  const system = 'You translate Indian competitive exam papers from English to Hindi. Return ONLY valid JSON.';
+
+  const chunks = [];
+  for (let i = 0; i < questions.length; i += QUESTIONS_PER_CHUNK) {
+    chunks.push(questions.slice(i, i + QUESTIONS_PER_CHUNK));
+  }
+
+  const results = await runWithLimit(chunks, MAX_PARALLEL_CHUNKS, async (chunk) => {
+    const prompt = `Translate these ${chunk.length} exam questions into Hindi.
+
+Rules:
+- Numbers, formulas, LaTeX, chemical symbols, units and variable names stay EXACTLY as they are. Translate only the words around them.
+- Keep the option letters (A, B, C, D) and their order unchanged.
+- Use the Hindi term a student would recognise, with the English term in brackets where the Hindi is uncommon.
+- Return the same "id" you were given for each question.
+
+Input:
+${JSON.stringify(chunk)}
+
+Return exactly:
+{"questions":[{"id":<same id>,"question_hi":"...","options_hi":["A) ...","B) ...","C) ...","D) ..."],"solution_hi":"..."}]}`;
+
+    // Devanagari costs roughly twice the tokens of the same text in English
+    const text = await callAI({ prompt, system, maxTokens: chunk.length * 900 + 800, json: true });
+    const parsed = parseJSON(text);
+    const list = Array.isArray(parsed) ? parsed : parsed.questions;
+    if (!Array.isArray(list)) throw new Error('translation returned no questions');
+    return list;
+  });
+
+  const byId = {};
+  for (const t of results.flat()) if (t && t.id != null) byId[t.id] = t;
+  return byId;
+};
+
 // ── ANALYZE PERFORMANCE ───────────────────────────────────────────────────────
 
 const analyzePerformance = async ({ examName, attempts, weakTopics, strongTopics }) => {
@@ -343,4 +384,4 @@ const getAIDifficulty = async (recentScores) => {
   return 'Easy';
 };
 
-module.exports = { generateExamPaper, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty };
+module.exports = { generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty };

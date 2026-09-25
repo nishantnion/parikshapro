@@ -344,11 +344,30 @@ export function Results({ attemptId }) {
   const [loadingAI, setLoadingAI] = useState(false);
   const [tab, setTab] = useState('overview');
   const [reviewLang, setReviewLang] = useState('en');
+  const [translating, setTranslating] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     examAPI.results(attemptId).then(r => { setData(r.data); setLoading(false); }).catch(() => setLoading(false));
   }, [attemptId]);
+
+  // Papers are generated in English. The first time anyone asks for Hindi, the
+  // server translates the paper and stores it, so this is a one-off wait.
+  const showHindi = async () => {
+    const sections = data?.attempt?.exam_data?.sections || [];
+    const hasHindi = sections.some(s => (s.questions || []).some(q => q.question_hi));
+    if (hasHindi) return setReviewLang('hi');
+
+    setTranslating(true);
+    try {
+      const { data: res } = await examAPI.translate(attemptId);
+      setData(d => ({ ...d, attempt: { ...d.attempt, exam_data: res.exam_data } }));
+      setReviewLang('hi');
+    } catch {
+      toast.error('Hindi translation abhi nahi ho paayi. Thodi der baad try karo.');
+    }
+    setTranslating(false);
+  };
 
   const getAI = async () => {
     setLoadingAI(true);
@@ -459,7 +478,9 @@ export function Results({ attemptId }) {
         <div>
           <div className="flex gap-8 mb-16">
             <button className={`btn btn-sm ${reviewLang === 'en' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setReviewLang('en')}>English</button>
-            <button className={`btn btn-sm ${reviewLang === 'hi' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setReviewLang('hi')}>हिंदी</button>
+            <button className={`btn btn-sm ${reviewLang === 'hi' ? 'btn-primary' : 'btn-secondary'}`} disabled={translating} onClick={showHindi}>
+              {translating ? 'अनुवाद हो रहा है…' : 'हिंदी'}
+            </button>
           </div>
           {(attempt.exam_data?.sections || []).flatMap((s, si) => s.questions.map((q, qi) => {
             const ans = (attempt.answers || []).find(a => a.questionId === q.id);

@@ -89,6 +89,7 @@ export const examAPI = {
   submit: (id, d) => api.post(`/exams/attempts/${id}/submit`, d),
   results: id => api.get(`/exams/attempts/${id}/results`),
   analyze: id => api.post(`/exams/attempts/${id}/analyze`),
+  translate: id => api.post(`/exams/attempts/${id}/translate`),
   attempts: (params) => api.get('/exams/attempts', { params }),
 };
 

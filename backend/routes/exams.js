@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { auth } = require('../middleware/auth');
 const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, Notification } = require('../models');
-const { generateExamPaper, analyzePerformance, getAIDifficulty } = require('../utils/ai');
+const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { Op } = require('sequelize');
 
@@ -343,6 +343,50 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
       },
       analytics: { national_avg: nationalAvg, better_than_percent: betterThan },
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── TRANSLATE A PAPER TO HINDI (on demand) ────────────────────────────────────
+// Papers are generated in English. The Hindi version is produced the first time
+// someone asks for it and stored back on the paper, so it is a one-off cost per
+// paper rather than doubling the cost of every generation.
+router.post('/attempts/:id/translate', auth, async (req, res) => {
+  try {
+    const attempt = await ExamAttempt.findOne({ where: { id: req.params.id, user_id: req.user.id } });
+    if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
+
+    const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
+    if (!generated) return res.status(404).json({ error: 'Exam not found' });
+
+    const parseJson = (v) => { try { return typeof v === 'string' ? JSON.parse(v) : (v || null); } catch { return null; } };
+    const examData = parseJson(generated.exam_data) || { sections: [] };
+    const questions = examData.sections.flatMap(s => s.questions || []);
+    if (!questions.length) return res.status(400).json({ error: 'Nothing to translate' });
+
+    // Already done — never pay for the same paper twice
+    if (questions.every(q => q.question_hi)) return res.json({ exam_data: examData, cached: true });
+
+    const translated = await translateToHindi(questions.map(q => ({
+      id: q.id, question: q.question, options: q.options, solution: q.solution,
+    })));
+
+    let applied = 0;
+    for (const section of examData.sections) {
+      for (const q of section.questions || []) {
+        const t = translated[q.id];
+        if (!t) continue;
+        q.question_hi = t.question_hi;
+        q.options_hi = t.options_hi;
+        q.solution_hi = t.solution_hi;
+        applied++;
+      }
+    }
+    if (!applied) return res.status(502).json({ error: 'Translation returned nothing usable' });
+
+    await generated.update({ exam_data: examData });
+    res.json({ exam_data: examData, cached: false, translated: applied });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
