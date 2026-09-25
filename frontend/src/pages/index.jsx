@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useLoading } from '../hooks/useLoading';
 import { examAPI, userAPI, contestAPI, studyAPI, tutorAPI, paymentAPI, forumAPI } from '../api';
 import toast from 'react-hot-toast';
+import { MULTI_LANGUAGE } from '../config';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 const EXAM_ICONS = { jee: '⚙️', jee_adv: '🔬', neet: '⚕️', upsc: '🏛️', ibps: '🏦', ssc: '📋', gate: '💻', nda: '⚔️', rrb: '🚂', cat: '📈', cuet: '🎓' };
@@ -228,13 +229,15 @@ export function ScheduleExam() {
               <option value={30}>Half (30Q)</option>
             </select>
           </div>
-          <div className="form-group">
-            <label className="label">Language</label>
-            <select className="input select" value={config.lang} onChange={e => set('lang', e.target.value)}>
-              <option value="en">English</option>
-              <option value="hi">Hindi + English</option>
-            </select>
-          </div>
+          {MULTI_LANGUAGE && (
+            <div className="form-group">
+              <label className="label">Language</label>
+              <select className="input select" value={config.lang} onChange={e => set('lang', e.target.value)}>
+                <option value="en">English</option>
+                <option value="hi">Hindi + English</option>
+              </select>
+            </div>
+          )}
         </div>
         <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)' }}>
           📋 {exam?.name} • {config.numQ || totalQ}Q • {exam?.duration_minutes}min • +{exam?.marking_scheme?.correct}/‑{Math.abs(exam?.marking_scheme?.wrong || 0)} marking
@@ -476,12 +479,14 @@ export function Results({ attemptId }) {
 
       {tab === 'review' && (
         <div>
-          <div className="flex gap-8 mb-16">
-            <button className={`btn btn-sm ${reviewLang === 'en' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setReviewLang('en')}>English</button>
-            <button className={`btn btn-sm ${reviewLang === 'hi' ? 'btn-primary' : 'btn-secondary'}`} disabled={translating} onClick={showHindi}>
-              {translating ? 'अनुवाद हो रहा है…' : 'हिंदी'}
-            </button>
-          </div>
+          {MULTI_LANGUAGE && (
+            <div className="flex gap-8 mb-16">
+              <button className={`btn btn-sm ${reviewLang === 'en' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setReviewLang('en')}>English</button>
+              <button className={`btn btn-sm ${reviewLang === 'hi' ? 'btn-primary' : 'btn-secondary'}`} disabled={translating} onClick={showHindi}>
+                {translating ? 'अनुवाद हो रहा है…' : 'हिंदी'}
+              </button>
+            </div>
+          )}
           {(attempt.exam_data?.sections || []).flatMap((s, si) => s.questions.map((q, qi) => {
             const ans = (attempt.answers || []).find(a => a.questionId === q.id);
             return (
@@ -1000,7 +1005,7 @@ export function Profile() {
         </div>
         <div className="divider" />
         <div className="form-group"><label className="label">Full Name</label><input className="input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-        <div className="form-group"><label className="label">Preferred Language</label><select className="input select" value={form.preferred_language} onChange={e => setForm(f => ({ ...f, preferred_language: e.target.value }))}><option value="en">English</option><option value="hi">हिंदी</option></select></div>
+        {MULTI_LANGUAGE && <div className="form-group"><label className="label">Preferred Language</label><select className="input select" value={form.preferred_language} onChange={e => setForm(f => ({ ...f, preferred_language: e.target.value }))}><option value="en">English</option><option value="hi">हिंदी</option></select></div>}
         <button className="btn btn-primary" onClick={save}>Save Changes</button>
       </div>
 
