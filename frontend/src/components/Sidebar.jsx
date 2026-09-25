@@ -29,21 +29,26 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
-    if (user) {
-      userAPI.notifications().then(({ data }) => {
-        setUnread(data.notifications.filter(n => !n.is_read).length);
-      }).catch(() => {});
+    if (!user) return;
 
-      // Every 2 minutes, and only while the tab is visible. At 30s this alone
-      // burned a third of the request budget with the app sitting idle.
-      const interval = setInterval(() => {
-        if (document.hidden) return;
-        userAPI.notifications().then(({ data }) => {
-          setUnread(data.notifications.filter(n => !n.is_read).length);
-        }).catch(() => {});
-      }, 120000);
-      return () => clearInterval(interval);
-    }
+    const refresh = () => userAPI.notifications()
+      .then(({ data }) => setUnread(data.notifications.filter(n => !n.is_read).length))
+      .catch(() => {});
+
+    refresh();
+
+    // Every 2 minutes, and only while the tab is visible. At 30s this alone
+    // burned a third of the request budget with the app sitting idle.
+    const interval = setInterval(() => { if (!document.hidden) refresh(); }, 120000);
+
+    // The notifications page fires this after marking read, so the badge
+    // clears immediately instead of waiting for the next poll.
+    window.addEventListener('pp-notifications-read', refresh);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('pp-notifications-read', refresh);
+    };
   }, [user]);
 
   // On mobile the sidebar is a drawer — every navigation must close it

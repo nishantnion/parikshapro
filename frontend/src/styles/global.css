@@ -270,6 +270,18 @@ body {
 
   .main-content { padding-bottom: env(safe-area-inset-bottom, 0px); }
   .page-container { padding: 16px; }
+  .page-title { font-size: 32px; }
+
+  /* Rows laid out for desktop width must wrap here instead of pushing their
+     last child off the screen — My Tests cards, contest rows, page headers. */
+  .flex, .flex-between { flex-wrap: wrap; }
+
+  /* Tab labels were getting clipped ("Leaderboard", "My History") */
+  .tabs { gap: 6px; }
+  .tab { min-width: 0; padding: 8px 10px; font-size: 12px; white-space: normal; }
+
+  /* Long buttons shouldn't force a row wider than the screen */
+  .btn { white-space: normal; }
   .grid-4 { grid-template-columns: 1fr 1fr; }
   .grid-3 { grid-template-columns: 1fr; }
   .grid-2 { grid-template-columns: 1fr; }

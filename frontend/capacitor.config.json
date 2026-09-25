@@ -11,7 +11,7 @@
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 1200,
-      "backgroundColor": "#0d0d0f",
+      "backgroundColor": "#0a0a0f",
       "androidSpinnerStyle": "small",
       "spinnerColor": "#f7b731",
       "showSpinner": true

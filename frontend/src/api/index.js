@@ -28,17 +28,27 @@ api.interceptors.response.use(
 
     if (err.response?.status === 401 && !original._retry) {
       original._retry = true;
+      const refresh = localStorage.getItem('pp_refresh_token');
+
+      // No refresh token means we were never signed in on this device. Let the
+      // route guard show the login screen — wiping storage and hard-redirecting
+      // here logged people out mid-session whenever a background poll raced a
+      // token write.
+      if (!refresh) return Promise.reject(err);
+
       try {
-        const refresh = localStorage.getItem('pp_refresh_token');
-        if (!refresh) throw new Error('No refresh token');
         const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh });
         localStorage.setItem('pp_access_token', data.tokens.access);
         localStorage.setItem('pp_refresh_token', data.tokens.refresh);
         original.headers.Authorization = `Bearer ${data.tokens.access}`;
         return api(original);
       } catch {
-        localStorage.clear();
-        window.location.href = '/login';
+        // Only the auth keys — localStorage.clear() also threw away the theme
+        localStorage.removeItem('pp_access_token');
+        localStorage.removeItem('pp_refresh_token');
+        if (!/\/(login|register|forgot-password|reset-password)/.test(window.location.pathname)) {
+          window.location.href = '/login';
+        }
       }
     }
     return Promise.reject(err);

@@ -26,7 +26,9 @@ export async function initNative() {
   // The app is dark-themed, so the status bar needs light content on a dark bar
   try {
     await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0d0d0f' });
+    await StatusBar.setBackgroundColor({ color: '#0a0a0f' });
+    // Keep the page below the status bar instead of painting under it
+    await StatusBar.setOverlaysWebView({ overlay: false });
   } catch {
     // Not fatal — some Android builds disallow setting the bar colour
   }

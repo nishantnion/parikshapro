@@ -21,7 +21,16 @@ const sequelize = new Sequelize(
       acquire: 30000,
       idle: 10000,
     },
-    define: { timestamps: true, underscored: true },
+    // underscored maps the COLUMN to created_at, but the attribute stays
+    // createdAt — so JSON came back camelCase while the frontend read
+    // created_at, rendering "Invalid Date" everywhere. Naming the attributes
+    // makes the API match the snake_case convention the rest of the app uses.
+    define: {
+      timestamps: true,
+      underscored: true,
+      createdAt: 'created_at',
+      updatedAt: 'updated_at',
+    },
     dialectOptions: useSSL
       ? { ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true } }
       : {},

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches --bg in the web app's dark theme, so the system bars and the
+         page are the same colour. -->
+    <color name="appBackground">#0A0A0F</color>
+</resources>

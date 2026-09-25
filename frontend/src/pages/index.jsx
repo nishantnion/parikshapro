@@ -56,7 +56,7 @@ export function Dashboard() {
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="name" stroke="var(--muted)" fontSize={11} />
                 <YAxis stroke="var(--muted)" fontSize={11} domain={[0, 100]} />
-                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }} />
+                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }} labelStyle={{ color: 'var(--text)' }} itemStyle={{ color: 'var(--text)' }} />
                 <Line type="monotone" dataKey="score" stroke="var(--accent)" strokeWidth={2} dot={{ fill: 'var(--accent)', r: 4 }} />
               </LineChart>
             </ResponsiveContainer>
@@ -328,6 +328,15 @@ export function MyTests() {
 }
 
 // ── RESULTS ───────────────────────────────────────────────────────────────────
+// Section names like "General Awareness" or "Quantitative Aptitude" don't fit
+// on a phone-width axis — abbreviate to initials there. The tooltip still
+// shows the full name.
+const shortSection = (name = '') => {
+  const words = String(name).split(/\s+/).filter(Boolean);
+  if (name.length <= 12 || words.length < 2) return name;
+  return words.map(w => w[0].toUpperCase()).join('');
+};
+
 export function Results({ attemptId }) {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
@@ -409,9 +418,9 @@ export function Results({ attemptId }) {
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={sectionData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="name" stroke="var(--muted)" fontSize={12} />
+                <XAxis dataKey="name" stroke="var(--muted)" fontSize={11} interval={0} tickFormatter={shortSection} />
                 <YAxis stroke="var(--muted)" fontSize={12} domain={[0, 100]} />
-                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }} />
+                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }} labelStyle={{ color: 'var(--text)' }} itemStyle={{ color: 'var(--text)' }} />
                 <Bar dataKey="score" radius={[4, 4, 0, 0]}>
                   {sectionData.map((s, i) => <Cell key={i} fill={s.score >= 60 ? 'var(--green)' : s.score >= 40 ? 'var(--accent)' : 'var(--red)'} />)}
                 </Bar>
@@ -1256,17 +1265,47 @@ export function Billing() {
 // ── NOTIFICATIONS ─────────────────────────────────────────────────────────────
 export function Notifications() {
   const [notifs, setNotifs] = useState([]);
+  const navigate = useNavigate();
 
   useEffect(() => { userAPI.notifications().then(r => setNotifs(r.data.notifications)); }, []);
+
+  // The sidebar polls every 2 minutes — tell it now, so the bell badge clears
+  // as soon as something is read instead of lingering.
+  const announceRead = () => window.dispatchEvent(new Event('pp-notifications-read'));
 
   const markRead = async (id) => {
     await userAPI.markRead(id);
     setNotifs(ns => ns.map(n => n.id === id ? { ...n, is_read: true } : n));
+    announceRead();
   };
 
   const markAll = async () => {
     await userAPI.markAllRead();
     setNotifs(ns => ns.map(n => ({ ...n, is_read: true })));
+    announceRead();
+  };
+
+  // Every notification is about something — tapping it should open that thing
+  const DESTINATION = {
+    exam_reminder: '/my-tests',
+    result_ready: '/my-tests',
+    ai_generated: '/my-tests',
+    contest_result: '/contests',
+    referral_bonus: '/profile',
+    badge_earned: '/profile',
+    topper: '/profile',
+    consistent: '/profile',
+    helper: '/profile',
+    perfectionist: '/profile',
+    invoice: '/billing',
+    post: '/forum',
+    reply: '/forum',
+  };
+
+  const open = async (n) => {
+    if (!n.is_read) await markRead(n.id);
+    const to = DESTINATION[n.type];
+    if (to) navigate(to);
   };
 
   const ICONS = { exam_reminder: '⏰', result_ready: '📊', contest_result: '🏆', plan_expiry: '⚠', referral_bonus: '🎁', badge_earned: '🏅', system: 'ℹ️' };
@@ -1280,7 +1319,7 @@ export function Notifications() {
       {notifs.length === 0 ? (
         <div className="card text-center" style={{ padding: 60 }}><div style={{ fontSize: 48 }}>🔔</div><div className="text-muted mt-12">No notifications yet</div></div>
       ) : notifs.map(n => (
-        <div key={n.id} className="card mb-8" style={{ borderColor: !n.is_read ? 'var(--accent)' : 'var(--border)', opacity: n.is_read ? 0.7 : 1, cursor: !n.is_read ? 'pointer' : 'default' }} onClick={() => !n.is_read && markRead(n.id)}>
+        <div key={n.id} className="card mb-8" style={{ borderColor: !n.is_read ? 'var(--accent)' : 'var(--border)', opacity: n.is_read ? 0.7 : 1, cursor: 'pointer' }} onClick={() => open(n)}>
           <div className="flex gap-12">
             <span style={{ fontSize: 24, flexShrink: 0 }}>{ICONS[n.type] || 'ℹ️'}</span>
             <div style={{ flex: 1 }}>
