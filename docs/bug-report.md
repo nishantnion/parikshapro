@@ -279,3 +279,81 @@ Worth stating, so this list is trusted rather than feared:
 
 Items #1-#3 and #8-#11 are each a few lines. The P0 list is genuinely small in code terms —
 it's the consequences that are large.
+
+---
+
+# Addendum — founder's own UI session, 2026-09-26 evening
+
+The pass above was API-level and code-level. It did not drive the actual UI, and the founder's
+screenshots found things it could not have. Everything below is confirmed in code.
+
+## The one that matters most
+
+### 42. [P0] Every correct answer is sent to the browser before the exam starts
+`backend/routes/exams.js:129` → `exam_data`
+
+`POST /exams/:id/start` returns the full paper including, for every question, `correct` **and**
+`solution`. Confirmed from a real generated paper:
+
+```
+question fields: type, question, options, correct, topic, difficulty, solution, id, marks, negative
+```
+
+So the answer key sits in the network tab, in `location.state`, and in memory, from the moment
+the exam opens. Blocking right-click, copy and F12 is decoration on top of this — anyone who
+opens devtools once scores 100%, and on the Android build a `chrome://inspect` session does the
+same.
+
+This also makes the leaderboard and any ranking meaningless the day someone notices.
+
+**Fix:** strip `correct` and `solution` from the payload at `/start`, and return them only
+from `/attempts/:id/results` after submission. The scoring already happens server-side, so
+nothing else has to change.
+
+## What the screenshots confirmed
+
+| # | What | Where |
+|---|---|---|
+| 43 | **"Claude" is visible to students in four places** — "Claude is creating unique questions", "Claude will analyze your performance", "Powered by Claude • Always online", and the admin status row. Your users should never see your vendor's name. | `pages/index.jsx:192,526,923`, `admin/index.jsx:86` |
+| 44 | **Loading message uses a success toast** — `toast.success('🤖 Generating your exam with AI...')` renders a green tick next to a message that says the work is still happening, and it never dismisses on completion. | `pages/index.jsx:161` |
+| 45 | **Reply button isn't disabled, and each tap stacks a toast** — three taps produced three replies and ten "Reply posted!" toasts on screen at once. Same for Post/vote. | `pages/index.jsx:800,842` |
+| 46 | **Vote counts disagree between list and detail** — `vote()` updates the `posts` array but never the open `selected` post, so the detail view keeps showing stale numbers (list said 👍12, detail said 👍4). | `pages/index.jsx:809` |
+| 47 | **Downvotes can go negative** — the UI showed `👎 -1`. `post.decrement('downvotes')` runs when a vote is switched with no floor at zero. | `routes/misc.js:229` |
+| 48 | **Reply count is stale** — the backend does increment it, but after posting a reply the open post is never refetched, so the header still said "0 replies" with two replies visible below it. | `pages/index.jsx:800` |
+| 49 | **AI Analysis regenerates on every visit instead of showing the saved one** — this is #21, and it is exactly what burns tokens. The founder's words: *"ek baar koi AI analysis kar deta hai to wo history mein rehna chahiye, baar baar generate kara ke — haan token kharab kar rahe."* | `routes/exams.js:396`, `pages/index.jsx:526` |
+| 50 | **Results page wastes the left half of a phone screen** — the score stats render in a narrow right-hand column with a large empty area beside them. | results layout, `pages/index.jsx` |
+| 51 | **Contest title reflows when you switch tabs** — "PARIKSHAPRO / GRAND CONTEST" on Upcoming becomes "PARIKSHAPRO GRAND / CONTEST" on Leaderboard, because the page scrollbar appears and changes the available width. | contests header |
+| 52 | **`← Back` and `Send ↵` use raw text arrows** that render as stray glyphs on Android. | `pages/index.jsx:815,956` |
+| 53 | **Contest leaderboard says "No results yet" and always will** — confirms #28: there is no way to play a contest, and it still charges ₹11. | contests |
+| 54 | **Too many notifications** — two per test (scheduled + result), plus welcome, badges and referrals, with no grouping, no "mark all read", and no preference. Four tests produced a wall of them. | `routes/exams.js:88,285` |
+
+## Anti-cheat — what is actually implemented
+
+All of it is in `frontend/src/pages/ExamRoom.jsx:24-54`, client-side only:
+
+1. **Tab / app switch detection** — `visibilitychange` increments a counter, warns at 1, 2 and 3
+   ("Do not switch tabs!"), and after 3 shows "attempt is flagged". The count is sent as
+   `tab_switches` on submit and stored. **Nothing acts on it** — no score penalty, no review
+   flag, no admin view.
+2. **Right-click disabled** (`contextmenu`).
+3. **Copy disabled** (`copy`).
+4. **Ctrl/Cmd + C, V, A, P blocked.**
+5. **F12 blocked.**
+
+That is the entire list. Points 2-5 stop a casual user and nobody else — devtools still opens
+from the menu or with Ctrl+Shift+I, which isn't blocked. And none of it matters while #42
+stands.
+
+### Screenshots
+
+- **Web:** cannot be blocked. No browser API exists for it. Anything claiming otherwise is
+  false.
+- **Android app:** yes, and it's a real fix. `getWindow().setFlags(FLAG_SECURE, FLAG_SECURE)`
+  in `MainActivity` makes screenshots come out **blank**, blocks screen recording, and also
+  hides the app's preview in the recents switcher. Best applied only while an exam is open, so
+  users can still screenshot their results to share — which you want them to do.
+- **iOS:** cannot be blocked, only detected after the fact.
+
+**Worth being honest about:** a determined cheat uses a second phone to photograph the screen,
+and nothing stops that. Anti-cheat here is about raising effort, not making it impossible. The
+one genuinely serious hole is #42, and it is also the easiest to close.
