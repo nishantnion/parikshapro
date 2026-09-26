@@ -7,7 +7,10 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node config/seed.js",
-    "test": "node --test tests/"
+    "test": "node --test tests/",
+    "qa:mail": "node tests/smtp-sink.js",
+    "qa:seed": "node -r ./tests/sqlite-db.js config/seed.js",
+    "qa:server": "node -r ./tests/sqlite-db.js server.js"
   },
   "keywords": [],
   "author": "",
@@ -34,5 +37,8 @@
   },
   "engines": {
     "node": ">=20 <23"
+  },
+  "devDependencies": {
+    "sqlite3": "^5.1.7"
   }
 }
