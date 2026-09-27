@@ -20,7 +20,7 @@ userRouter.get('/profile', auth, async (req, res) => {
     const referrals = await Referral.findAll({ where: { referrer_id: user.id } });
     const subscription = await Subscription.findOne({ where: { user_id: user.id, status: 'active' }, order: [['created_at', 'DESC']] });
     res.json({ user, badges, referrals_count: referrals.length, subscription });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 userRouter.put('/profile', auth, async (req, res) => {
@@ -28,7 +28,7 @@ userRouter.put('/profile', auth, async (req, res) => {
     const { name, preferred_language, target_exams } = req.body;
     await req.user.update({ name, preferred_language, target_exams });
     res.json({ user: req.user });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 userRouter.get('/dashboard', auth, async (req, res) => {
@@ -47,17 +47,17 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     const avgScore = attempts.length ? Math.round(attempts.reduce((a, t) => a + t.percentage, 0) / attempts.length) : 0;
     const notifications = await Notification.findAll({ where: { user_id: user.id, is_read: false }, limit: 5, order: [['created_at', 'DESC']] });
     res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 userRouter.get('/referrals', auth, async (req, res) => {
   try {
     const referrals = await Referral.findAll({
       where: { referrer_id: req.user.id },
-      include: [{ model: User, as: 'referee', foreignKey: 'referee_id', attributes: ['name', 'email', 'created_at'] }],
+      include: [{ model: User, as: 'referee', foreignKey: 'referee_id', attributes: ['name', 'created_at'] }],
     });
     res.json({ referrals, total: referrals.length, completed: referrals.filter(r => r.status === 'completed').length });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 userRouter.get('/notifications', auth, async (req, res) => {
@@ -67,7 +67,7 @@ userRouter.get('/notifications', auth, async (req, res) => {
       order: [['created_at', 'DESC']], limit: 50,
     });
     res.json({ notifications });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 userRouter.put('/notifications/:id/read', auth, async (req, res) => {
@@ -79,7 +79,7 @@ userRouter.put('/notifications/:id/read', auth, async (req, res) => {
     const [affected] = await Notification.update({ is_read: true }, { where: { id: req.params.id, user_id: req.user.id } });
     if (!affected) return res.status(404).json({ error: 'Not found' });
     res.json({ success: true });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 userRouter.get('/stats', auth, async (req, res) => {
@@ -95,7 +95,7 @@ userRouter.get('/stats', auth, async (req, res) => {
       byExam[a.exam_category_id].push(a.percentage);
     });
     res.json({ total_attempts: attempts.length, attempts_trend: attempts.map(a => ({ date: a.submitted_at, percentage: a.percentage, exam: a.exam_category_id })), by_exam: byExam });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -116,7 +116,7 @@ contestRouter.get('/', optionalAuth, async (req, res) => {
       return { ...c.toJSON(), participant_count: count, is_enrolled: isEnrolled };
     }));
     res.json({ contests: enriched });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 contestRouter.get('/:id', optionalAuth, async (req, res) => {
@@ -127,7 +127,7 @@ contestRouter.get('/:id', optionalAuth, async (req, res) => {
     let isEnrolled = false;
     if (req.user) isEnrolled = !!(await ContestEnrollment.findOne({ where: { contest_id: contest.id, user_id: req.user.id } }));
     res.json({ contest: { ...contest.toJSON(), participant_count: count, is_enrolled: isEnrolled } });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 contestRouter.get('/:id/leaderboard', async (req, res) => {
@@ -141,7 +141,7 @@ contestRouter.get('/:id/leaderboard', async (req, res) => {
       rank: i + 1, name: e.User?.name, score: e.score, attempt_id: e.attempt_id,
     }));
     res.json({ leaderboard });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 contestRouter.get('/my/history', auth, async (req, res) => {
@@ -152,7 +152,7 @@ contestRouter.get('/my/history', auth, async (req, res) => {
       order: [['created_at', 'DESC']],
     });
     res.json({ history: enrollments });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -178,7 +178,7 @@ forumRouter.get('/posts', optionalAuth, async (req, res) => {
       include: [{ model: User, attributes: ['name', 'avatar_url'] }],
     });
     res.json({ posts: posts.rows, total: posts.count });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 forumRouter.post('/posts', auth, async (req, res) => {
@@ -193,7 +193,7 @@ forumRouter.post('/posts', auth, async (req, res) => {
       if (!existing) await UserBadge.create({ user_id: req.user.id, badge_type: 'helper' });
     }
     res.status(201).json({ post });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 forumRouter.get('/posts/:id', optionalAuth, async (req, res) => {
@@ -206,7 +206,7 @@ forumRouter.get('/posts/:id', optionalAuth, async (req, res) => {
     });
     if (!post) return res.status(404).json({ error: 'Not found' });
     res.json({ post });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
@@ -222,7 +222,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
       await Notification.create({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."` });
     }
     res.status(201).json({ reply });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
@@ -245,7 +245,7 @@ forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
     }
     await post.reload();
     res.json({ upvotes: post.upvotes, downvotes: post.downvotes });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
@@ -257,7 +257,7 @@ forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
     else { await ForumVote.create({ user_id: req.user.id, target_id: reply.id, target_type: 'reply', vote: 'up' }); await reply.increment('upvotes'); }
     await reply.reload();
     res.json({ upvotes: reply.upvotes });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -277,7 +277,7 @@ studyRouter.get('/notes', optionalAuth, async (req, res) => {
       attributes: { exclude: ['content'] },
     });
     res.json({ notes: notes.rows, total: notes.count });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 studyRouter.get('/notes/:id', auth, async (req, res) => {
@@ -287,7 +287,7 @@ studyRouter.get('/notes/:id', auth, async (req, res) => {
     if (!note.is_public && note.created_by !== req.user.id) return res.status(404).json({ error: 'Not found' });
     await note.increment('views');
     res.json({ note });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 studyRouter.post('/ai-note', auth, async (req, res) => {
@@ -307,7 +307,7 @@ studyRouter.post('/ai-note', auth, async (req, res) => {
     });
 
     res.json({ note: { ...note.toJSON(), content } });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -327,7 +327,7 @@ tutorRouter.post('/chat', auth, async (req, res) => {
       userContext: { name: req.user.name, plan: req.user.plan_type, total_tests: req.user.total_tests },
     });
     res.json({ reply });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -349,7 +349,7 @@ adminRouter.get('/stats', adminAuth, async (req, res) => {
         .then(rows => rows.reduce((sum, t) => sum + (t.amount_with_gst || 0), 0)),
     ]);
     res.json({ total_users: totalUsers, new_users_today: newToday, total_attempts: totalAttempts, attempts_today: attemptsToday, active_contests: activeContests, total_revenue: totalRevenue });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.get('/users', adminAuth, async (req, res) => {
@@ -363,7 +363,7 @@ adminRouter.get('/users', adminAuth, async (req, res) => {
       attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] },
     });
     res.json({ users: users.rows, total: users.count });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.put('/users/:id', adminAuth, async (req, res) => {
@@ -372,8 +372,11 @@ adminRouter.put('/users/:id', adminAuth, async (req, res) => {
     const user = await User.findByPk(req.params.id);
     if (!user) return res.status(404).json({ error: 'Not found' });
     await user.update({ plan_type, tests_remaining, role, is_verified });
-    res.json({ user });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    // Re-read without the credentials — the raw instance carries password_hash,
+    // refresh_token and otp, and refresh_token is a live impersonation token.
+    const safe = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] } });
+    res.json({ user: safe });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.get('/transactions', adminAuth, async (req, res) => {
@@ -388,7 +391,7 @@ adminRouter.get('/transactions', adminAuth, async (req, res) => {
       include: [{ model: User, attributes: ['name', 'email'] }],
     });
     res.json({ transactions: transactions.rows, total: transactions.count });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.post('/contests', adminAuth, async (req, res) => {
@@ -396,7 +399,7 @@ adminRouter.post('/contests', adminAuth, async (req, res) => {
     const { title, exam_category_id, scheduled_at, duration_minutes, enrollment_fee, prize_description } = req.body;
     const contest = await Contest.create({ title, exam_category_id, scheduled_at, duration_minutes: duration_minutes || 60, enrollment_fee: enrollment_fee || 11, prize_description, status: 'upcoming' });
     res.status(201).json({ contest });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.put('/contests/:id', adminAuth, async (req, res) => {
@@ -405,7 +408,7 @@ adminRouter.put('/contests/:id', adminAuth, async (req, res) => {
     if (!contest) return res.status(404).json({ error: 'Not found' });
     await contest.update(req.body);
     res.json({ contest });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
@@ -416,7 +419,7 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
     const users = await User.findAll({ where, attributes: ['id'] });
     await Promise.all(users.map(u => Notification.create({ user_id: u.id, type, title, body })));
     res.json({ sent: users.length });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.get('/analytics', adminAuth, async (req, res) => {
@@ -440,7 +443,7 @@ adminRouter.get('/analytics', adminAuth, async (req, res) => {
       group: ['exam_category_id'], raw: true,
     });
     res.json({ daily_signups: dailySignups, plan_distribution: planDistribution, exam_popularity: examPopularity });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.get('/forum/posts', adminAuth, async (req, res) => {
@@ -450,7 +453,7 @@ adminRouter.get('/forum/posts', adminAuth, async (req, res) => {
       order: [['created_at', 'DESC']], limit: 50,
     });
     res.json({ posts });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 adminRouter.put('/forum/posts/:id', adminAuth, async (req, res) => {
@@ -459,7 +462,7 @@ adminRouter.put('/forum/posts/:id', adminAuth, async (req, res) => {
     if (!post) return res.status(404).json({ error: 'Not found' });
     await post.update(req.body);
     res.json({ post });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
 module.exports = { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter };

@@ -18,6 +18,15 @@ export default function ExamRoom() {
   const { state } = useLocation();
 
   // Router state on a fresh start, localStorage after a reload.
+  //
+  // location.state SURVIVES a reload — React Router reads it back from
+  // window.history.state.usr, which the browser persists per history entry. So
+  // on F5 this branch runs again with the original navigation state, where
+  // `answers` is the empty object the exam started with. Taking it in
+  // preference to the stored copy meant a refresh wiped every answer and then
+  // wrote the empty set straight over the backup. The local copy is written on
+  // every keystroke and the server copy only every 15s, so local is the fresher
+  // of the two and wins whenever it belongs to this same attempt.
   const [session] = useState(() => {
     if (state?.attemptId && state?.examData) {
       const saved = readStore();
@@ -30,8 +39,9 @@ export default function ExamRoom() {
         // not drift while the tab is backgrounded.
         deadline: resumed?.deadline
           || Date.now() + ((state.timeLeftSeconds ?? (state.duration || 60) * 60) * 1000),
-        answers: state.answers || resumed?.answers || {},
-        marked: state.marked || resumed?.marked || {},
+        startedAt: resumed?.startedAt || Date.now(),
+        answers: resumed?.answers || state.answers || {},
+        marked: resumed?.marked || state.marked || {},
       };
       writeStore(s);
       return s;
@@ -52,7 +62,7 @@ export default function ExamRoom() {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [antiCheatWarnings, setAntiCheatWarnings] = useState(0);
-  const startTime = useRef(Date.now());
+  const startTime = useRef(session?.startedAt || Date.now());
   const timerRef = useRef(null);
 
   // The timer effect runs once, so anything it calls must be read through a ref
@@ -125,7 +135,7 @@ export default function ExamRoom() {
     if (!attemptId) return undefined;
     const save = () => {
       const { answers: a, marked: m, tabSwitches: t, timeLeft: tl, submitting: s } = latest.current;
-      if (s || !Object.keys(a).length) return;
+      if (s) return;
       examAPI.progress(attemptId, { answers: a, marked: m, time_left_seconds: tl, tab_switches: t })
         .catch(() => { /* autosave is best-effort; localStorage already has it */ });
     };
@@ -158,15 +168,50 @@ export default function ExamRoom() {
     return () => window.removeEventListener('beforeunload', onUnload);
   }, []);
 
+  // Declared above the early return below: every hook in this component has to
+  // run on every render, and this one is a useCallback.
+  const handleSubmit = useCallback(async (auto = false) => {
+    const cur = latest.current;
+    if (cur.submitting) return;
+    if (!auto && !cur.showSubmitModal) { setShowSubmitModal(true); return; }
+    clearInterval(timerRef.current);
+    setSubmitting(true);
+    try {
+      const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
+      await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
+      clearStore();
+      toast.success('✅ Exam submitted!');
+      navigate(`/results/${attemptId}`, { replace: true });
+    } catch (err) {
+      const msg = err.response?.data?.error || err.message;
+      const status = err.response?.status;
+      // Already submitted: the answers are in, so show them. Gone or not ours:
+      // this attempt can never be submitted from here, and the screen has no
+      // exit of its own — keeping the store would reopen the same dead exam on
+      // every reload, with beforeunload arguing about it on the way out.
+      if (status === 404 || (status === 400 && /already submitted/i.test(msg))) {
+        clearStore();
+        if (status === 404) toast.error('This attempt is no longer available.');
+        navigate(status === 404 ? '/dashboard' : `/results/${attemptId}`, { replace: true });
+        return;
+      }
+      toast.error('Submission failed: ' + msg);
+      setSubmitting(false);
+      if (auto) setShowSubmitModal(true);
+    }
+  }, [attemptId, navigate]);
+
+  submitRef.current = handleSubmit;
+
   if (!attemptId || !examData) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16, padding: 24, textAlign: 'center' }}>
         <div style={{ fontSize: 48 }}>❌</div>
         <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28 }}>NO EXAM OPEN</div>
         <div className="text-muted" style={{ maxWidth: 360 }}>
-          Open a test from My Tests — an exam you already started will pick up where you left off.
+          Open a test from your dashboard — an exam you already started will pick up where you left off.
         </div>
-        <button className="btn btn-primary" onClick={() => navigate('/my-tests')}>Go to My Tests</button>
+        <button className="btn btn-primary" onClick={() => navigate('/dashboard')}>Go to Dashboard</button>
       </div>
     );
   }
@@ -204,35 +249,6 @@ export default function ExamRoom() {
   };
 
   const goTo = (si, qi) => { setCurrentSection(si); setCurrentQ(qi); };
-
-  const handleSubmit = useCallback(async (auto = false) => {
-    const cur = latest.current;
-    if (cur.submitting) return;
-    if (!auto && !cur.showSubmitModal) { setShowSubmitModal(true); return; }
-    clearInterval(timerRef.current);
-    setSubmitting(true);
-    try {
-      const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
-      await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
-      clearStore();
-      toast.success('✅ Exam submitted!');
-      navigate(`/results/${attemptId}`, { replace: true });
-    } catch (err) {
-      const msg = err.response?.data?.error || err.message;
-      // An already-submitted attempt means the answers are in — go to results
-      // rather than stranding the student on a dead screen.
-      if (err.response?.status === 400 && /already submitted/i.test(msg)) {
-        clearStore();
-        navigate(`/results/${attemptId}`, { replace: true });
-        return;
-      }
-      toast.error('Submission failed: ' + msg);
-      setSubmitting(false);
-      if (auto) setShowSubmitModal(true);
-    }
-  }, [attemptId, navigate]);
-
-  submitRef.current = handleSubmit;
 
   const getQStatus = (si, qi) => {
     const key = getKey(si, qi);

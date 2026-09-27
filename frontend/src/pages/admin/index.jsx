@@ -98,10 +98,10 @@ function AdminOverview() {
       <div className="card">
         <div className="bold mb-4">System Status</div>
         {health === null && <div className="text-muted text-sm">Checking…</div>}
-        {health === false && <div className="text-sm" style={{ color: 'var(--danger)' }}>● API unreachable</div>}
+        {health === false && <div className="text-sm" style={{ color: 'var(--red)' }}>● API unreachable</div>}
         {health && [
           ['API', health.status === 'ok' ? 'Reachable' : health.status],
-          ['Database', health.db === 'ok' ? 'Connected' : health.db === undefined ? 'Not reported' : health.db],
+          ['Database', health.db === 'up' ? 'Connected' : health.db === undefined ? 'Not reported' : health.db],
           ['Environment', `${health.env} / ${health.app_env}`],
           ['Uptime', `${Math.floor((health.uptime_s || 0) / 3600)}h ${Math.floor(((health.uptime_s || 0) % 3600) / 60)}m`],
         ].map(([service, status]) => (

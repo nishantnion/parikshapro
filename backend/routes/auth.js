@@ -16,6 +16,9 @@ const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 10;
 // time leaks whether an email is registered. Hashed once at boot, never a real password.
 const DUMMY_HASH = bcrypt.hashSync('no-such-user-timing-guard', BCRYPT_ROUNDS);
 
+// One string for both branches of /forgot-password.
+const RESET_SENT = 'If that email is registered, a reset link is on its way.';
+
 const generateTokens = (user) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
   const refresh = jwt.sign({ id: user.id }, process.env.JWT_REFRESH_SECRET, { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d' });
@@ -80,7 +83,8 @@ router.post('/register', [
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Registration failed', detail: err.message });
+    console.error('[auth/register]', err);
+    res.status(500).json({ error: 'Registration failed. Please try again.' });
   }
 });
 
@@ -107,7 +111,7 @@ router.post('/verify-email', async (req, res) => {
 
     res.json({ message: 'Email verified successfully', is_verified: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -124,7 +128,7 @@ router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (re
     await sendMail({ to: email, ...emailTemplates.otp(user.name, otp) });
     res.json({ message: 'OTP sent' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -168,7 +172,7 @@ router.post('/login', [
       tokens: { access, refresh },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -206,7 +210,7 @@ router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], asyn
       // an account — but log it, or "the reset mail never arrived" is
       // impossible to debug.
       console.warn(`[auth] password reset requested for unregistered email: ${email}`);
-      return res.json({ message: 'If email exists, reset link sent' });
+      return res.json({ message: RESET_SENT });
     }
     const token = uuidv4();
     await user.update({ reset_token: token, reset_token_expires: new Date(Date.now() + 3600000) });
@@ -216,9 +220,11 @@ router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], asyn
       subject: 'ParikshaPro — Reset Your Password',
       html: `<div style="font-family:sans-serif;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;"><h1 style="color:#f7b731;">ParikshaPro</h1><h2>Reset your password</h2><p>Click below to reset your password. Link valid for 1 hour.</p><a href="${resetUrl}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">Reset Password →</a></div>`
     });
-    res.json({ message: 'Password reset link sent to your email' });
+    // Byte-identical to the unknown-email branch: a different wording is a
+    // free "does this person have an account?" oracle.
+    res.json({ message: RESET_SENT });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -226,13 +232,17 @@ router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], asyn
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, password } = req.body;
+    // Without the non-null guard a body of {"token": null} matches
+    // `reset_token IS NULL`, i.e. every account that never asked for a reset.
+    if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Invalid or expired reset token' });
+    if (!password || String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
     const user = await User.findOne({ where: { reset_token: token } });
-    if (!user || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
+    if (!user || !user.reset_token_expires || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await user.update({ password_hash, reset_token: null, reset_token_expires: null });
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 

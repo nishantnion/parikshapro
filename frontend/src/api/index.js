@@ -22,7 +22,11 @@ api.interceptors.response.use(
 
     // Rate limited — say so, otherwise every call just looks broken
     if (err.response?.status === 429) {
-      toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
+      // A throttled background autosave must not interrupt a candidate
+      // mid-question — the local copy already has their answers.
+      if (!/\/progress$/.test(err.config?.url || '')) {
+        toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
+      }
       return Promise.reject(err);
     }
 

@@ -31,7 +31,7 @@ const optionalAuth = async (req, res, next) => {
     const token = req.headers.authorization?.split(' ')[1];
     if (token) {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      req.user = await User.findByPk(decoded.id);
+      req.user = await User.findByPk(decoded.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] } });
     }
   } catch {}
   next();

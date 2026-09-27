@@ -9,11 +9,6 @@ const { Op } = require('sequelize');
 // allow-listed (users.test_mode). Keeps AI spend predictable.
 const TEST_MODE_QUESTIONS = Number(process.env.TEST_MODE_QUESTIONS) || 15;
 
-// The paper as the candidate is allowed to see it. The stored exam_data carries
-// `correct` and `solution` for every question; sending those to the browser at
-// start time put the entire answer key in the network tab before the first
-// question was read, which made the rest of the anti-cheat decoration. Scoring
-// happens server-side, so nothing needs them until the results screen.
 // Autosaved progress, unpacked for the exam player. The raw answer map shares
 // the `answers` column with two bookkeeping keys, which the UI shouldn't see.
 const resumeState = (attempt) => {
@@ -23,11 +18,24 @@ const resumeState = (attempt) => {
   return { answers, marked: __marked || {}, time_left_seconds: __time_left ?? null };
 };
 
+// The paper as the candidate is allowed to see it. The stored exam_data carries
+// the answer and the worked solution for every question; sending those to the
+// browser at start time put the whole key in the network tab before the first
+// question was read, which made the rest of the anti-cheat decoration. Scoring
+// happens server-side, so nothing needs them until the results screen.
+//
+// Allow-listed rather than deny-listed. The first version stripped `correct`
+// and `solution` and shipped `solution_hi` — the Hindi worked solution, which
+// names the right option — straight through on any paper generated with
+// language: 'hi'. A field added to the generator later would leak the same way.
+const CANDIDATE_FIELDS = ['id', 'type', 'question', 'question_hi', 'options', 'options_hi', 'topic', 'difficulty', 'marks', 'negative'];
+
 const forCandidate = (examData) => ({
   ...examData,
   sections: (examData.sections || []).map(section => ({
     ...section,
-    questions: (section.questions || []).map(({ correct, solution, ...q }) => q),
+    questions: (section.questions || []).map(q =>
+      Object.fromEntries(CANDIDATE_FIELDS.filter(k => k in q).map(k => [k, q[k]]))),
   })),
 });
 
@@ -122,7 +130,7 @@ router.post('/schedule', auth, async (req, res) => {
 
     res.status(201).json({ scheduled_exam: scheduled });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -135,7 +143,7 @@ router.get('/scheduled', auth, async (req, res) => {
     });
     res.json({ exams });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -147,7 +155,7 @@ router.delete('/scheduled/:id', auth, async (req, res) => {
     await exam.destroy();
     res.json({ message: 'Scheduled exam cancelled' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -179,14 +187,18 @@ router.post('/:id/start', auth, async (req, res) => {
         difficulty = await getAIDifficulty(recentAttempts.map(a => a.percentage));
       }
 
-      // Get weak topics for AI-based
+      // Weak topics, from finished papers only. `answers` holds the scored array
+      // after submit but a raw answer map while an attempt is still open, so an
+      // unfinished attempt here used to throw and 500 every later start in this
+      // category — permanently, since it fails before anything is written.
       const allAttempts = await ExamAttempt.findAll({
-        where: { user_id: user.id, exam_category_id: scheduled.exam_category_id },
+        where: { user_id: user.id, exam_category_id: scheduled.exam_category_id, status: 'submitted' },
         attributes: ['answers'], limit: 10,
       });
       const weakTopics = [];
       allAttempts.forEach(attempt => {
-        (attempt.answers || []).filter(a => !a.isCorrect && a.answered).forEach(a => {
+        const scored = Array.isArray(attempt.answers) ? attempt.answers : [];
+        scored.filter(a => !a.isCorrect && a.answered).forEach(a => {
           if (a.topic && !weakTopics.includes(a.topic)) weakTopics.push(a.topic);
         });
       });
@@ -281,11 +293,26 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
     if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
     if (attempt.status === 'submitted') return res.status(400).json({ error: 'Already submitted' });
 
+    // Only real question keys, and never more than the paper has. Without this
+    // one account could push a multi-megabyte blob of junk keys into the JSON
+    // column on every call — cheap storage and request-unit burn on a free DB.
+    const clean = {};
+    for (const [k, v] of Object.entries(answers)) {
+      if (/^\d+-\d+$/.test(k) && typeof v === 'string' && v.length <= 8) clean[k] = v;
+    }
+    if (Object.keys(clean).length > (attempt.total_questions || 0)) {
+      return res.status(400).json({ error: 'Too many answers for this paper' });
+    }
+    const cleanMarked = {};
+    for (const [k, v] of Object.entries(marked || {})) {
+      if (/^\d+-\d+$/.test(k) && v === true) cleanMarked[k] = true;
+    }
+
     // While in progress this column holds the raw answer map; submit replaces it
     // with the scored array.
-    attempt.set('answers', { ...answers, __marked: marked || undefined, __time_left: time_left_seconds });
+    attempt.set('answers', { ...clean, __marked: cleanMarked, __time_left: time_left_seconds });
     attempt.changed('answers', true);
-    if (Number.isInteger(tab_switches)) attempt.tab_switches = tab_switches;
+    if (Number.isInteger(tab_switches)) attempt.tab_switches = Math.max(0, tab_switches);
     await attempt.save();
 
     res.json({ saved: true });
@@ -381,7 +408,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -422,7 +449,7 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
       analytics: { national_avg: nationalAvg, better_than_percent: betterThan },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -527,7 +554,7 @@ router.get('/attempts', auth, async (req, res) => {
     });
     res.json({ attempts: attempts.rows, total: attempts.count, page: parseInt(page) });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 

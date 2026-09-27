@@ -198,6 +198,8 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `AI_MAX_PARALLEL` | `5` | same |
 | `ANTHROPIC_API_KEY` | same | same |
 | `RAZORPAY_KEY_ID` / `_SECRET` | `rzp_test_*` | `rzp_live_*` |
+| `RAZORPAY_WEBHOOK_SECRET` | webhook ka secret | webhook ka secret — **set karna zaroori hai**, warna `/api/payments/webhook` 503 dega |
+| `ALLOW_MOCK_PAYMENTS` | `false` | `false` — sirf local machine par `true`, ye bina payment ke plan activate karta hai |
 | `EMAIL_*` | Gmail app password | Gmail app password |
 
 ## Troubleshooting
