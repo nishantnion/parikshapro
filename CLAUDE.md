@@ -40,6 +40,25 @@ Setup, env vars aur troubleshooting: [DEPLOYMENT.md](DEPLOYMENT.md).
 - Secrets sirf env vars mein. `VITE_*` sab kuch browser mein public hai.
 - AI calls mehnge hain — `QuestionCache` use karo, loop ke andar LLM kabhi mat call karo.
 
+## Workflow
+
+Koi bhi change **kabhi bhi seedha `master` par nahi**. Har baar:
+
+1. `master` se branch kaato — `fix/...`, `feat/...`, `chore/...`
+2. Choti, alag-alag commits — ek commit ek cheez
+3. Push karke **PR kholo** `master` ke against
+4. CI green hona chahiye (backend tests + frontend build + secret scan)
+5. `reviewer-security` aur `reviewer-logic` dono se review karwao — agar diff auth,
+   paise, user data ya kisi public endpoint ko chhuta hai to `reviewer-security`
+   **zaroori** hai
+6. Findings fix karo, phir merge
+
+Ek PR ek concern. Tooling aur docs ke changes production code ke saath mat milao —
+wo bina risk ke pehle merge ho sakte hain.
+
+`staging` branch test environment deploy karta hai; `master` production. Dono branch
+target hain, dono par PR ke through hi jao.
+
 ## Team
 
 Dus role-based agents `.claude/agents/` mein — roster aur workflow
