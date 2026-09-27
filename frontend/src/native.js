@@ -1,6 +1,20 @@
 // Android-only behaviour for the Capacitor build. Every call is a no-op on the
 // web build, so importing this from main.jsx is safe for both targets.
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const ScreenGuard = registerPlugin('ScreenGuard');
+
+// Blocks screenshots and screen recording while an exam is open, and releases
+// it afterwards so students can still share their results. Android only — the
+// web build and iOS have no equivalent, and this resolves silently there.
+export async function setExamScreenGuard(on) {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    await (on ? ScreenGuard.enable() : ScreenGuard.disable());
+  } catch {
+    // An older APK without the plugin — not worth interrupting the exam over
+  }
+}
 
 export async function initNative() {
   if (!Capacitor.isNativePlatform()) return;
