@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { adminAPI } from '../../api';
+import { adminAPI, systemAPI } from '../../api';
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import toast from 'react-hot-toast';
 
@@ -54,11 +54,23 @@ export default function Admin() {
 // ── OVERVIEW ──────────────────────────────────────────────────────────────────
 function AdminOverview() {
   const [stats, setStats] = useState(null);
+  const [error, setError] = useState(null);
+  const [health, setHealth] = useState(null);
 
   useEffect(() => {
-    adminAPI.stats().then(r => setStats(r.data)).catch(() => {});
+    adminAPI.stats().then(r => setStats(r.data)).catch(e => setError(e.response?.data?.error || e.message));
+    systemAPI.health().then(r => setHealth(r.data)).catch(() => setHealth(false));
   }, []);
 
+  // The catch used to swallow the error, so a failing /admin/stats left this
+  // screen spinning forever with nothing to go on.
+  if (error) return (
+    <div className="card">
+      <div className="bold mb-4">Overview unavailable</div>
+      <div className="text-muted text-sm mb-16">{error}</div>
+      <button className="btn btn-secondary btn-sm" onClick={() => window.location.reload()}>Retry</button>
+    </div>
+  );
   if (!stats) return <div className="loading-center"><div className="spinner" /></div>;
 
   return (
@@ -78,19 +90,24 @@ function AdminOverview() {
         ))}
       </div>
 
+      {/* Was a hardcoded list claiming every service was connected, including a
+          `process.env` read that crashed the whole app — `process` does not
+          exist in a Vite bundle and there is no error boundary, so opening the
+          admin panel white-screened it. Now it reports what the server actually
+          says. */}
       <div className="card">
         <div className="bold mb-4">System Status</div>
-        <div className="text-muted text-sm mb-16">All systems operational</div>
-        {[
-          ['MySQL Database', 'Connected'],
-          ['Claude AI API', process.env.VITE_ANTHROPIC_KEY ? 'Connected' : 'Using env key'],
-          ['Razorpay Payments', 'Mock mode (add keys to go live)'],
-          ['Email Service', 'Configure EMAIL_USER in .env'],
-          ['Cron Jobs', 'Running (exam reminders + contest updates)'],
+        {health === null && <div className="text-muted text-sm">Checking…</div>}
+        {health === false && <div className="text-sm" style={{ color: 'var(--danger)' }}>● API unreachable</div>}
+        {health && [
+          ['API', health.status === 'ok' ? 'Reachable' : health.status],
+          ['Database', health.db === 'ok' ? 'Connected' : health.db === undefined ? 'Not reported' : health.db],
+          ['Environment', `${health.env} / ${health.app_env}`],
+          ['Uptime', `${Math.floor((health.uptime_s || 0) / 3600)}h ${Math.floor(((health.uptime_s || 0) % 3600) / 60)}m`],
         ].map(([service, status]) => (
           <div key={service} className="flex-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
             <div className="text-sm">{service}</div>
-            <span className="badge badge-green">● {status}</span>
+            <span className={`badge ${/ok|Reachable|Connected/i.test(status) ? 'badge-green' : 'badge-gold'}`}>● {status}</span>
           </div>
         ))}
       </div>
@@ -105,6 +122,7 @@ function AdminUsers() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState({});
 
   const load = (p = 1) => {
@@ -117,12 +135,15 @@ function AdminUsers() {
   useEffect(() => { load(page); }, [page]);
 
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
       await adminAPI.updateUser(editing.id, editForm);
       toast.success('User updated');
       setEditing(null);
       load(page);
     } catch { toast.error('Failed'); }
+    finally { setSaving(false); }
   };
 
   return (
@@ -198,7 +219,7 @@ function AdminUsers() {
               </select>
             </div>
             <div className="flex gap-8">
-              <button className="btn btn-primary" onClick={save}>Save</button>
+              <button className="btn btn-primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
               <button className="btn btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
             </div>
           </div>
@@ -330,17 +351,21 @@ function AdminAnalytics() {
 // ── CONTESTS ADMIN ────────────────────────────────────────────────────────────
 function AdminContests() {
   const [creating, setCreating] = useState(false);
+  const [creatingBusy, setCreatingBusy] = useState(false);
   const [form, setForm] = useState({ title: '', exam_category_id: 'jee', scheduled_at: '', duration_minutes: 60, enrollment_fee: 11 });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const create = async () => {
+    if (creatingBusy) return;
     if (!form.title || !form.scheduled_at) { toast.error('Fill all fields'); return; }
+    setCreatingBusy(true);
     try {
       await adminAPI.createContest({ ...form, scheduled_at: new Date(form.scheduled_at).toISOString() });
       toast.success('Contest created!');
       setCreating(false);
       setForm({ title: '', exam_category_id: 'jee', scheduled_at: '', duration_minutes: 60, enrollment_fee: 11 });
     } catch (err) { toast.error(err.response?.data?.error || 'Failed'); }
+    finally { setCreatingBusy(false); }
   };
 
   return (
@@ -366,7 +391,7 @@ function AdminContests() {
             <div className="form-group"><label className="label">Entry Fee (₹)</label><input className="input" type="number" value={form.enrollment_fee} onChange={e => set('enrollment_fee', parseInt(e.target.value))} /></div>
           </div>
           <div className="flex gap-8">
-            <button className="btn btn-primary" onClick={create}>Create</button>
+            <button className="btn btn-primary" onClick={create} disabled={creatingBusy}>{creatingBusy ? 'Creating…' : 'Create'}</button>
             <button className="btn btn-secondary" onClick={() => setCreating(false)}>Cancel</button>
           </div>
         </div>

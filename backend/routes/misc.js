@@ -4,7 +4,7 @@ const { auth, adminAuth, optionalAuth } = require('../middleware/auth');
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
-  UserBadge, Referral, Subscription
+  UserBadge, Referral, Subscription, Transaction
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 
@@ -74,9 +74,10 @@ userRouter.put('/notifications/:id/read', auth, async (req, res) => {
   try {
     if (req.params.id === 'all') {
       await Notification.update({ is_read: true }, { where: { user_id: req.user.id } });
-    } else {
-      await Notification.update({ is_read: true }, { where: { id: req.params.id, user_id: req.user.id } });
+      return res.json({ success: true });
     }
+    const [affected] = await Notification.update({ is_read: true }, { where: { id: req.params.id, user_id: req.user.id } });
+    if (!affected) return res.status(404).json({ error: 'Not found' });
     res.json({ success: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
@@ -159,6 +160,13 @@ contestRouter.get('/my/history', auth, async (req, res) => {
 // ════════════════════════════════════════════════════════════════════════════
 const forumRouter = require('express').Router();
 
+// Decrements never go below 0 (concurrent votes / stale rows can otherwise underflow a counter).
+const decrementFloored = async (instance, field) => {
+  await instance.decrement(field);
+  await instance.reload();
+  if (instance[field] < 0) await instance.update({ [field]: 0 });
+};
+
 forumRouter.get('/posts', optionalAuth, async (req, res) => {
   try {
     const { exam_id, page = 1, limit = 20, sort = 'latest' } = req.query;
@@ -193,7 +201,7 @@ forumRouter.get('/posts/:id', optionalAuth, async (req, res) => {
     const post = await ForumPost.findByPk(req.params.id, {
       include: [
         { model: User, attributes: ['name', 'avatar_url'] },
-        { model: ForumReply, where: { status: 'active' }, required: false, include: [{ model: User, attributes: ['name', 'avatar_url'] }], order: [['upvotes', 'DESC']] },
+        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name', 'avatar_url'] }], order: [['upvotes', 'DESC']] },
       ],
     });
     if (!post) return res.status(404).json({ error: 'Not found' });
@@ -220,6 +228,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
 forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
   try {
     const { vote } = req.body; // 'up' or 'down'
+    if (vote !== 'up' && vote !== 'down') return res.status(400).json({ error: "vote must be 'up' or 'down'" });
     const post = await ForumPost.findByPk(req.params.id);
     if (!post) return res.status(404).json({ error: 'Not found' });
     const existing = await ForumVote.findOne({ where: { user_id: req.user.id, target_id: post.id, target_type: 'post' } });
@@ -228,7 +237,7 @@ forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
       else {
         await existing.update({ vote });
         await post.increment(vote === 'up' ? 'upvotes' : 'downvotes');
-        await post.decrement(vote === 'up' ? 'downvotes' : 'upvotes');
+        await decrementFloored(post, vote === 'up' ? 'downvotes' : 'upvotes');
       }
     } else {
       await ForumVote.create({ user_id: req.user.id, target_id: post.id, target_type: 'post', vote });
@@ -244,7 +253,7 @@ forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
     const reply = await ForumReply.findByPk(req.params.id);
     if (!reply) return res.status(404).json({ error: 'Not found' });
     const existing = await ForumVote.findOne({ where: { user_id: req.user.id, target_id: reply.id, target_type: 'reply' } });
-    if (existing) { await existing.destroy(); await reply.decrement('upvotes'); }
+    if (existing) { await existing.destroy(); await decrementFloored(reply, 'upvotes'); }
     else { await ForumVote.create({ user_id: req.user.id, target_id: reply.id, target_type: 'reply', vote: 'up' }); await reply.increment('upvotes'); }
     await reply.reload();
     res.json({ upvotes: reply.upvotes });
@@ -259,7 +268,7 @@ const studyRouter = require('express').Router();
 studyRouter.get('/notes', optionalAuth, async (req, res) => {
   try {
     const { exam_id, subject, type, page = 1, limit = 20 } = req.query;
-    const where = { is_public: true };
+    const where = req.user ? { [Op.or]: [{ is_public: true }, { created_by: req.user.id }] } : { is_public: true };
     if (exam_id) where.exam_category_id = exam_id;
     if (subject) where.subject = subject;
     if (type) where.type = type;
@@ -271,10 +280,11 @@ studyRouter.get('/notes', optionalAuth, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-studyRouter.get('/notes/:id', async (req, res) => {
+studyRouter.get('/notes/:id', auth, async (req, res) => {
   try {
     const note = await StudyNote.findByPk(req.params.id);
     if (!note) return res.status(404).json({ error: 'Not found' });
+    if (!note.is_public && note.created_by !== req.user.id) return res.status(404).json({ error: 'Not found' });
     await note.increment('views');
     res.json({ note });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -335,10 +345,8 @@ adminRouter.get('/stats', adminAuth, async (req, res) => {
       ExamAttempt.count({ where: { status: 'submitted' } }),
       ExamAttempt.count({ where: { status: 'submitted', submitted_at: { [Op.gte]: today } } }),
       Contest.count({ where: { status: { [Op.in]: ['live', 'registration_open'] } } }),
-      Transaction.count({ where: { status: 'success' } }).then(async () => {
-        const result = await require('../models').Transaction.findAll({ where: { status: 'success' }, attributes: ['amount_with_gst'] });
-        return result.reduce((sum, t) => sum + (t.amount_with_gst || 0), 0);
-      }),
+      Transaction.findAll({ where: { status: 'success' }, attributes: ['amount_with_gst'] })
+        .then(rows => rows.reduce((sum, t) => sum + (t.amount_with_gst || 0), 0)),
     ]);
     res.json({ total_users: totalUsers, new_users_today: newToday, total_attempts: totalAttempts, attempts_today: attemptsToday, active_contests: activeContests, total_revenue: totalRevenue });
   } catch (err) { res.status(500).json({ error: err.message }); }

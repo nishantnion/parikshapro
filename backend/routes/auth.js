@@ -12,6 +12,10 @@ const { auth } = require('../middleware/auth');
 // and ~4x faster. Existing hashes keep their own cost — bcrypt stores it.
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 10;
 
+// Unknown-email logins must cost the same as a wrong-password one, or the response
+// time leaks whether an email is registered. Hashed once at boot, never a real password.
+const DUMMY_HASH = bcrypt.hashSync('no-such-user-timing-guard', BCRYPT_ROUNDS);
+
 const generateTokens = (user) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
   const refresh = jwt.sign({ id: user.id }, process.env.JWT_REFRESH_SECRET, { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d' });
@@ -40,36 +44,31 @@ router.post('/register', [
     const otp = generateOTP();
     const referralCodeNew = generateReferralCode();
 
+    // Look the referrer up first — a made-up code must not grant the bonus.
+    const referrer = referral_code ? await User.findOne({ where: { referral_code } }) : null;
+
     const user = await User.create({
       name, email, password_hash,
       target_exams: target_exams || ['jee'],
       referral_code: referralCodeNew,
       otp,
       otp_expires: new Date(Date.now() + 10 * 60 * 1000),
-      tests_remaining: referral_code ? 7 : 5, // +2 bonus for referral
+      tests_remaining: referrer ? 7 : 5, // +2 bonus for a real referral
     });
 
-    // Handle referral
-    if (referral_code) {
-      const referrer = await User.findOne({ where: { referral_code } });
-      if (referrer) {
-        await Referral.create({ referrer_id: referrer.id, referee_id: user.id, status: 'pending' });
-        user.referred_by = referrer.id;
-        await user.save();
-      }
+    if (referrer) {
+      await Referral.create({ referrer_id: referrer.id, referee_id: user.id, status: 'pending' });
+      user.referred_by = referrer.id;
+      await user.save();
     }
 
-    // Send welcome + OTP email — rollback user if email fails
-    try {
-      await sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) });
-      await sendMail({ to: email, ...emailTemplates.otp(name, otp) });
-    } catch (emailErr) {
-      await user.destroy();
-      return res.status(500).json({ error: 'Registration failed', detail: 'Could not send verification email. Please try again.' });
-    }
+    // Send welcome + OTP email in the background — a slow/unreachable SMTP
+    // server must not fail signup or delete the account. resend-otp covers it.
+    sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
+    sendMail({ to: email, ...emailTemplates.otp(name, otp) }).catch(e => console.error('[auth] otp email failed:', e.message));
 
     // Notification
-    await Notification.create({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: 'You have 5 free mock tests. Start your exam prep today!' });
+    await Notification.create({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
@@ -113,7 +112,9 @@ router.post('/verify-email', async (req, res) => {
 });
 
 // ── RESEND OTP ────────────────────────────────────────────────────────────────
-router.post('/resend-otp', async (req, res) => {
+router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
     const { email } = req.body;
     const user = await User.findOne({ where: { email } });
@@ -138,10 +139,8 @@ router.post('/login', [
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ where: { email } });
-    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
+    const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
 
     // Update streak
     const lastActive = new Date(user.last_active);
@@ -196,7 +195,9 @@ router.post('/logout', auth, async (req, res) => {
 });
 
 // ── FORGOT PASSWORD ───────────────────────────────────────────────────────────
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
     const { email } = req.body;
     const user = await User.findOne({ where: { email } });

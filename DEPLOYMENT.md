@@ -56,7 +56,7 @@ Test aur production ke liye **alag-alag** secrets banao:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Ye 3 baar chalao (JWT_SECRET, JWT_REFRESH_SECRET, ADMIN_SECRET) — har environment ke liye alag.
+Ye 2 baar chalao (JWT_SECRET, JWT_REFRESH_SECRET) — har environment ke liye alag.
 
 ## Step 3 & 4 — Dono backends (Northflank)
 
@@ -96,7 +96,6 @@ Dono projects same repo se, bas branch aur env var alag:
 | Root directory | `frontend` | `frontend` |
 | Production branch | `master` | `staging` |
 | `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
-| `VITE_RAZORPAY_KEY` | `rzp_live_...` | `rzp_test_...` |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
 Root Directory = `frontend` → framework auto-detect (Vite) → env vars add → Deploy.
@@ -143,6 +142,12 @@ URL `https://<production-url>/api/health` → interval **5 minutes** → apna em
 
 Ye sirf alerting ke liye hai, keep-alive ke liye nahi.
 
+`/api/health` sirf process ke zinda hone ka check hai — DB ko touch nahi karta, isliye
+ek dead database is se invisible rehta hai. `/api/health/deep` DB par `SELECT 1` chalata
+hai (3s timeout) aur DB down hone par `503` deta hai. Ek dusra UptimeRobot monitor isi URL
+par bhi laga do (`https://<production-url>/api/health/deep`) taaki DB outage bhi alert kare —
+liveness monitor ko `/api/health` par hi rakho, wo cheap rehna chahiye.
+
 ## Step 9 — Razorpay webhooks
 
 Razorpay Dashboard → Settings → Webhooks → har environment ke liye alag:
@@ -188,10 +193,12 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `DB_POOL_MAX` | `5` | `5` |
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` | test secrets | **alag** prod secrets |
 | `GEMINI_API_KEY` | same key chalega | same |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
+| `AI_CHUNK_SIZE` | `15` | same |
+| `AI_MAX_PARALLEL` | `5` | same |
 | `ANTHROPIC_API_KEY` | same | same |
 | `RAZORPAY_KEY_ID` / `_SECRET` | `rzp_test_*` | `rzp_live_*` |
 | `EMAIL_*` | Gmail app password | Gmail app password |
-| `ADMIN_SECRET` | test secret | **alag** prod secret |
 
 ## Troubleshooting
 
