@@ -303,6 +303,12 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
     if (Object.keys(clean).length > (attempt.total_questions || 0)) {
       return res.status(400).json({ error: 'Too many answers for this paper' });
     }
+    // A payload that had keys but none of them usable is a malformed client,
+    // not an empty answer sheet. Saving it would replace real saved progress
+    // with nothing.
+    if (Object.keys(answers).length && !Object.keys(clean).length) {
+      return res.status(400).json({ error: 'No valid answer keys in the payload' });
+    }
     const cleanMarked = {};
     for (const [k, v] of Object.entries(marked || {})) {
       if (/^\d+-\d+$/.test(k) && v === true) cleanMarked[k] = true;
