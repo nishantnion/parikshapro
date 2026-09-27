@@ -51,6 +51,10 @@ export function AuthProvider({ children }) {
     try { await authAPI.logout(); } catch {}
     localStorage.removeItem('pp_access_token');
     localStorage.removeItem('pp_refresh_token');
+    // An exam in progress is stored locally so a reload can resume it. Leaving
+    // it behind on a shared device would hand the next person the previous
+    // student's paper, and any submit from it would hit their attempt.
+    localStorage.removeItem('pp_active_exam');
     setUser(null);
   };
 

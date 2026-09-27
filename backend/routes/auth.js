@@ -12,6 +12,13 @@ const { auth } = require('../middleware/auth');
 // and ~4x faster. Existing hashes keep their own cost — bcrypt stores it.
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 10;
 
+// Unknown-email logins must cost the same as a wrong-password one, or the response
+// time leaks whether an email is registered. Hashed once at boot, never a real password.
+const DUMMY_HASH = bcrypt.hashSync('no-such-user-timing-guard', BCRYPT_ROUNDS);
+
+// One string for both branches of /forgot-password.
+const RESET_SENT = 'If that email is registered, a reset link is on its way.';
+
 const generateTokens = (user) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
   const refresh = jwt.sign({ id: user.id }, process.env.JWT_REFRESH_SECRET, { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d' });
@@ -40,36 +47,31 @@ router.post('/register', [
     const otp = generateOTP();
     const referralCodeNew = generateReferralCode();
 
+    // Look the referrer up first — a made-up code must not grant the bonus.
+    const referrer = referral_code ? await User.findOne({ where: { referral_code } }) : null;
+
     const user = await User.create({
       name, email, password_hash,
       target_exams: target_exams || ['jee'],
       referral_code: referralCodeNew,
       otp,
       otp_expires: new Date(Date.now() + 10 * 60 * 1000),
-      tests_remaining: referral_code ? 7 : 5, // +2 bonus for referral
+      tests_remaining: referrer ? 7 : 5, // +2 bonus for a real referral
     });
 
-    // Handle referral
-    if (referral_code) {
-      const referrer = await User.findOne({ where: { referral_code } });
-      if (referrer) {
-        await Referral.create({ referrer_id: referrer.id, referee_id: user.id, status: 'pending' });
-        user.referred_by = referrer.id;
-        await user.save();
-      }
+    if (referrer) {
+      await Referral.create({ referrer_id: referrer.id, referee_id: user.id, status: 'pending' });
+      user.referred_by = referrer.id;
+      await user.save();
     }
 
-    // Send welcome + OTP email — rollback user if email fails
-    try {
-      await sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) });
-      await sendMail({ to: email, ...emailTemplates.otp(name, otp) });
-    } catch (emailErr) {
-      await user.destroy();
-      return res.status(500).json({ error: 'Registration failed', detail: 'Could not send verification email. Please try again.' });
-    }
+    // Send welcome + OTP email in the background — a slow/unreachable SMTP
+    // server must not fail signup or delete the account. resend-otp covers it.
+    sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
+    sendMail({ to: email, ...emailTemplates.otp(name, otp) }).catch(e => console.error('[auth] otp email failed:', e.message));
 
     // Notification
-    await Notification.create({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: 'You have 5 free mock tests. Start your exam prep today!' });
+    await Notification.create({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
@@ -81,7 +83,8 @@ router.post('/register', [
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Registration failed', detail: err.message });
+    console.error('[auth/register]', err);
+    res.status(500).json({ error: 'Registration failed. Please try again.' });
   }
 });
 
@@ -108,12 +111,14 @@ router.post('/verify-email', async (req, res) => {
 
     res.json({ message: 'Email verified successfully', is_verified: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
 // ── RESEND OTP ────────────────────────────────────────────────────────────────
-router.post('/resend-otp', async (req, res) => {
+router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
     const { email } = req.body;
     const user = await User.findOne({ where: { email } });
@@ -123,7 +128,7 @@ router.post('/resend-otp', async (req, res) => {
     await sendMail({ to: email, ...emailTemplates.otp(user.name, otp) });
     res.json({ message: 'OTP sent' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -138,10 +143,8 @@ router.post('/login', [
   try {
     const { email, password } = req.body;
     const user = await User.findOne({ where: { email } });
-    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
+    const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
 
     // Update streak
     const lastActive = new Date(user.last_active);
@@ -169,7 +172,7 @@ router.post('/login', [
       tokens: { access, refresh },
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -196,7 +199,9 @@ router.post('/logout', auth, async (req, res) => {
 });
 
 // ── FORGOT PASSWORD ───────────────────────────────────────────────────────────
-router.post('/forgot-password', async (req, res) => {
+router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
     const { email } = req.body;
     const user = await User.findOne({ where: { email } });
@@ -205,7 +210,7 @@ router.post('/forgot-password', async (req, res) => {
       // an account — but log it, or "the reset mail never arrived" is
       // impossible to debug.
       console.warn(`[auth] password reset requested for unregistered email: ${email}`);
-      return res.json({ message: 'If email exists, reset link sent' });
+      return res.json({ message: RESET_SENT });
     }
     const token = uuidv4();
     await user.update({ reset_token: token, reset_token_expires: new Date(Date.now() + 3600000) });
@@ -215,9 +220,11 @@ router.post('/forgot-password', async (req, res) => {
       subject: 'ParikshaPro — Reset Your Password',
       html: `<div style="font-family:sans-serif;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;"><h1 style="color:#f7b731;">ParikshaPro</h1><h2>Reset your password</h2><p>Click below to reset your password. Link valid for 1 hour.</p><a href="${resetUrl}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">Reset Password →</a></div>`
     });
-    res.json({ message: 'Password reset link sent to your email' });
+    // Byte-identical to the unknown-email branch: a different wording is a
+    // free "does this person have an account?" oracle.
+    res.json({ message: RESET_SENT });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -225,13 +232,17 @@ router.post('/forgot-password', async (req, res) => {
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, password } = req.body;
+    // Without the non-null guard a body of {"token": null} matches
+    // `reset_token IS NULL`, i.e. every account that never asked for a reset.
+    if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Invalid or expired reset token' });
+    if (!password || String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
     const user = await User.findOne({ where: { reset_token: token } });
-    if (!user || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
+    if (!user || !user.reset_token_expires || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await user.update({ password_hash, reset_token: null, reset_token_expires: null });
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 

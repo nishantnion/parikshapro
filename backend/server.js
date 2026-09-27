@@ -109,6 +109,10 @@ const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: Number(process.env.AI_RA
 app.use('/api/', limiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/verify-email', authLimiter);
+app.use('/api/auth/resend-otp', authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/study/ai-note', aiLimiter);
 app.use('/api/tutor/chat', aiLimiter);
 
@@ -137,6 +141,34 @@ app.get('/api/health', (req, res) => res.json({
   app_env: process.env.APP_ENV || 'local',
   uptime_s: Math.round(process.uptime()),
 }));
+
+// Liveness above is deliberately DB-free. This one is the DB check: UptimeRobot
+// should hit this too, or a dead database only surfaces when a student complains.
+app.get('/api/health/deep', async (req, res) => {
+  try {
+    const { sequelize } = require('./models');
+    await Promise.race([
+      sequelize.query('SELECT 1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('DB timeout')), 3000)),
+    ]);
+    res.json({
+      status: 'ok', db: 'up', timestamp: new Date(),
+      env: process.env.NODE_ENV || 'development',
+      app_env: process.env.APP_ENV || 'local',
+      uptime_s: Math.round(process.uptime()),
+    });
+  } catch (err) {
+    // No err.message here — this route is public and a Sequelize connection
+    // error names the host, the user and the driver.
+    console.error('[health/deep]', err.message);
+    res.status(503).json({
+      status: 'error', db: 'down',
+      env: process.env.NODE_ENV || 'development',
+      app_env: process.env.APP_ENV || 'local',
+      uptime_s: Math.round(process.uptime()),
+    });
+  }
+});
 
 // ── SERVE FRONTEND (only when the backend also hosts the SPA) ─────────────────
 // On Vercel the frontend is separate, so this stays off — otherwise unknown
@@ -223,8 +255,10 @@ const startServer = async () => {
       } catch (e) {}
     });
 
-    // Contest status updates every minute
-    schedule('* * * * *', async () => {
+    // Contest status updates every 5 minutes — nobody can enroll in a contest
+    // between minute 1 and minute 5 differently than at minute 5, and this was
+    // burning ~43,200 runs/month against the free TiDB request-unit quota.
+    schedule('*/5 * * * *', async () => {
       try {
         const { Contest } = require('./models');
         const now = new Date();

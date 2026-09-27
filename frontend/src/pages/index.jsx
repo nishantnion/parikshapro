@@ -6,10 +6,30 @@ import { examAPI, userAPI, contestAPI, studyAPI, tutorAPI, paymentAPI, forumAPI 
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE } from '../config';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { ChevronLeft, Send } from 'lucide-react';
 
 const EXAM_ICONS = { jee: '⚙️', jee_adv: '🔬', neet: '⚕️', upsc: '🏛️', ibps: '🏦', ssc: '📋', gate: '💻', nda: '⚔️', rrb: '🚂', cat: '📈', cuet: '🎓' };
 const EXAM_LABELS = { jee: 'JEE Main', jee_adv: 'JEE Advanced', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC', cat: 'CAT', cuet: 'CUET UG' };
+// API's /exams/categories response has no icon/color fields — source those from
+// the frontend's own maps instead of reading undefined properties off the API object.
+const EXAM_COLORS = { jee: '#f7b731', jee_adv: '#ff6b35', neet: '#00d4aa', upsc: '#a855f7', ibps: '#3b82f6', ssc: '#f7b731', gate: '#00d4aa', nda: '#ff4757', rrb: '#7070a0', cat: '#3b82f6', cuet: '#a855f7' };
 const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };
+// Backend forces every generated paper to this size while `test_mode` gates
+// access (keeps AI spend predictable) — mirror it here so the question-count
+// picker never promises a bigger paper than what actually gets generated.
+const TEST_MODE_CAP = 15;
+
+// What the exam player needs in router state. /start returns any progress that
+// was autosaved earlier, so an exam reopened after a crash resumes with the
+// answers and the clock where the student left them.
+const openExamState = (d) => ({
+  attemptId: d.attempt_id,
+  examData: d.exam_data,
+  duration: d.duration_minutes,
+  answers: d.answers || {},
+  marked: d.marked || {},
+  timeLeftSeconds: d.time_left_seconds ?? undefined,
+});
 
 // ── DASHBOARD ──────────────────────────────────────────────────────────────────
 export function Dashboard() {
@@ -17,6 +37,23 @@ export function Dashboard() {
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [stats, setStats] = useState(null);
+  const [starting, setStarting] = useState(null);
+
+  const startScheduled = async (id) => {
+    if (starting) return;
+    setStarting(id);
+    const toastId = toast.loading('Opening your test...');
+    try {
+      const res = await examAPI.start(id);
+      await refreshUser();
+      toast.dismiss(toastId);
+      navigate('/exam', { state: openExamState(res.data) });
+    } catch (err) {
+      toast.dismiss(toastId);
+      toast.error(err.response?.data?.error || 'Could not start this test.');
+      setStarting(null);
+    }
+  };
 
   useEffect(() => {
     userAPI.dashboard().then(r => setData(r.data)).catch(() => {});
@@ -89,7 +126,7 @@ export function Dashboard() {
               </div>
               <div className="flex gap-8">
                 <span className="badge badge-gold">{s.difficulty}</span>
-                <button className="btn btn-primary btn-sm" onClick={() => navigate(`/exam/${s.id}`)}>Start</button>
+                <button className="btn btn-primary btn-sm" disabled={starting === s.id} onClick={() => startScheduled(s.id)}>{starting === s.id ? 'Starting…' : 'Start'}</button>
               </div>
             </div>
           ))}
@@ -137,18 +174,28 @@ export function ScheduleExam() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [categories, setCategories] = useState([]);
+  const [catLoading, setCatLoading] = useState(true);
+  const [catError, setCatError] = useState(false);
   const [config, setConfig] = useState({ examId: 'jee', difficulty: 'Medium', numQ: 0, lang: 'en', scheduleNow: true, scheduledAt: '' });
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setConfig(c => ({ ...c, [k]: v }));
 
-  useEffect(() => { examAPI.categories().then(r => setCategories(r.data.categories)); }, []);
+  // Kept free of any synchronous setState so the mount effect below can call it
+  // directly — the retry button resets catLoading/catError itself first.
+  const fetchCategories = () => examAPI.categories().then(r => { setCategories(r.data.categories); setCatLoading(false); })
+    .catch(() => { setCatError(true); setCatLoading(false); toast.error('Could not load exam list. Please retry.'); });
+
+  useEffect(() => { fetchCategories(); }, []);
+
+  const retryCategories = () => { setCatLoading(true); setCatError(false); fetchCategories(); };
 
   const exam = categories.find(e => e.id === config.examId);
-  const totalQ = exam?.sections_config?.reduce((a, s) => a + s.count, 0) || 75;
+  const totalQ = exam?.total_questions || 75;
 
   const handleStart = async () => {
     if ((user?.tests_remaining || 0) <= 0) { toast.error('No tests remaining. Please upgrade.'); return; }
     setLoading(true);
+    const toastId = toast.loading('Generating your exam with AI...');
     try {
       const schedRes = await examAPI.schedule({
         exam_category_id: config.examId,
@@ -158,15 +205,15 @@ export function ScheduleExam() {
         scheduled_at: new Date().toISOString(),
       });
       const scheduledId = schedRes.data.scheduled_exam.id;
-      toast.success('🤖 Generating your exam with AI...');
       const startRes = await examAPI.start(scheduledId);
       await refreshUser();
-      navigate('/exam', { state: { attemptId: startRes.data.attempt_id, examData: startRes.data.exam_data, duration: startRes.data.duration_minutes } });
+      navigate('/exam', { state: openExamState(startRes.data) });
     } catch (err) {
       const msg = err.response?.data?.error;
       if (err.response?.status === 403) toast.error('No tests remaining. Please buy a plan to continue.');
       else toast.error(msg || 'Failed to generate exam. Please try again.');
     }
+    toast.dismiss(toastId);
     setLoading(false);
   };
 
@@ -189,7 +236,7 @@ export function ScheduleExam() {
     <div className="loading-center" style={{ height: '100vh' }}>
       <div className="spinner" style={{ width: 60, height: 60 }} />
       <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, color: 'var(--accent)' }}>AI GENERATING YOUR EXAM</div>
-      <div className="text-muted">Claude is creating unique questions for {exam?.name}...</div>
+      <div className="text-muted">ParikshaPro AI is creating unique questions for {exam?.name}...</div>
     </div>
   );
 
@@ -200,15 +247,27 @@ export function ScheduleExam() {
       {/* Exam selector */}
       <div className="card mb-16">
         <div className="bold mb-16">📚 Choose Exam</div>
-        <div className="grid-auto">
-          {categories.map(e => (
-            <div key={e.id} className={`card card-sm card-hover`} style={{ border: config.examId === e.id ? `2px solid ${e.color || 'var(--accent)'}` : '1px solid var(--border)', background: config.examId === e.id ? `${e.color}10` : 'var(--surface2)' }} onClick={() => set('examId', e.id)}>
-              <div style={{ fontSize: 28, marginBottom: 8 }}>{e.icon}</div>
-              <div className="bold text-sm">{e.name}</div>
-              <div className="text-muted text-xs mt-4">{e.total_questions}Q • {e.duration_minutes}min</div>
-            </div>
-          ))}
-        </div>
+        {catLoading ? (
+          <div className="loading-center" style={{ padding: 24, minHeight: 0 }}><div className="spinner" /></div>
+        ) : categories.length === 0 ? (
+          <div className="text-center" style={{ padding: '24px 0' }}>
+            <div className="text-muted mb-12">{catError ? 'Could not load exams. Check your connection and try again.' : 'No exams available right now.'}</div>
+            <button className="btn btn-secondary btn-sm" onClick={retryCategories}>🔄 Retry</button>
+          </div>
+        ) : (
+          <div className="grid-auto">
+            {categories.map(e => {
+              const color = EXAM_COLORS[e.id] || '#7070a0';
+              return (
+                <div key={e.id} className="card card-sm card-hover" style={{ border: config.examId === e.id ? `2px solid ${color}` : '1px solid var(--border)', background: config.examId === e.id ? `${color}10` : 'var(--surface2)' }} onClick={() => set('examId', e.id)}>
+                  <div style={{ fontSize: 28, marginBottom: 8 }}>{EXAM_ICONS[e.id] || '📝'}</div>
+                  <div className="bold text-sm">{e.name}</div>
+                  <div className="text-muted text-xs mt-4">{e.total_questions}Q • {e.duration_minutes}min</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Config */}
@@ -224,9 +283,9 @@ export function ScheduleExam() {
           <div className="form-group">
             <label className="label">Questions</label>
             <select className="input select" value={config.numQ} onChange={e => set('numQ', parseInt(e.target.value))}>
-              <option value={0}>Full Paper ({totalQ}Q)</option>
-              <option value={15}>Mini (15Q)</option>
-              <option value={30}>Half (30Q)</option>
+              <option value={0}>Full Paper ({totalQ}Q) — capped at {TEST_MODE_CAP}Q for now</option>
+              <option value={15} disabled={TEST_MODE_CAP !== 15}>Mini (15Q){TEST_MODE_CAP !== 15 ? ' — unavailable right now' : ''}</option>
+              <option value={30} disabled={TEST_MODE_CAP !== 30}>Half (30Q){TEST_MODE_CAP !== 30 ? ' — unavailable right now' : ''}</option>
             </select>
           </div>
           {MULTI_LANGUAGE && (
@@ -240,7 +299,7 @@ export function ScheduleExam() {
           )}
         </div>
         <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)' }}>
-          📋 {exam?.name} • {config.numQ || totalQ}Q • {exam?.duration_minutes}min • +{exam?.marking_scheme?.correct}/‑{Math.abs(exam?.marking_scheme?.wrong || 0)} marking
+          📋 {exam?.name} • {TEST_MODE_CAP}Q will be generated (capped while test mode is on) • {exam?.duration_minutes}min • +{exam?.marking_scheme?.correct}/‑{Math.abs(exam?.marking_scheme?.wrong || 0)} marking
         </div>
       </div>
 
@@ -407,14 +466,14 @@ export function Results({ attemptId }) {
 
       {/* Score card */}
       <div className="card mb-24" style={{ background: 'linear-gradient(135deg, var(--surface) 0%, rgba(247,183,49,0.05) 100%)' }}>
-        <div className="flex gap-24 wrap">
+        <div className="results-score-row">
           <div className="text-center">
             <div style={{ fontFamily: "'Bebas Neue'", fontSize: 88, color: grade.color, lineHeight: 1 }}>{pct}%</div>
             <div style={{ fontFamily: "'Bebas Neue'", fontSize: 22, color: grade.color }}>{grade.label}</div>
             <div className="text-muted text-sm mt-4">vs national avg: {analytics.national_avg}%</div>
             <div className="text-muted text-xs">Better than {analytics.better_than_percent}% of students</div>
           </div>
-          <div className="grid-3" style={{ flex: 1, alignContent: 'start' }}>
+          <div className="grid-3 results-stat-grid">
             <div className="stat-card card-sm"><div className="stat-label">Score</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, color: 'var(--accent)' }}>{Math.round(attempt.score)}/{attempt.max_score}</div></div>
             <div className="stat-card card-sm"><div className="stat-label">Correct</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, color: 'var(--green)' }}>{attempt.correct_count}</div></div>
             <div className="stat-card card-sm"><div className="stat-label">Wrong</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, color: 'var(--red)' }}>{attempt.wrong_count}</div></div>
@@ -523,7 +582,7 @@ export function Results({ attemptId }) {
             <div className="card text-center" style={{ padding: 40 }}>
               <div style={{ fontSize: 48, marginBottom: 16 }}>🤖</div>
               <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>GET AI ANALYSIS</div>
-              <div className="text-muted mb-16">Claude will analyze your performance and give personalized study recommendations</div>
+              <div className="text-muted mb-16">Our AI will analyze your performance and give personalized study recommendations</div>
               <button className="btn btn-primary btn-lg" onClick={getAI}>🚀 Generate AI Analysis</button>
             </div>
           )}
@@ -685,6 +744,7 @@ export function Study() {
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(null);
   const [savedNotes, setSavedNotes] = useState([]);
+  const [openingNoteId, setOpeningNoteId] = useState(null);
 
   const QUICK = { jee: ["Newton's Laws", "Organic Chemistry", "Integration", "Thermodynamics", "Electrostatics"], neet: ["Cell Division", "Human Digestive System", "Genetics", "Plant Physiology", "Biomolecules"], upsc: ["Indian Constitution", "Mughal Empire", "Climate of India", "Indian Economy", "Environment"], ibps: ["Time & Work", "Data Interpretation", "Blood Relations", "English Grammar", "Probability"], ssc: ["Reasoning Analogies", "SI & CI", "General Science", "History of India", "Grammar"], gate: ["Data Structures", "Algorithms", "Operating Systems", "Computer Networks", "DBMS"] };
 
@@ -699,6 +759,16 @@ export function Study() {
       toast.success('📚 Notes generated!');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not generate notes. Please try again.'); }
     setLoading(false);
+  };
+
+  // The list endpoint excludes `content` to stay light — fetch the full note on demand.
+  const openNote = async (id) => {
+    setOpeningNoteId(id);
+    try {
+      const r = await studyAPI.note(id);
+      setNote(r.data.note);
+    } catch { toast.error('Could not open this note. Please try again.'); }
+    setOpeningNoteId(null);
   };
 
   return (
@@ -728,6 +798,23 @@ export function Study() {
       </div>
 
       {loading && <div className="loading-center"><div className="spinner" /><div className="text-muted">AI creating your notes...</div></div>}
+
+      {savedNotes.length > 0 && !loading && (
+        <div className="card mb-16">
+          <div className="bold mb-12">🗂 Recent Notes</div>
+          {savedNotes.map(n => (
+            <div key={n.id} className="flex-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+              <div>
+                <div className="bold text-sm">{n.topic}</div>
+                <div className="text-muted text-xs mt-4">{EXAM_LABELS[n.exam_category_id] || n.exam_category_id?.toUpperCase() || 'General'} • {new Date(n.created_at).toLocaleDateString('en-IN')}</div>
+              </div>
+              <button className="btn btn-secondary btn-sm" onClick={() => openNote(n.id)} disabled={openingNoteId === n.id}>
+                {openingNoteId === n.id ? '⏳' : 'Open'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {note && !loading && (
         <div>
@@ -772,6 +859,9 @@ export function Forum() {
   const [selected, setSelected] = useState(null);
   const [replyBody, setReplyBody] = useState('');
   const [filter, setFilter] = useState('all');
+  const [postSubmitting, setPostSubmitting] = useState(false);
+  const [replySubmitting, setReplySubmitting] = useState(false);
+  const [votingId, setVotingId] = useState(null);
 
   useEffect(() => { loadPosts(); }, [filter]);
 
@@ -783,36 +873,52 @@ export function Forum() {
   };
 
   const submitPost = async () => {
-    if (!form.title || !form.body) { toast.error('Title and body required'); return; }
+    if (postSubmitting) return;
+    if (!form.title || !form.body) { toast.error('Title and body required', { id: 'forum-post' }); return; }
+    setPostSubmitting(true);
     try {
       await forumAPI.createPost({ ...form, tags: form.tags.split(',').map(t => t.trim()).filter(Boolean) });
-      toast.success('Post created!');
+      toast.success('Post created!', { id: 'forum-post' });
       setCreating(false);
       setForm({ title: '', body: '', exam_category_id: '', tags: '' });
       loadPosts();
-    } catch (err) { toast.error(err.response?.data?.error || 'Could not create post. Please try again.'); }
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not create post. Please try again.', { id: 'forum-post' }); }
+    setPostSubmitting(false);
   };
 
   const submitReply = async (postId) => {
-    if (!replyBody.trim()) return;
+    if (replySubmitting || !replyBody.trim()) return;
+    setReplySubmitting(true);
     try {
       await forumAPI.reply(postId, { body: replyBody });
-      toast.success('Reply posted!');
+      toast.success('Reply posted!', { id: 'forum-reply' });
       setReplyBody('');
-      if (selected) forumAPI.post(selected.id).then(r => setSelected(r.data.post));
-    } catch (err) { toast.error('Could not post reply. Please try again.'); }
+      // reply_count lives on the post, not the reply response — refetch so the
+      // header count and the reply list agree instead of showing "0 replies".
+      if (selected) {
+        const r = await forumAPI.post(selected.id);
+        setSelected(r.data.post);
+      }
+    } catch (err) { toast.error('Could not post reply. Please try again.', { id: 'forum-reply' }); }
+    setReplySubmitting(false);
   };
 
   const vote = async (postId, v) => {
+    if (votingId) return;
+    setVotingId(postId);
     try {
       const r = await forumAPI.votePost(postId, v);
       setPosts(ps => ps.map(p => p.id === postId ? { ...p, upvotes: r.data.upvotes, downvotes: r.data.downvotes } : p));
-    } catch {}
+      // The list and the open post are separate copies of the same row — keep
+      // the open detail view in sync so its counts don't go stale.
+      setSelected(s => s && s.id === postId ? { ...s, upvotes: r.data.upvotes, downvotes: r.data.downvotes } : s);
+    } catch { toast.error('Could not vote. Please try again.', { id: 'forum-vote' }); }
+    setVotingId(null);
   };
 
   if (selected) return (
     <div className="page-container">
-      <button className="btn btn-secondary btn-sm mb-16" onClick={() => setSelected(null)}>← Back</button>
+      <button className="btn btn-secondary btn-sm mb-16" onClick={() => setSelected(null)}><ChevronLeft size={16} /> Back</button>
       <div className="card mb-16">
         <div className="flex-between mb-16">
           <div className="bold" style={{ fontSize: 18 }}>{selected.title}</div>
@@ -825,8 +931,8 @@ export function Forum() {
           <span>💬 {selected.reply_count} replies</span>
         </div>
         <div className="flex gap-8 mt-12">
-          <button className="btn btn-secondary btn-sm" onClick={() => vote(selected.id, 'up')}>👍 {selected.upvotes}</button>
-          <button className="btn btn-secondary btn-sm" onClick={() => vote(selected.id, 'down')}>👎 {selected.downvotes}</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => vote(selected.id, 'up')} disabled={votingId === selected.id}>👍 {selected.upvotes}</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => vote(selected.id, 'down')} disabled={votingId === selected.id}>👎 {selected.downvotes}</button>
         </div>
       </div>
       {(selected.ForumReplies || []).map(r => (
@@ -839,7 +945,9 @@ export function Forum() {
         <div className="card mt-16">
           <div className="bold mb-12">💬 Add Reply</div>
           <textarea className="input" rows={3} placeholder="Your reply..." value={replyBody} onChange={e => setReplyBody(e.target.value)} style={{ resize: 'vertical' }} />
-          <button className="btn btn-primary btn-sm mt-8" onClick={() => submitReply(selected.id)}>Post Reply</button>
+          <button className="btn btn-primary btn-sm mt-8" onClick={() => submitReply(selected.id)} disabled={replySubmitting || !replyBody.trim()}>
+            {replySubmitting ? 'Posting…' : 'Post Reply'}
+          </button>
         </div>
       )}
     </div>
@@ -861,7 +969,7 @@ export function Forum() {
             <div className="form-group"><label className="label">Exam (optional)</label><select className="input select" value={form.exam_category_id} onChange={e => setForm(f => ({ ...f, exam_category_id: e.target.value }))}><option value="">All Exams</option>{Object.entries(EXAM_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
             <div className="form-group"><label className="label">Tags (comma-separated)</label><input className="input" placeholder="physics, mechanics, doubt" value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))} /></div>
           </div>
-          <div className="flex gap-8"><button className="btn btn-primary" onClick={submitPost}>Post</button><button className="btn btn-secondary" onClick={() => setCreating(false)}>Cancel</button></div>
+          <div className="flex gap-8"><button className="btn btn-primary" onClick={submitPost} disabled={postSubmitting}>{postSubmitting ? 'Posting…' : 'Post'}</button><button className="btn btn-secondary" onClick={() => setCreating(false)} disabled={postSubmitting}>Cancel</button></div>
         </div>
       )}
 
@@ -920,7 +1028,7 @@ export function AITutor() {
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 0px)' }}>
       <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🤖</div>
-        <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by Claude • Always online</div></div>
+        <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by ParikshaPro AI • Always online</div></div>
         <span className="badge badge-green" style={{ marginLeft: 'auto' }}>● Online</span>
       </div>
 
@@ -953,7 +1061,7 @@ export function AITutor() {
 
       <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10 }}>
         <input className="input" style={{ flex: 1 }} placeholder="Ask anything..." value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} />
-        <button className="btn btn-primary" onClick={send} disabled={loading || !input.trim()}>Send ↵</button>
+        <button className="btn btn-primary" onClick={send} disabled={loading || !input.trim()}>Send <Send size={14} /></button>
       </div>
     </div>
   );

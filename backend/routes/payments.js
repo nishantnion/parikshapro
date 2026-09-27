@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const crypto = require('crypto');
 const { auth } = require('../middleware/auth');
-const { User, Transaction, Subscription, Notification, ContestEnrollment } = require('../models');
+const { Op } = require('sequelize');
+const { User, Transaction, Subscription, Notification, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 
 const getRazorpay = () => {
@@ -12,6 +13,15 @@ const getRazorpay = () => {
   return new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET });
 };
 
+// Whether this server is allowed to hand out plans without a real payment.
+// Decided here, from the environment — never from the request body. A client
+// that could ask for mock mode could buy anything for free.
+//
+// Opt-in rather than inferred. Keying it off `NODE_ENV !== 'production'` works
+// only because the Dockerfile sets NODE_ENV — a plain `node server.js` on a new
+// host would have reopened /mock-complete by default.
+const isMockMode = () => process.env.ALLOW_MOCK_PAYMENTS === 'true' && !getRazorpay();
+
 const PLANS = {
   starter:  { tests: 5,   validity_days: 30,   price: 9,   name: 'Starter Pack' },
   monthly:  { tests: 20,  validity_days: 30,   price: 49,  name: 'Monthly Pro' },
@@ -21,6 +31,25 @@ const PLANS = {
 };
 
 const GST_RATE = 0.18;
+
+// Flip the transaction to success and report whether THIS call was the one that
+// did it. Reading the status and then writing it leaves a window where two
+// concurrent requests both see `pending` and both activate — /verify racing the
+// webhook is the likeliest pair, since they are triggered by the same payment.
+// The conditional UPDATE is the lock.
+const claimTransaction = async (transaction, paymentId) => {
+  const [rows] = await Transaction.update(
+    { status: 'success', razorpay_payment_id: paymentId },
+    { where: { id: transaction.id, status: { [Op.ne]: 'success' } } }
+  );
+  return rows === 1;
+};
+
+// metadata comes back as a string on some dialects and an object on others
+const readMeta = (row) => {
+  const raw = row && row.metadata;
+  return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+};
 
 // Create a Razorpay invoice for a completed payment and return its short_url.
 // Falls back gracefully if Razorpay keys are absent (mock mode).
@@ -137,9 +166,14 @@ router.post('/create-order', auth, async (req, res) => {
       description = plan.name;
       metadata = { plan_id };
     } else if (type === 'contest_enrollment') {
-      amount = 11;
-      description = 'Contest Enrollment';
-      metadata = { contest_id };
+      // The contest was never looked up, so you could pay to enter a contest
+      // that does not exist, and a contest with a custom enrollment_fee still
+      // only charged the default 11.
+      const contest = await Contest.findByPk(contest_id);
+      if (!contest) return res.status(404).json({ error: 'Contest not found' });
+      amount = Number(contest.enrollment_fee) || 11;
+      description = `Contest: ${contest.title}`;
+      metadata = { contest_id: contest.id };
     } else {
       return res.status(400).json({ error: 'Invalid order type' });
     }
@@ -149,7 +183,15 @@ router.post('/create-order', auth, async (req, res) => {
 
     const razorpay = getRazorpay();
 
-    // Mock mode (no Razorpay keys)
+    // A production deploy with no Razorpay keys used to drop silently into mock
+    // mode and hand out plans for free. Refuse instead — a payment page that
+    // errors is recoverable, one that gives the product away is not.
+    if (!razorpay && !isMockMode()) {
+      console.error('[payments] RAZORPAY_KEY_ID is not configured on a production server');
+      return res.status(503).json({ error: 'Payments are temporarily unavailable. Please try again later.' });
+    }
+
+    // Mock mode (no Razorpay keys, non-production only)
     if (!razorpay) {
       const mockOrderId = `order_mock_${Date.now()}`;
       const transaction = await Transaction.create({
@@ -194,49 +236,64 @@ router.post('/create-order', auth, async (req, res) => {
       transaction_id: transaction.id,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[payments/create-order]', err);
+    res.status(500).json({ error: 'Could not create the order' });
   }
 });
 
 // ── VERIFY PAYMENT ────────────────────────────────────────────────────────────
 router.post('/verify', auth, async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, transaction_id, mock_payment } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, transaction_id } = req.body;
+    if (!transaction_id) return res.status(400).json({ error: 'transaction_id required' });
 
     const transaction = await Transaction.findOne({ where: { id: transaction_id, user_id: req.user.id } });
     if (!transaction) return res.status(404).json({ error: 'Transaction not found' });
 
-    // Verify signature (skip in mock mode)
-    if (!mock_payment && process.env.RAZORPAY_KEY_SECRET && process.env.RAZORPAY_KEY_SECRET !== 'your_razorpay_key_secret') {
+    // One payment, one activation. The Razorpay signature is a deterministic
+    // HMAC, not a one-time nonce, so without this a captured request body could
+    // be replayed for another plan's worth of tests — and the client's own
+    // retry-on-timeout would do it by accident.
+    if (transaction.status === 'success') {
+      return res.json({ success: true, message: 'Already verified', invoice: transaction.invoice_number, razorpay_invoice_url: readMeta(transaction).razorpay_invoice_url || null });
+    }
+
+    // Signature check. Mock mode is decided by the server, never by the caller.
+    const isMock = isMockMode();
+    if (!isMock) {
+      if (!process.env.RAZORPAY_KEY_SECRET) {
+        console.error('[payments] RAZORPAY_KEY_SECRET is not configured — cannot verify');
+        return res.status(503).json({ error: 'Payments are temporarily unavailable. Please try again later.' });
+      }
       const body = razorpay_order_id + '|' + razorpay_payment_id;
       const expectedSig = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(body).digest('hex');
-      if (expectedSig !== razorpay_signature) {
+      const given = Buffer.from(String(razorpay_signature || ''));
+      const want = Buffer.from(expectedSig);
+      if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
         await transaction.update({ status: 'failed' });
         return res.status(400).json({ error: 'Payment verification failed' });
       }
     }
 
     const paymentId = razorpay_payment_id || 'MOCK';
-    await transaction.update({ razorpay_payment_id: paymentId, status: 'success' });
+    if (!await claimTransaction(transaction, paymentId)) {
+      return res.json({ success: true, message: 'Already verified', invoice: transaction.invoice_number, razorpay_invoice_url: readMeta(transaction).razorpay_invoice_url || null });
+    }
 
     const user = await User.findByPk(req.user.id);
-    const raw = transaction.metadata;
-    const metadata = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+    const metadata = readMeta(transaction);
 
     let razorpayInvoiceUrl = null;
 
     if (transaction.type === 'plan_purchase') {
-      const result = await activatePlan({
-        user, transaction, metadata, paymentId, isMock: !!mock_payment,
-      });
+      const result = await activatePlan({ user, transaction, metadata, paymentId, isMock });
       razorpayInvoiceUrl = result.razorpayInvoiceUrl;
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
-      await ContestEnrollment.create({
-        contest_id: metadata.contest_id,
-        user_id: user.id,
-        payment_id: paymentId,
+      await ContestEnrollment.findOrCreate({
+        where: { contest_id: metadata.contest_id, user_id: user.id },
+        defaults: { payment_id: paymentId },
       });
     }
 
@@ -247,59 +304,124 @@ router.post('/verify', auth, async (req, res) => {
       razorpay_invoice_url: razorpayInvoiceUrl,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[payments/verify]', err);
+    res.status(500).json({ error: 'Payment verification failed' });
   }
 });
 
 // ── RAZORPAY WEBHOOK ──────────────────────────────────────────────────────────
 router.post('/webhook', async (req, res) => {
   try {
-    const signature = req.headers['x-razorpay-signature'];
-    if (process.env.RAZORPAY_WEBHOOK_SECRET && process.env.RAZORPAY_WEBHOOK_SECRET !== 'your_razorpay_webhook_secret') {
-      const expectedSig = crypto.createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(JSON.stringify(req.body)).digest('hex');
-      if (signature !== expectedSig) return res.status(400).json({ error: 'Invalid signature' });
+    // server.js mounts express.raw() for this path, so req.body is a Buffer.
+    // Razorpay signs the exact bytes it sent — hashing JSON.stringify(<Buffer>)
+    // produced '{"type":"Buffer","data":[...]}' and could never match, which is
+    // why no webhook has ever verified.
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    // Fail closed. This handler activates plans, so an unconfigured secret must
+    // refuse the request, not wave it through — skipping the check when the var
+    // was absent turned a missing env var into a free-plan endpoint.
+    if (!secret || secret === 'your_razorpay_webhook_secret') {
+      console.error('[payments] RAZORPAY_WEBHOOK_SECRET is not configured — refusing webhook');
+      return res.status(503).json({ error: 'Webhook not configured' });
     }
 
-    const event = req.body.event;
-    const payment = req.body.payload?.payment?.entity;
+    const signature = req.headers['x-razorpay-signature'];
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body));
 
-    if (event === 'payment.failed' && payment) {
-      await Transaction.update({ status: 'failed' }, { where: { razorpay_order_id: payment.order_id } });
+    const expectedSig = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    const given = Buffer.from(String(signature || ''));
+    const want = Buffer.from(expectedSig);
+    if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
+      return res.status(400).json({ error: 'Invalid signature' });
+    }
+
+    let body;
+    try { body = JSON.parse(rawBody.toString('utf8')); } catch { return res.status(400).json({ error: 'Invalid payload' }); }
+
+    const event = body.event;
+    const payment = body.payload?.payment?.entity;
+    const order = body.payload?.order?.entity;
+    const orderId = payment?.order_id || order?.id;
+
+    if (event === 'payment.failed' && orderId) {
+      await Transaction.update({ status: 'failed' }, { where: { razorpay_order_id: orderId } });
+    }
+
+    // The client calls /verify after checkout closes, but if the tab dies first
+    // the money is captured and nothing is credited. This is the path that
+    // makes the user whole, and it shares /verify's idempotency guard.
+    if ((event === 'payment.captured' || event === 'order.paid') && orderId) {
+      const transaction = await Transaction.findOne({ where: { razorpay_order_id: orderId } });
+      if (transaction && transaction.status !== 'success') {
+        const user = await User.findByPk(transaction.user_id);
+        const metadata = readMeta(transaction);
+        const paymentId = payment?.id || 'WEBHOOK';
+        if (!await claimTransaction(transaction, paymentId)) return res.json({ received: true });
+
+        if (user && transaction.type === 'plan_purchase') {
+          await activatePlan({ user, transaction, metadata, paymentId, isMock: false });
+        }
+        if (user && transaction.type === 'contest_enrollment' && metadata.contest_id) {
+          await ContestEnrollment.findOrCreate({
+            where: { contest_id: metadata.contest_id, user_id: user.id },
+            defaults: { payment_id: paymentId },
+          });
+        }
+      }
     }
 
     res.json({ received: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[payments/webhook]', err);
+    res.status(500).json({ error: 'Webhook processing failed' });
   }
 });
 
 // ── MOCK PAYMENT (for testing without Razorpay) ───────────────────────────────
 router.post('/mock-complete', auth, async (req, res) => {
   try {
+    // This route hands out a paid plan for nothing. It exists so the checkout
+    // flow can be exercised without Razorpay keys, and it must never be
+    // reachable anywhere a real user is. Two requests used to buy the ₹499
+    // plan for ₹0 on production.
+    if (!isMockMode()) return res.status(404).json({ error: 'Not found' });
+
     const { transaction_id } = req.body;
+    if (!transaction_id) return res.status(400).json({ error: 'transaction_id required' });
 
     const transaction = await Transaction.findOne({ where: { id: transaction_id, user_id: req.user.id } });
     if (!transaction) return res.status(404).json({ error: 'Not found' });
 
-    const paymentId = 'MOCK_' + Date.now();
-    await transaction.update({ razorpay_payment_id: paymentId, status: 'success' });
-
     const user = await User.findByPk(req.user.id);
-    const rawMeta = transaction.metadata;
-    const metadata = typeof rawMeta === 'string' ? JSON.parse(rawMeta) : (rawMeta || {});
+    if (transaction.status === 'success') {
+      const already = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
+      return res.json({ success: true, user: already });
+    }
+
+    const paymentId = 'MOCK_' + Date.now();
+    if (!await claimTransaction(transaction, paymentId)) {
+      const already = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
+      return res.json({ success: true, user: already });
+    }
+
+    const metadata = readMeta(transaction);
 
     if (transaction.type === 'plan_purchase') {
       await activatePlan({ user, transaction, metadata, paymentId, isMock: true });
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
-      await ContestEnrollment.create({ contest_id: metadata.contest_id, user_id: user.id, payment_id: paymentId });
+      await ContestEnrollment.findOrCreate({
+        where: { contest_id: metadata.contest_id, user_id: user.id },
+        defaults: { payment_id: paymentId },
+      });
     }
 
     const updatedUser = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
     res.json({ success: true, user: updatedUser });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[payments/mock-complete]', err);
+    res.status(500).json({ error: 'Mock payment failed' });
   }
 });
 
@@ -313,7 +435,8 @@ router.get('/history', auth, async (req, res) => {
     });
     res.json({ transactions });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[payments/history]', err);
+    res.status(500).json({ error: 'Could not load payment history' });
   }
 });
 
@@ -338,7 +461,8 @@ router.get('/invoice/:id', auth, async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[payments/invoice]', err);
+    res.status(500).json({ error: 'Could not load the invoice' });
   }
 });
 

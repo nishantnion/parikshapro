@@ -2,23 +2,75 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
+import { setExamScreenGuard } from '../native';
+
+// An exam survives a reload. The paper, the deadline and the answers are kept
+// in localStorage and mirrored to the server, because the test credit is spent
+// the moment the exam is generated — losing the tab used to cost the student a
+// paid attempt with no way back into it.
+const STORE = 'pp_active_exam';
+const readStore = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { return null; } };
+const writeStore = (v) => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* private mode */ } };
+const clearStore = () => { try { localStorage.removeItem(STORE); } catch { /* private mode */ } };
 
 export default function ExamRoom() {
   const navigate = useNavigate();
   const { state } = useLocation();
-  const { attemptId, examData, duration } = state || {};
 
-  const [answers, setAnswers] = useState({});
-  const [marked, setMarked] = useState({});
+  // Router state on a fresh start, localStorage after a reload.
+  //
+  // location.state SURVIVES a reload — React Router reads it back from
+  // window.history.state.usr, which the browser persists per history entry. So
+  // on F5 this branch runs again with the original navigation state, where
+  // `answers` is the empty object the exam started with. Taking it in
+  // preference to the stored copy meant a refresh wiped every answer and then
+  // wrote the empty set straight over the backup. The local copy is written on
+  // every keystroke and the server copy only every 15s, so local is the fresher
+  // of the two and wins whenever it belongs to this same attempt.
+  const [session] = useState(() => {
+    if (state?.attemptId && state?.examData) {
+      const saved = readStore();
+      const resumed = saved && saved.attemptId === state.attemptId ? saved : null;
+      const s = {
+        attemptId: state.attemptId,
+        examData: state.examData,
+        duration: state.duration,
+        // Absolute deadline, so the clock cannot be reset by reloading and does
+        // not drift while the tab is backgrounded.
+        deadline: resumed?.deadline
+          || Date.now() + ((state.timeLeftSeconds ?? (state.duration || 60) * 60) * 1000),
+        startedAt: resumed?.startedAt || Date.now(),
+        answers: resumed?.answers || state.answers || {},
+        marked: resumed?.marked || state.marked || {},
+      };
+      writeStore(s);
+      return s;
+    }
+    return readStore();
+  });
+
+  const attemptId = session?.attemptId;
+  const examData = session?.examData;
+
+  const [answers, setAnswers] = useState(session?.answers || {});
+  const [marked, setMarked] = useState(session?.marked || {});
   const [currentSection, setCurrentSection] = useState(0);
   const [currentQ, setCurrentQ] = useState(0);
-  const [timeLeft, setTimeLeft] = useState((duration || 60) * 60);
+  const [timeLeft, setTimeLeft] = useState(() =>
+    session ? Math.max(0, Math.round((session.deadline - Date.now()) / 1000)) : 0);
   const [tabSwitches, setTabSwitches] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [antiCheatWarnings, setAntiCheatWarnings] = useState(0);
-  const startTime = useRef(Date.now());
+  const startTime = useRef(session?.startedAt || Date.now());
   const timerRef = useRef(null);
+
+  // The timer effect runs once, so anything it calls must be read through a ref
+  // or it sees the values from the very first render. Auto-submit used to post
+  // an empty answers object for exactly this reason.
+  const latest = useRef({});
+  latest.current = { answers, marked, tabSwitches, timeLeft, submitting, showSubmitModal };
+  const submitRef = useRef(null);
 
   // Anti-cheat: detect tab switches
   useEffect(() => {
@@ -54,25 +106,112 @@ export default function ExamRoom() {
     };
   }, []);
 
-  // Timer
+  // Timer, driven by the absolute deadline rather than by counting ticks.
   useEffect(() => {
+    if (!session) return undefined;
     timerRef.current = setInterval(() => {
-      setTimeLeft(t => {
-        if (t <= 1) { clearInterval(timerRef.current); handleSubmit(true); return 0; }
-        if (t === 300) toast.error('⏰ 5 minutes remaining!');
-        if (t === 60) toast.error('⏰ 1 minute remaining!');
-        return t - 1;
+      const left = Math.max(0, Math.round((session.deadline - Date.now()) / 1000));
+      setTimeLeft(prev => {
+        if (prev > 300 && left <= 300) toast.error('⏰ 5 minutes remaining!');
+        if (prev > 60 && left <= 60) toast.error('⏰ 1 minute remaining!');
+        return left;
       });
+      if (left <= 0) { clearInterval(timerRef.current); submitRef.current?.(true); }
     }, 1000);
     return () => clearInterval(timerRef.current);
+  }, [session]);
+
+  // Keep the local copy current so a reload picks up where the student left off
+  // even when the network is down.
+  useEffect(() => {
+    if (!session) return;
+    writeStore({ ...session, answers, marked });
+  }, [session, answers, marked]);
+
+  // Autosave to the server: every 15s while answers are changing, and
+  // immediately when the app is backgrounded, which on Android is the moment
+  // before it may be killed.
+  useEffect(() => {
+    if (!attemptId) return undefined;
+    const save = () => {
+      const { answers: a, marked: m, tabSwitches: t, timeLeft: tl, submitting: s } = latest.current;
+      if (s) return;
+      examAPI.progress(attemptId, { answers: a, marked: m, time_left_seconds: tl, tab_switches: t })
+        .catch(() => { /* autosave is best-effort; localStorage already has it */ });
+    };
+    const id = setInterval(save, 15000);
+    const onHide = () => { if (document.hidden) save(); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', save); };
+  }, [attemptId]);
+
+  // Block screenshots and screen recording for as long as this screen is open,
+  // and release it on the way out so results stay shareable.
+  useEffect(() => {
+    setExamScreenGuard(true);
+    return () => { setExamScreenGuard(false); };
   }, []);
+
+  // Android hardware back. native.js dispatches this on /exam; without a
+  // listener the button silently did nothing mid-exam.
+  useEffect(() => {
+    const onBack = () => { if (!latest.current.submitting) setShowSubmitModal(true); };
+    window.addEventListener('android-back-during-exam', onBack);
+    return () => window.removeEventListener('android-back-during-exam', onBack);
+  }, []);
+
+  // Warn before a refresh or a tab close, so it takes a deliberate confirmation.
+  useEffect(() => {
+    const onUnload = (e) => { if (!latest.current.submitting) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
+
+  // Declared above the early return below: every hook in this component has to
+  // run on every render, and this one is a useCallback.
+  const handleSubmit = useCallback(async (auto = false) => {
+    const cur = latest.current;
+    if (cur.submitting) return;
+    if (!auto && !cur.showSubmitModal) { setShowSubmitModal(true); return; }
+    clearInterval(timerRef.current);
+    setSubmitting(true);
+    try {
+      const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
+      await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
+      clearStore();
+      toast.success('✅ Exam submitted!');
+      navigate(`/results/${attemptId}`, { replace: true });
+    } catch (err) {
+      const msg = err.response?.data?.error || err.message;
+      const status = err.response?.status;
+      // Already submitted: the answers are in, so show them. Gone or not ours:
+      // this attempt can never be submitted from here, and the screen has no
+      // exit of its own — keeping the store would reopen the same dead exam on
+      // every reload, with beforeunload arguing about it on the way out.
+      if (status === 404 || (status === 400 && /already submitted/i.test(msg))) {
+        clearStore();
+        if (status === 404) toast.error('This attempt is no longer available.');
+        navigate(status === 404 ? '/dashboard' : `/results/${attemptId}`, { replace: true });
+        return;
+      }
+      toast.error('Submission failed: ' + msg);
+      setSubmitting(false);
+      if (auto) setShowSubmitModal(true);
+    }
+  }, [attemptId, navigate]);
+
+  submitRef.current = handleSubmit;
 
   if (!attemptId || !examData) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16, padding: 24, textAlign: 'center' }}>
         <div style={{ fontSize: 48 }}>❌</div>
-        <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28 }}>NO EXAM DATA</div>
-        <button className="btn btn-primary" onClick={() => navigate('/schedule')}>Go to Schedule</button>
+        <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28 }}>NO EXAM OPEN</div>
+        <div className="text-muted" style={{ maxWidth: 360 }}>
+          Open a test from your dashboard — an exam you already started will pick up where you left off.
+        </div>
+        <button className="btn btn-primary" onClick={() => navigate('/dashboard')}>Go to Dashboard</button>
       </div>
     );
   }
@@ -111,21 +250,6 @@ export default function ExamRoom() {
 
   const goTo = (si, qi) => { setCurrentSection(si); setCurrentQ(qi); };
 
-  const handleSubmit = async (auto = false) => {
-    if (!auto && !showSubmitModal) { setShowSubmitModal(true); return; }
-    clearInterval(timerRef.current);
-    setSubmitting(true);
-    try {
-      const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
-      const res = await examAPI.submit(attemptId, { answers, tab_switches: tabSwitches, time_taken_seconds: timeTaken });
-      toast.success('✅ Exam submitted!');
-      navigate(`/results/${attemptId}`, { replace: true });
-    } catch (err) {
-      toast.error('Submission failed: ' + (err.response?.data?.error || err.message));
-      setSubmitting(false);
-    }
-  };
-
   const getQStatus = (si, qi) => {
     const key = getKey(si, qi);
     if (marked[key]) return 'marked';
@@ -150,7 +274,7 @@ export default function ExamRoom() {
   const flatCurrent = flatMap.find(f => f.si === currentSection && f.qi === currentQ)?.flat || 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'var(--bg)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, background: 'var(--bg)' }}>
       {/* Header */}
       <div className="exam-header">
         <div style={{ fontFamily: "'Bebas Neue'", fontSize: 18, color: 'var(--accent)', letterSpacing: 1 }}>{examData.exam_title}</div>
@@ -177,9 +301,9 @@ export default function ExamRoom() {
       {/* Main content + palette */}
       {/* Class, not an inline grid — an inline style beats the mobile media
           query, which left the question column 135px wide on a phone. */}
-      <div className="exam-body" style={{ flex: 1, overflow: 'hidden' }}>
+      <div className="exam-body" style={{ flex: 1, minHeight: 0 }}>
         {/* Question area */}
-        <div style={{ overflowY: 'auto', padding: 24 }}>
+        <div style={{ overflowY: 'auto', minHeight: 0, padding: 24 }}>
           <div className="flex-between mb-16">
             <div style={{ fontSize: 13, color: 'var(--muted)' }}>
               Question <strong style={{ color: 'var(--text)' }}>{flatCurrent + 1}</strong>/{totalQ} • <span className="text-accent">{question?.topic || section?.name}</span>

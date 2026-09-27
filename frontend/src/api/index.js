@@ -22,7 +22,11 @@ api.interceptors.response.use(
 
     // Rate limited — say so, otherwise every call just looks broken
     if (err.response?.status === 429) {
-      toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
+      // A throttled background autosave must not interrupt a candidate
+      // mid-question — the local copy already has their answers.
+      if (!/\/progress$/.test(err.config?.url || '')) {
+        toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
+      }
       return Promise.reject(err);
     }
 
@@ -87,6 +91,9 @@ export const examAPI = {
   deleteScheduled: id => api.delete(`/exams/scheduled/${id}`),
   start: id => api.post(`/exams/${id}/start`),
   submit: (id, d) => api.post(`/exams/attempts/${id}/submit`, d),
+  // Autosave during an exam. Best-effort and deliberately quiet — a failed save
+  // must never interrupt the candidate.
+  progress: (id, d) => api.patch(`/exams/attempts/${id}/progress`, d, { timeout: 10000 }),
   results: id => api.get(`/exams/attempts/${id}/results`),
   analyze: id => api.post(`/exams/attempts/${id}/analyze`),
   translate: id => api.post(`/exams/attempts/${id}/translate`),
@@ -145,6 +152,13 @@ export const adminAPI = {
   analytics: () => api.get('/admin/analytics'),
   forumPosts: () => api.get('/admin/forum/posts'),
   updateForumPost: (id, d) => api.put(`/admin/forum/posts/${id}`, d),
+};
+
+// A 503 from the deep check still carries the body we want to display, so don't
+// let axios throw on it. Falls back to the plain liveness probe on older servers.
+export const systemAPI = {
+  health: () => api.get('/health/deep', { validateStatus: s => s < 500 || s === 503 })
+    .then(r => (r.status === 404 ? api.get('/health') : r)),
 };
 
 export default api;
