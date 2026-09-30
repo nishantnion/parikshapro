@@ -4,7 +4,6 @@ const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
-const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const path = require('path');
 const cron = require('node-cron');
 
@@ -110,37 +109,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // ── RATE LIMITING ─────────────────────────────────────────────────────────────
-// Key by user when the request carries a valid token, by IP otherwise. Without
-// this, everyone behind one NAT (a hostel, a college, a mobile carrier's CGNAT)
-// shares a single budget and blocks each other. A forged token fails
-// verification and falls back to the IP, so this can't be used to dodge limits.
-const jwt = require('jsonwebtoken');
-const limiterKey = (req) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
-  if (token) {
-    try {
-      return 'u:' + jwt.verify(token, process.env.JWT_SECRET).id;
-    } catch { /* fall through to IP */ }
-  }
-  // ipKeyGenerator normalises IPv6 to its /56 prefix — keying on the raw
-  // address would let an IPv6 user get a fresh budget per address.
-  return ipKeyGenerator(req.ip);
-};
-
-// Configurable so limits can differ per environment and so load tests can run
-// against a copy without being throttled by the limiter itself.
-// 200/15min was too low for a logged-in session: the sidebar alone polls
-// notifications, and every page load makes several calls.
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: Number(process.env.RATE_LIMIT_MAX) || 1000,
-  keyGenerator: limiterKey,
-  // The uptime monitor shouldn't eat into a real user's budget
-  skip: (req) => req.path === '/health',
-  message: { error: 'Too many requests' },
-});
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 10, message: { error: 'Too many auth attempts' } });
-const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: Number(process.env.AI_RATE_LIMIT_MAX) || 5, message: { error: 'AI rate limit exceeded' } });
+const { limiter, authLimiter, aiLimiter } = require('./middleware/limiters');
 
 app.use('/api/', limiter);
 app.use('/api/auth/login', authLimiter);
@@ -151,6 +120,12 @@ app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/study/ai-note', aiLimiter);
 app.use('/api/tutor/chat', aiLimiter);
+// /exams/attempts/:id/analyze and /translate both call an LLM and were covered
+// only by the general 1000-per-15-minutes limit — one account could spend the
+// whole day's provider quota from a loop. Matched by regex because the routes
+// that sit beside them (submit, results, progress) are cheap and must not be
+// throttled to five a minute.
+app.use(/^\/api\/exams\/attempts\/[^/]+\/(analyze|translate)$/, aiLimiter);
 
 // ── ROUTES ────────────────────────────────────────────────────────────────────
 const authRoutes = require('./routes/auth');

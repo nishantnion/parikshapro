@@ -1,0 +1,52 @@
+// Rate limiters live here rather than in server.js so a route file can reach
+// for one directly. The AI limiter in particular has to be applied per-route:
+// mounting it on a path prefix would either miss the expensive routes or
+// throttle the cheap ones sitting next to them.
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
+
+// Key by user when the request carries a valid token, by IP otherwise. Without
+// this, everyone behind one NAT (a hostel, a college, a mobile carrier's CGNAT)
+// shares a single budget and blocks each other. A forged token fails
+// verification and falls back to the IP, so this can't be used to dodge limits.
+const limiterKey = (req) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+  if (token) {
+    try {
+      return 'u:' + jwt.verify(token, process.env.JWT_SECRET).id;
+    } catch { /* fall through to IP */ }
+  }
+  // ipKeyGenerator normalises IPv6 to its /56 prefix — keying on the raw
+  // address would let an IPv6 user get a fresh budget per address.
+  return ipKeyGenerator(req.ip);
+};
+
+// Configurable so limits can differ per environment and so load tests can run
+// against a copy without being throttled by the limiter itself.
+// 200/15min was too low for a logged-in session: the sidebar alone polls
+// notifications, and every page load makes several calls.
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_MAX) || 1000,
+  keyGenerator: limiterKey,
+  // The uptime monitor shouldn't eat into a real user's budget
+  skip: (req) => req.path === '/health',
+  message: { error: 'Too many requests' },
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.AUTH_RATE_LIMIT_MAX) || 10,
+  message: { error: 'Too many auth attempts' },
+});
+
+// Every route this guards spends real money on an LLM call. Keyed per user, so
+// one account cannot burn the whole day's provider quota from a loop.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.AI_RATE_LIMIT_MAX) || 5,
+  keyGenerator: limiterKey,
+  message: { error: 'AI rate limit exceeded' },
+});
+
+module.exports = { limiter, authLimiter, aiLimiter, limiterKey };
