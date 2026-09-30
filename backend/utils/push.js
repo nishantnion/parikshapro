@@ -9,8 +9,14 @@ const jwt = require('jsonwebtoken');
 
 const FCM_PROJECT_ID = process.env.FCM_PROJECT_ID;
 const FCM_CLIENT_EMAIL = process.env.FCM_CLIENT_EMAIL;
-// Pasted into Northflank with literal \n sequences — unescape on read.
-const FCM_PRIVATE_KEY = process.env.FCM_PRIVATE_KEY ? process.env.FCM_PRIVATE_KEY.replace(/\\n/g, '\n') : null;
+// The value is copied out of a service-account JSON file, so it arrives with
+// literal \n sequences and, often, with the JSON string's own quotes still
+// wrapped around it. Both are handled here rather than left as a footgun — a
+// stray quote makes jsonwebtoken throw "must be an asymmetric key", which
+// says nothing about what actually went wrong.
+const FCM_PRIVATE_KEY = process.env.FCM_PRIVATE_KEY
+  ? process.env.FCM_PRIVATE_KEY.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n')
+  : null;
 
 const PUSH_CONFIGURED = !!(FCM_PROJECT_ID && FCM_CLIENT_EMAIL && FCM_PRIVATE_KEY);
 if (!PUSH_CONFIGURED) {
@@ -19,9 +25,14 @@ if (!PUSH_CONFIGURED) {
 
 // Overridable so QA can point these at a local stub instead of Google's real
 // endpoints — there is no way to prove the JWT-sign-and-exchange path without
-// real credentials otherwise.
-const TOKEN_URL = process.env.FCM_TOKEN_URL || 'https://oauth2.googleapis.com/token';
-const SEND_URL = process.env.FCM_SEND_URL || (FCM_PROJECT_ID ? `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send` : null);
+// real credentials otherwise. Ignored in production: FCM_SEND_URL would send a
+// live access token (scope firebase.messaging, ~1h) as a Bearer header to
+// wherever it points, and a QA override left in production config is a real
+// way for that to happen by accident.
+const allowUrlOverride = process.env.NODE_ENV !== 'production';
+const TOKEN_URL = (allowUrlOverride && process.env.FCM_TOKEN_URL) || 'https://oauth2.googleapis.com/token';
+const SEND_URL = (allowUrlOverride && process.env.FCM_SEND_URL)
+  || (FCM_PROJECT_ID ? `https://fcm.googleapis.com/v1/projects/${FCM_PROJECT_ID}/messages:send` : null);
 
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 

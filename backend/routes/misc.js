@@ -101,26 +101,53 @@ userRouter.get('/stats', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
+const MAX_DEVICES_PER_USER = 10;
+
 // Registers/refreshes a device for push. Upsert on `token`: a re-register under
 // a different user (shared phone) MOVES the row to the new owner rather than
 // duplicating it — the unique index on `token` is what makes that safe.
 userRouter.post('/device-token', auth, [
   body('token').isString().trim().isLength({ min: 1, max: 4096 }),
-  body('platform').isIn(['android', 'ios', 'web']),
+  body('platform').isString().isIn(['android', 'ios', 'web']),
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
     const { token, platform } = req.body;
-    const [row] = await DeviceToken.findOrCreate({
-      where: { token },
-      defaults: { user_id: req.user.id, platform, last_seen_at: new Date() },
-    });
+    let row;
+    try {
+      [row] = await DeviceToken.findOrCreate({
+        where: { token },
+        defaults: { user_id: req.user.id, platform, last_seen_at: new Date() },
+      });
+    } catch (e) {
+      // Two concurrent registrations of the same new token race to INSERT; the
+      // loser hits the unique index. Same outcome, just reached differently.
+      if (e.name !== 'SequelizeUniqueConstraintError') throw e;
+      row = await DeviceToken.findOne({ where: { token } });
+      if (!row) throw e;
+    }
     if (row.user_id !== req.user.id || row.platform !== platform) {
       await row.update({ user_id: req.user.id, platform, last_seen_at: new Date() });
     } else {
       await row.update({ last_seen_at: new Date() });
     }
+
+    // Nobody carries more than a handful of devices, and without a cap an
+    // account can write unbounded 4KB rows in a loop — roughly 4MB per fifteen
+    // minutes under the general limiter, against a free-tier database.
+    // Listed and sliced rather than OFFSET without LIMIT, which SQLite does not
+    // accept and Sequelize quietly mangles. created_at breaks the tie when
+    // several devices were last seen in the same second.
+    const owned = await DeviceToken.findAll({
+      where: { user_id: req.user.id },
+      order: [['last_seen_at', 'DESC'], ['created_at', 'DESC']],
+      attributes: ['id'],
+    });
+    if (owned.length > MAX_DEVICES_PER_USER) {
+      await DeviceToken.destroy({ where: { id: owned.slice(MAX_DEVICES_PER_USER).map(d => d.id) } });
+    }
+
     res.json({ saved: true });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });

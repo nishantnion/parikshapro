@@ -14,9 +14,14 @@ export const MULTI_LANGUAGE = false;
 // place an exam actually opens from.
 export function notificationDestination(type, metadata = {}) {
   switch (type) {
-    case 'result_ready':
-      // Straight to the result when we know which one, rather than a list
-      return metadata.attempt_id ? `/results/${metadata.attempt_id}` : '/my-tests';
+    case 'result_ready': {
+      // Straight to the result when we know which one, rather than a list. The
+      // id is interpolated into a path that becomes window.location.href on the
+      // push path, so it is shape-checked: anything else here and a value like
+      // "//evil.com" would be an open redirect inside the WebView.
+      const id = String(metadata.attempt_id || '');
+      return /^[0-9a-f-]{36}$/i.test(id) ? `/results/${id}` : '/my-tests';
+    }
     case 'system':
       // Forum replies are sent as 'system' with the post id attached
       return metadata.post_id ? '/forum' : '/notifications';
