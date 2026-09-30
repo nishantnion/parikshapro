@@ -226,6 +226,32 @@ const QuestionCache = sequelize.define('QuestionCache', {
   expires_at: { type: DataTypes.DATE, allowNull: false },
 }, { tableName: 'question_cache' });
 
+// ── DEVICE TOKEN ──────────────────────────────────────────────────────────────
+// One row per registered device. A token belongs to exactly one user — a
+// re-register under a different user (shared phone) MOVES the row rather than
+// duplicating it, enforced by the unique index on `token` plus upsert-by-token
+// in routes/misc.js.
+//
+// `token` is VARCHAR(4096) because the registration endpoint accepts tokens up
+// to that length, but a full-column UNIQUE index that wide doesn't fit under
+// InnoDB/TiDB's ~3072-byte index key limit (worse under utf8mb4's 4 bytes/char).
+// The unique index below is a 191-char PREFIX index (191*4 = 764 bytes, safely
+// under the limit) — see the raw CREATE TABLE in the push-backend PR summary.
+// Real FCM tokens are far shorter than 191 chars, so this is unique in practice.
+const DeviceToken = sequelize.define('DeviceToken', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  user_id: { type: DataTypes.UUID, allowNull: false },
+  token: { type: DataTypes.STRING(4096), allowNull: false },
+  platform: { type: DataTypes.ENUM('android', 'ios', 'web'), allowNull: false, defaultValue: 'android' },
+  last_seen_at: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
+}, {
+  tableName: 'device_tokens',
+  indexes: [
+    { unique: true, name: 'uq_device_tokens_token', fields: [{ attribute: 'token', length: 191 }] },
+    { name: 'ix_device_tokens_user', fields: ['user_id'] },
+  ],
+});
+
 // ── FORUM VOTE ────────────────────────────────────────────────────────────────
 const ForumVote = sequelize.define('ForumVote', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -259,9 +285,12 @@ ForumReply.belongsTo(ForumPost, { foreignKey: 'post_id' });
 ForumReply.belongsTo(User, { foreignKey: 'user_id' });
 User.hasMany(UserBadge, { foreignKey: 'user_id' });
 User.hasMany(Subscription, { foreignKey: 'user_id' });
+User.hasMany(DeviceToken, { foreignKey: 'user_id' });
+DeviceToken.belongsTo(User, { foreignKey: 'user_id' });
 
 module.exports = {
   sequelize, User, ExamCategory, ScheduledExam, GeneratedExam,
   ExamAttempt, Contest, ContestEnrollment, Subscription, Transaction,
-  Referral, StudyNote, ForumPost, ForumReply, Notification, UserBadge, ForumVote, QuestionCache
+  Referral, StudyNote, ForumPost, ForumReply, Notification, UserBadge, ForumVote, QuestionCache,
+  DeviceToken
 };

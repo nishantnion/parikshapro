@@ -3,8 +3,9 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const { body, validationResult } = require('express-validator');
-const { User, Referral, Notification } = require('../models');
+const { User, Referral } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
+const { notify } = require('../utils/notify');
 const { auth } = require('../middleware/auth');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
@@ -71,7 +72,7 @@ router.post('/register', [
     sendMail({ to: email, ...emailTemplates.otp(name, otp) }).catch(e => console.error('[auth] otp email failed:', e.message));
 
     // Notification
-    await Notification.create({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
+    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
@@ -105,7 +106,7 @@ router.post('/verify-email', async (req, res) => {
       if (referral) {
         await referral.update({ status: 'completed', bonus_credited_at: new Date() });
         await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } });
-        await Notification.create({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${user.name} joined using your code. +1 free test added to your account!` });
+        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${user.name} joined using your code. +1 free test added to your account!` });
       }
     }
 

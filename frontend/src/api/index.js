@@ -81,6 +81,10 @@ export const userAPI = {
   markRead: id => api.put(`/user/notifications/${id}/read`),
   markAllRead: () => api.put('/user/notifications/all/read'),
   stats: () => api.get('/user/stats'),
+  // Android push registration — see src/native.js. Idempotent upsert on the
+  // backend, keyed by token, so re-registering the same device is harmless.
+  registerDevice: token => api.post('/user/device-token', { token, platform: 'android' }),
+  unregisterDevice: token => api.delete('/user/device-token', { data: { token } }),
 };
 
 // Exams

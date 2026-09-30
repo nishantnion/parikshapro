@@ -1,6 +1,12 @@
 // Android-only behaviour for the Capacitor build. Every call is a no-op on the
 // web build, so importing this from main.jsx is safe for both targets.
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { notificationDestination } from './config';
+// Both of these are already in the main bundle (useAuth.jsx and friends import
+// them statically), so there is no lazy-load win in dynamically importing them
+// here — plain imports, unlike the native-only plugins below.
+import { userAPI } from './api';
+import toast from 'react-hot-toast';
 
 const ScreenGuard = registerPlugin('ScreenGuard');
 
@@ -14,6 +20,109 @@ export async function setExamScreenGuard(on) {
   } catch {
     // An older APK without the plugin — not worth interrupting the exam over
   }
+}
+
+// The key a registered FCM token is cached under locally. Needed at logout to
+// tell the backend which token to drop — by then the plugin itself has moved
+// on and won't hand it back to us.
+const PUSH_TOKEN_KEY = 'pp_push_token';
+let pushInitialized = false;
+// Asked once per app launch. A denial is permanent until the user flips it in
+// system settings, so re-prompting on every login is pure nagging.
+let permissionDenied = false;
+
+// Tapping a push lands in the same place the equivalent in-app notification
+// does — one shared map in config.js, so the two cannot drift apart again.
+
+// Registers this device for push and wires up the three listeners that
+// matter. Safe to call more than once per page-load (login → logout → login
+// without a full reload) — `unregisterPush` resets the guard below.
+export async function initPush() {
+  if (!Capacitor.isNativePlatform()) return;
+  // A token with nobody attached to it is useless to the backend and just
+  // means one more row to clean up later — only register signed-in devices.
+  if (!localStorage.getItem('pp_access_token')) return;
+  if (pushInitialized || permissionDenied) return;
+  pushInitialized = true;
+
+  const { PushNotifications } = await import('@capacitor/push-notifications');
+
+  try {
+    // Android 13+ (API 33) requires this at runtime; older Android grants it
+    // at install time and this resolves immediately. A denial is permanent
+    // until the user flips it in system settings, so ask once and drop it —
+    // no in-app nagging to "enable notifications".
+    const perm = await PushNotifications.requestPermissions();
+    if (perm.receive !== 'granted') { permissionDenied = true; return; }
+  } catch {
+    pushInitialized = false;
+    return; // Older APK without the plugin, or the OS refused — not fatal
+  }
+
+  PushNotifications.addListener('registration', async ({ value: token }) => {
+    localStorage.setItem(PUSH_TOKEN_KEY, token);
+    try {
+      await userAPI.registerDevice(token);
+    } catch {
+      // Best-effort — FCM re-fires 'registration' on its own schedule, and
+      // the next app open retries via the app-start path below.
+    }
+  });
+
+  PushNotifications.addListener('registrationError', (err) => {
+    // Not fatal to the app — the student just doesn't get pushes this session
+    console.error('Push registration failed', err);
+  });
+
+  PushNotifications.addListener('pushNotificationReceived', (notification) => {
+    // Android does not surface a tray banner while the app is foregrounded.
+    // A toast substitutes for it; the sidebar's existing notification poll
+    // is what actually adds the row, so there is nothing else to do here.
+    toast(notification.body || notification.title || 'Naya notification aaya', { icon: '🔔' });
+  });
+
+  PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+    // A full navigation, not a router push — this module has no access to
+    // the app's <Router>, and the action can fire from a cold start where no
+    // route tree exists yet anyway.
+    // Never yank a candidate out of a live exam. The hardware back button
+    // already refuses to (initNative below); a notification tap must too —
+    // the answers survive, but the clock does not stop while they find their
+    // way back in.
+    if (window.location.pathname === '/exam') return;
+    const d = action.notification?.data || {};
+    window.location.href = notificationDestination(d.type, d);
+  });
+
+  try {
+    await PushNotifications.register();
+  } catch (err) {
+    console.error('Push register() failed', err);
+  }
+}
+
+// Best-effort device-token teardown so a shared phone stops receiving the
+// previous user's pushes after logout. Never throws — if the DELETE fails,
+// the backend's token-upsert on the next login's registration re-points the
+// same row at the new user anyway, so this is a safety net, not the only guard.
+export async function unregisterPush() {
+  if (!Capacitor.isNativePlatform()) return;
+  const token = localStorage.getItem(PUSH_TOKEN_KEY);
+  if (token) {
+    try {
+      await userAPI.unregisterDevice(token);
+    } catch {
+      // See function comment — not the only guard against a stale token.
+    }
+  }
+  try {
+    const { PushNotifications } = await import('@capacitor/push-notifications');
+    await PushNotifications.removeAllListeners();
+  } catch {
+    // Nothing to remove listeners from if the plugin never initialised
+  }
+  localStorage.removeItem(PUSH_TOKEN_KEY);
+  pushInitialized = false;
 }
 
 export async function initNative() {

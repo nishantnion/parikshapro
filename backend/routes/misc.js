@@ -1,12 +1,15 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
+const { body, validationResult } = require('express-validator');
 const { auth, adminAuth, optionalAuth } = require('../middleware/auth');
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
-  UserBadge, Referral, Subscription, Transaction
+  UserBadge, Referral, Subscription, Transaction, DeviceToken
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
+const { notify } = require('../utils/notify');
+const { sendPush } = require('../utils/push');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -95,6 +98,69 @@ userRouter.get('/stats', auth, async (req, res) => {
       byExam[a.exam_category_id].push(a.percentage);
     });
     res.json({ total_attempts: attempts.length, attempts_trend: attempts.map(a => ({ date: a.submitted_at, percentage: a.percentage, exam: a.exam_category_id })), by_exam: byExam });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+const MAX_DEVICES_PER_USER = 10;
+
+// Registers/refreshes a device for push. Upsert on `token`: a re-register under
+// a different user (shared phone) MOVES the row to the new owner rather than
+// duplicating it — the unique index on `token` is what makes that safe.
+userRouter.post('/device-token', auth, [
+  body('token').isString().trim().isLength({ min: 1, max: 4096 }),
+  body('platform').isString().isIn(['android', 'ios', 'web']),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  try {
+    const { token, platform } = req.body;
+    let row;
+    try {
+      [row] = await DeviceToken.findOrCreate({
+        where: { token },
+        defaults: { user_id: req.user.id, platform, last_seen_at: new Date() },
+      });
+    } catch (e) {
+      // Two concurrent registrations of the same new token race to INSERT; the
+      // loser hits the unique index. Same outcome, just reached differently.
+      if (e.name !== 'SequelizeUniqueConstraintError') throw e;
+      row = await DeviceToken.findOne({ where: { token } });
+      if (!row) throw e;
+    }
+    if (row.user_id !== req.user.id || row.platform !== platform) {
+      await row.update({ user_id: req.user.id, platform, last_seen_at: new Date() });
+    } else {
+      await row.update({ last_seen_at: new Date() });
+    }
+
+    // Nobody carries more than a handful of devices, and without a cap an
+    // account can write unbounded 4KB rows in a loop — roughly 4MB per fifteen
+    // minutes under the general limiter, against a free-tier database.
+    // Listed and sliced rather than OFFSET without LIMIT, which SQLite does not
+    // accept and Sequelize quietly mangles. created_at breaks the tie when
+    // several devices were last seen in the same second.
+    const owned = await DeviceToken.findAll({
+      where: { user_id: req.user.id },
+      order: [['last_seen_at', 'DESC'], ['created_at', 'DESC']],
+      attributes: ['id'],
+    });
+    if (owned.length > MAX_DEVICES_PER_USER) {
+      await DeviceToken.destroy({ where: { id: owned.slice(MAX_DEVICES_PER_USER).map(d => d.id) } });
+    }
+
+    res.json({ saved: true });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Called on logout — removes this device so a signed-out session stops receiving push.
+userRouter.delete('/device-token', auth, [
+  body('token').isString().trim().isLength({ min: 1, max: 4096 }),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  try {
+    await DeviceToken.destroy({ where: { token: req.body.token, user_id: req.user.id } });
+    res.json({ deleted: true });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -219,7 +285,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
     await post.increment('reply_count');
     // Notify post author
     if (post.user_id !== req.user.id) {
-      await Notification.create({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."` });
+      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
     }
     res.status(201).json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
@@ -417,7 +483,20 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
     const where = {};
     if (user_filter?.plan) where.plan_type = user_filter.plan;
     const users = await User.findAll({ where, attributes: ['id'] });
-    await Promise.all(users.map(u => Notification.create({ user_id: u.id, type, title, body })));
+    const ids = users.map(u => u.id);
+
+    // One insert for the rows and one query for the tokens, rather than a
+    // notify() per user. The old shape fired N inserts + N token lookups +
+    // N*devices FCM calls concurrently against a 5-connection pool, which at
+    // any real user count exhausts it and times out mid-broadcast.
+    await Notification.bulkCreate(ids.map(id => ({ user_id: id, type, title, body })));
+    if (ids.length) {
+      const devices = await DeviceToken.findAll({ where: { user_id: ids }, attributes: ['token'] });
+      if (devices.length) {
+        sendPush({ tokens: devices.map(d => d.token), title, body, data: { type } })
+          .catch(err => console.error('[broadcast] push failed:', err.message));
+      }
+    }
     res.json({ sent: users.length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
