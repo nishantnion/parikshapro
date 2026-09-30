@@ -201,6 +201,9 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `RAZORPAY_WEBHOOK_SECRET` | webhook ka secret | webhook ka secret — **set karna zaroori hai**, warna `/api/payments/webhook` 503 dega |
 | `ALLOW_MOCK_PAYMENTS` | `false` | `false` — sirf local machine par `true`, ye bina payment ke plan activate karta hai |
 | `EMAIL_*` | Gmail app password | Gmail app password |
+| `FCM_PROJECT_ID` | Firebase project id (not secret) | same |
+| `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
+| `FCM_PRIVATE_KEY` | service-account private key — **secret**, from the Firebase service-account JSON (Project settings → Service accounts → Generate new private key), **not** `google-services.json`; newlines as literal `\n`, unescaped on read | same — any of these three unset means push silently no-ops, nothing else breaks |
 
 ## Troubleshooting
 
