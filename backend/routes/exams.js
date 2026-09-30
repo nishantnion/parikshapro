@@ -523,8 +523,12 @@ router.post('/attempts/:id/analyze', auth, async (req, res) => {
     if (attempt.status !== 'submitted') return res.status(400).json({ error: 'Finish the exam first' });
 
     // The analysis is stored on the attempt and was never read back, so every
-    // visit to the AI Analysis tab paid for a fresh one.
-    if (attempt.ai_analysis && req.query.refresh !== 'true') {
+    // visit to the AI Analysis tab paid for a fresh one. There is deliberately
+    // no client-facing way to force a regeneration: an attempt's inputs never
+    // change once submitted, so a second opinion would cost money for the same
+    // answer. (The ?refresh=true escape hatch this replaces let any caller turn
+    // this into an unmetered LLM endpoint.)
+    if (attempt.ai_analysis) {
       return res.json({ analysis: attempt.ai_analysis, cached: true });
     }
 
