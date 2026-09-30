@@ -1,8 +1,9 @@
 const router = require('express').Router();
 const { auth } = require('../middleware/auth');
-const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, Notification } = require('../models');
+const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt } = require('../models');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
+const { notify } = require('../utils/notify');
 const { Op } = require('sequelize');
 
 // Smallest paper size, used for every generation while exam access is
@@ -119,7 +120,7 @@ router.post('/schedule', auth, async (req, res) => {
 
     // If scheduled in future, send reminder notification
     if (scheduledDate > new Date()) {
-      await Notification.create({
+      await notify({
         user_id: user.id,
         type: 'exam_reminder',
         title: `📅 ${config.name} scheduled`,
@@ -390,7 +391,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     if (scheduled) await scheduled.update({ status: 'completed' });
 
     // Notification
-    await Notification.create({
+    await notify({
       user_id: req.user.id,
       type: 'result_ready',
       title: `📊 ${attempt.exam_name} Results Ready`,
@@ -574,11 +575,11 @@ async function checkAndAwardBadges(userId, percentage) {
 
     if (percentage >= 90 && !existing.includes('topper')) {
       await UserBadge.create({ user_id: userId, badge_type: 'topper' });
-      await Notification.create({ user_id: userId, type: 'badge_earned', title: '🏆 Badge Earned: Topper!', body: 'You scored 90%+ in a mock test. You are a true topper!' });
+      await notify({ user_id: userId, type: 'badge_earned', title: '🏆 Badge Earned: Topper!', body: 'You scored 90%+ in a mock test. You are a true topper!', metadata: { badge_type: 'topper' } });
     }
     if (attempts.length >= 10 && !existing.includes('consistent')) {
       await UserBadge.create({ user_id: userId, badge_type: 'consistent' });
-      await Notification.create({ user_id: userId, type: 'badge_earned', title: '🎯 Badge Earned: Consistent!', body: 'You have completed 10+ mock tests. Keep it up!' });
+      await notify({ user_id: userId, type: 'badge_earned', title: '🎯 Badge Earned: Consistent!', body: 'You have completed 10+ mock tests. Keep it up!', metadata: { badge_type: 'consistent' } });
     }
     if (percentage === 100 && !existing.includes('perfectionist')) {
       await UserBadge.create({ user_id: userId, badge_type: 'perfectionist' });

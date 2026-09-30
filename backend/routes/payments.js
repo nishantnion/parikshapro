@@ -2,8 +2,9 @@ const router = require('express').Router();
 const crypto = require('crypto');
 const { auth } = require('../middleware/auth');
 const { Op } = require('sequelize');
-const { User, Transaction, Subscription, Notification, ContestEnrollment, Contest } = require('../models');
+const { User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
+const { notify } = require('../utils/notify');
 
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID === 'your_razorpay_key_id') {
@@ -116,10 +117,11 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
     tests_remaining: user.tests_remaining + plan.tests,
   });
 
-  await Notification.create({
+  await notify({
     user_id: user.id, type: 'system',
     title: `✅ ${plan.name} Activated!`,
     body: `${plan.tests} tests added to your account. Valid till ${expiresAt.toLocaleDateString('en-IN')}`,
+    metadata: { plan_id: metadata.plan_id },
   });
 
   // Create Razorpay invoice (skipped in mock mode)

@@ -216,7 +216,8 @@ const startServer = async () => {
     // Check scheduled exams every 5 minutes
     schedule('*/5 * * * *', async () => {
       try {
-        const { ScheduledExam, Notification, User } = require('./models');
+        const { ScheduledExam, User } = require('./models');
+        const { notify } = require('./utils/notify');
         const now = new Date();
         const thirtyMinsFromNow = new Date(now.getTime() + 30 * 60 * 1000);
 
@@ -232,7 +233,7 @@ const startServer = async () => {
           const user = await User.findByPk(exam.user_id);
           if (user) {
             const EXAM_NAMES = { jee: 'JEE Main', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC' };
-            await Notification.create({ user_id: user.id, type: 'exam_reminder', title: '⏰ Exam starting in 30 minutes!', body: `Your ${EXAM_NAMES[exam.exam_category_id] || 'mock test'} starts at ${new Date(exam.scheduled_at).toLocaleTimeString('en-IN')}` });
+            await notify({ user_id: user.id, type: 'exam_reminder', title: '⏰ Exam starting in 30 minutes!', body: `Your ${EXAM_NAMES[exam.exam_category_id] || 'mock test'} starts at ${new Date(exam.scheduled_at).toLocaleTimeString('en-IN')}`, metadata: { scheduled_exam_id: exam.id } });
             const { sendMail, emailTemplates } = require('./utils/email');
             await sendMail({ to: user.email, ...emailTemplates.examReminder(user.name, EXAM_NAMES[exam.exam_category_id] || 'Mock Test', exam.scheduled_at) });
           }
