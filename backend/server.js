@@ -44,7 +44,43 @@ const PROJECT_DEPLOYMENT = vercelProject
   : null;
 
 // ── MIDDLEWARE ────────────────────────────────────────────────────────────────
-app.use(helmet({ contentSecurityPolicy: false }));
+// A JSON API never loads a script, a style or an image of its own, so the
+// tightest possible policy costs nothing here. Defence in depth, not a fix for
+// a live hole: a CSP only constrains a browser rendering the response as a
+// document, and these responses are read by axios, the Android WebView and
+// Razorpay's servers, where it is inert. It matters only if someone points a
+// browser straight at an API URL. (The 404 page was never uncovered — Express's
+// finalhandler sets its own default-src 'none' and escapes the path.)
+//
+// SERVE_FRONTEND mode is the exception: there the same process serves the SPA,
+// and that page does need scripts, styles and fonts. This tracks
+// frontend/vercel.json — keep the two in step. Note it allows the hosted API
+// origins as well as 'self', so a build whose VITE_API_URL points at a
+// different host still works.
+app.use(helmet({
+  contentSecurityPolicy: process.env.SERVE_FRONTEND === 'true'
+    ? {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'none'"],
+          scriptSrc: ["'self'", 'https://*.razorpay.com'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in'],
+          frameSrc: ['https://*.razorpay.com'],
+          workerSrc: ["'self'", 'blob:'],
+        },
+      }
+    : {
+        // useDefaults would merge helmet's script-src/style-src/img-src in. A
+        // JSON API loads nothing, so the shortest policy is also the strictest.
+        useDefaults: false,
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"] },
+      },
+}));
 app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(cors({
