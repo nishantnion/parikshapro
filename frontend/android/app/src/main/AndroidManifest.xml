@@ -33,9 +33,24 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- @capacitor/push-notifications / FCM: the icon and colour used for
+             a tray notification when the app did not supply its own (i.e.
+             every data-only push we send). Without these Android shows a
+             grey square instead of the app's mark. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notificationAccent" />
     </application>
 
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+ (API 33) requires this to show notifications at all; the
+         plugin's requestPermissions() call in src/native.js is what actually
+         triggers the runtime prompt. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
