@@ -1,12 +1,14 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
+const { body, validationResult } = require('express-validator');
 const { auth, adminAuth, optionalAuth } = require('../middleware/auth');
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
-  UserBadge, Referral, Subscription, Transaction
+  UserBadge, Referral, Subscription, Transaction, DeviceToken
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
+const { notify } = require('../utils/notify');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -95,6 +97,42 @@ userRouter.get('/stats', auth, async (req, res) => {
       byExam[a.exam_category_id].push(a.percentage);
     });
     res.json({ total_attempts: attempts.length, attempts_trend: attempts.map(a => ({ date: a.submitted_at, percentage: a.percentage, exam: a.exam_category_id })), by_exam: byExam });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Registers/refreshes a device for push. Upsert on `token`: a re-register under
+// a different user (shared phone) MOVES the row to the new owner rather than
+// duplicating it — the unique index on `token` is what makes that safe.
+userRouter.post('/device-token', auth, [
+  body('token').isString().trim().isLength({ min: 1, max: 4096 }),
+  body('platform').isIn(['android', 'ios', 'web']),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  try {
+    const { token, platform } = req.body;
+    const [row] = await DeviceToken.findOrCreate({
+      where: { token },
+      defaults: { user_id: req.user.id, platform, last_seen_at: new Date() },
+    });
+    if (row.user_id !== req.user.id || row.platform !== platform) {
+      await row.update({ user_id: req.user.id, platform, last_seen_at: new Date() });
+    } else {
+      await row.update({ last_seen_at: new Date() });
+    }
+    res.json({ saved: true });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Called on logout — removes this device so a signed-out session stops receiving push.
+userRouter.delete('/device-token', auth, [
+  body('token').isString().trim().isLength({ min: 1, max: 4096 }),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+  try {
+    await DeviceToken.destroy({ where: { token: req.body.token, user_id: req.user.id } });
+    res.json({ deleted: true });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -219,7 +257,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
     await post.increment('reply_count');
     // Notify post author
     if (post.user_id !== req.user.id) {
-      await Notification.create({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."` });
+      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
     }
     res.status(201).json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
@@ -417,7 +455,7 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
     const where = {};
     if (user_filter?.plan) where.plan_type = user_filter.plan;
     const users = await User.findAll({ where, attributes: ['id'] });
-    await Promise.all(users.map(u => Notification.create({ user_id: u.id, type, title, body })));
+    await Promise.all(users.map(u => notify({ user_id: u.id, type, title, body })));
     res.json({ sent: users.length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
