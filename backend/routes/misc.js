@@ -9,6 +9,7 @@ const {
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
+const { sendPush } = require('../utils/push');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -455,7 +456,20 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
     const where = {};
     if (user_filter?.plan) where.plan_type = user_filter.plan;
     const users = await User.findAll({ where, attributes: ['id'] });
-    await Promise.all(users.map(u => notify({ user_id: u.id, type, title, body })));
+    const ids = users.map(u => u.id);
+
+    // One insert for the rows and one query for the tokens, rather than a
+    // notify() per user. The old shape fired N inserts + N token lookups +
+    // N*devices FCM calls concurrently against a 5-connection pool, which at
+    // any real user count exhausts it and times out mid-broadcast.
+    await Notification.bulkCreate(ids.map(id => ({ user_id: id, type, title, body })));
+    if (ids.length) {
+      const devices = await DeviceToken.findAll({ where: { user_id: ids }, attributes: ['token'] });
+      if (devices.length) {
+        sendPush({ tokens: devices.map(d => d.token), title, body, data: { type } })
+          .catch(err => console.error('[broadcast] push failed:', err.message));
+      }
+    }
     res.json({ sent: users.length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });

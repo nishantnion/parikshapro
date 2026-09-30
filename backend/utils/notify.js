@@ -9,15 +9,15 @@ const { sendPush } = require('./push');
 const notify = async ({ user_id, type, title, body, metadata = {}, push = true }) => {
   const notification = await Notification.create({ user_id, type, title, body, metadata });
 
+  // Deliberately not awaited. The in-app row is what the caller depends on;
+  // the push is best-effort, and an FCM round trip on the critical path would
+  // add latency to every request that happens to produce a notification (a
+  // forum reply, a submitted exam). The process is long-lived, so the promise
+  // still runs to completion — it just doesn't hold the response.
   if (push) {
-    try {
-      const devices = await DeviceToken.findAll({ where: { user_id }, attributes: ['token'] });
-      if (devices.length) {
-        await sendPush({ tokens: devices.map(d => d.token), title, body, data: { type, ...metadata } });
-      }
-    } catch (err) {
-      console.error('[notify] push failed:', err.message);
-    }
+    DeviceToken.findAll({ where: { user_id }, attributes: ['token'] })
+      .then(devices => devices.length && sendPush({ tokens: devices.map(d => d.token), title, body, data: { type, ...metadata } }))
+      .catch(err => console.error('[notify] push failed:', err.message));
   }
 
   return notification;

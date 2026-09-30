@@ -1,6 +1,7 @@
 // Android-only behaviour for the Capacitor build. Every call is a no-op on the
 // web build, so importing this from main.jsx is safe for both targets.
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { notificationDestination } from './config';
 // Both of these are already in the main bundle (useAuth.jsx and friends import
 // them statically), so there is no lazy-load win in dynamically importing them
 // here — plain imports, unlike the native-only plugins below.
@@ -27,24 +28,8 @@ export async function setExamScreenGuard(on) {
 const PUSH_TOKEN_KEY = 'pp_push_token';
 let pushInitialized = false;
 
-// A push notification's `data.type` reuses the existing in-app Notification
-// enum, so tapping one from the tray lands in the same place the equivalent
-// in-app notification would. `result_ready` and `exam_reminder` carry
-// metadata a bare in-app row doesn't (attempt_id), so they route somewhere
-// more specific than the generic list.
-function destinationFor(data = {}) {
-  switch (data.type) {
-    case 'result_ready':
-      return data.attempt_id ? `/results/${data.attempt_id}` : '/notifications';
-    case 'exam_reminder':
-      return '/dashboard';
-    case 'referral_bonus':
-    case 'badge_earned':
-      return '/profile';
-    default:
-      return '/notifications';
-  }
-}
+// Tapping a push lands in the same place the equivalent in-app notification
+// does — one shared map in config.js, so the two cannot drift apart again.
 
 // Registers this device for push and wires up the three listeners that
 // matter. Safe to call more than once per page-load (login → logout → login
@@ -97,7 +82,8 @@ export async function initPush() {
     // A full navigation, not a router push — this module has no access to
     // the app's <Router>, and the action can fire from a cold start where no
     // route tree exists yet anyway.
-    window.location.href = destinationFor(action.notification?.data);
+    const d = action.notification?.data || {};
+    window.location.href = notificationDestination(d.type, d);
   });
 
   try {

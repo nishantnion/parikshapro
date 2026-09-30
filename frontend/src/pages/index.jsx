@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useLoading } from '../hooks/useLoading';
 import { examAPI, userAPI, contestAPI, studyAPI, tutorAPI, paymentAPI, forumAPI } from '../api';
 import toast from 'react-hot-toast';
-import { MULTI_LANGUAGE } from '../config';
+import { MULTI_LANGUAGE, notificationDestination } from '../config';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { ChevronLeft, Send } from 'lucide-react';
 
@@ -1420,26 +1420,11 @@ export function Notifications() {
   };
 
   // Every notification is about something — tapping it should open that thing
-  const DESTINATION = {
-    exam_reminder: '/my-tests',
-    result_ready: '/my-tests',
-    ai_generated: '/my-tests',
-    contest_result: '/contests',
-    referral_bonus: '/profile',
-    badge_earned: '/profile',
-    topper: '/profile',
-    consistent: '/profile',
-    helper: '/profile',
-    perfectionist: '/profile',
-    invoice: '/billing',
-    post: '/forum',
-    reply: '/forum',
-  };
 
   const open = async (n) => {
     if (!n.is_read) await markRead(n.id);
-    const to = DESTINATION[n.type];
-    if (to) navigate(to);
+    // Shared with push-notification taps — see config.js
+    navigate(notificationDestination(n.type, n.metadata || {}));
   };
 
   const ICONS = { exam_reminder: '⏰', result_ready: '📊', contest_result: '🏆', plan_expiry: '⚠', referral_bonus: '🎁', badge_earned: '🏅', system: 'ℹ️' };
