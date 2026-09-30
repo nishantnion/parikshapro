@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { authAPI } from '../api';
+import { initPush, unregisterPush } from '../native';
 
 const AuthContext = createContext(null);
 
@@ -22,6 +23,8 @@ export function AuthProvider({ children }) {
     if (token) {
       authAPI.me().then(({ data }) => {
         setUser(normalize(data.user));
+        // App start with an already-signed-in user — no-ops on web / iOS.
+        initPush().catch(() => {});
       }).catch(() => {
         localStorage.removeItem('pp_access_token');
         localStorage.removeItem('pp_refresh_token');
@@ -36,6 +39,7 @@ export function AuthProvider({ children }) {
     localStorage.setItem('pp_access_token', data.tokens.access);
     localStorage.setItem('pp_refresh_token', data.tokens.refresh);
     setUser(normalize(data.user));
+    initPush().catch(() => {});
     return data;
   };
 
@@ -44,10 +48,14 @@ export function AuthProvider({ children }) {
     localStorage.setItem('pp_access_token', data.tokens.access);
     localStorage.setItem('pp_refresh_token', data.tokens.refresh);
     setUser(normalize(data.user));
+    initPush().catch(() => {});
     return data;
   };
 
   const logout = async () => {
+    // Best-effort, and must run before the tokens below are cleared — the
+    // DELETE needs the (still valid) access token to identify the device row.
+    try { await unregisterPush(); } catch {}
     try { await authAPI.logout(); } catch {}
     localStorage.removeItem('pp_access_token');
     localStorage.removeItem('pp_refresh_token');
