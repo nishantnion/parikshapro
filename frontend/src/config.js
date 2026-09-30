@@ -17,18 +17,17 @@ export function notificationDestination(type, metadata = {}) {
     case 'result_ready':
       // Straight to the result when we know which one, rather than a list
       return metadata.attempt_id ? `/results/${metadata.attempt_id}` : '/my-tests';
-    case 'ai_generated':
-      return '/my-tests';
+    case 'system':
+      // Forum replies are sent as 'system' with the post id attached
+      return metadata.post_id ? '/forum' : '/notifications';
     case 'exam_reminder':
       return '/dashboard';
     case 'contest_result':
       return '/contests';
+    case 'plan_expiry':
+      return '/billing';
     case 'referral_bonus':
     case 'badge_earned':
-    case 'topper':
-    case 'consistent':
-    case 'helper':
-    case 'perfectionist':
       return '/profile';
     default:
       return '/notifications';

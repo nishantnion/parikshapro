@@ -27,6 +27,9 @@ export async function setExamScreenGuard(on) {
 // on and won't hand it back to us.
 const PUSH_TOKEN_KEY = 'pp_push_token';
 let pushInitialized = false;
+// Asked once per app launch. A denial is permanent until the user flips it in
+// system settings, so re-prompting on every login is pure nagging.
+let permissionDenied = false;
 
 // Tapping a push lands in the same place the equivalent in-app notification
 // does — one shared map in config.js, so the two cannot drift apart again.
@@ -39,7 +42,7 @@ export async function initPush() {
   // A token with nobody attached to it is useless to the backend and just
   // means one more row to clean up later — only register signed-in devices.
   if (!localStorage.getItem('pp_access_token')) return;
-  if (pushInitialized) return;
+  if (pushInitialized || permissionDenied) return;
   pushInitialized = true;
 
   const { PushNotifications } = await import('@capacitor/push-notifications');
@@ -50,7 +53,7 @@ export async function initPush() {
     // until the user flips it in system settings, so ask once and drop it —
     // no in-app nagging to "enable notifications".
     const perm = await PushNotifications.requestPermissions();
-    if (perm.receive !== 'granted') { pushInitialized = false; return; }
+    if (perm.receive !== 'granted') { permissionDenied = true; return; }
   } catch {
     pushInitialized = false;
     return; // Older APK without the plugin, or the OS refused — not fatal
@@ -82,6 +85,11 @@ export async function initPush() {
     // A full navigation, not a router push — this module has no access to
     // the app's <Router>, and the action can fire from a cold start where no
     // route tree exists yet anyway.
+    // Never yank a candidate out of a live exam. The hardware back button
+    // already refuses to (initNative below); a notification tap must too —
+    // the answers survive, but the clock does not stop while they find their
+    // way back in.
+    if (window.location.pathname === '/exam') return;
     const d = action.notification?.data || {};
     window.location.href = notificationDestination(d.type, d);
   });

@@ -37,7 +37,8 @@
         <!-- @capacitor/push-notifications / FCM: the icon and colour used for
              a tray notification when the app did not supply its own (i.e.
              every data-only push we send). Without these Android shows a
-             grey square instead of the app's mark. -->
+             grey square instead of the app's mark. Applies to every push we send —
+             all of them carry a notification block, not data only. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_notify" />

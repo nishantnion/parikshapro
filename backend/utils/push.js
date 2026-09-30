@@ -50,6 +50,7 @@ let cachedToken = null; // { accessToken, expiresAt }
 // every one of those concurrent callers would see `cachedToken === null` and
 // each fire its own token exchange. In-flight promise is shared instead.
 let pendingExchange = null;
+let lastFailureAt = 0;
 
 const exchangeToken = async () => {
   const now = Math.floor(Date.now() / 1000);
@@ -67,34 +68,56 @@ const exchangeToken = async () => {
   if (!res.ok) throw new Error(`FCM token exchange failed: ${res.status} ${await res.text()}`);
   const data = await res.json();
 
-  cachedToken = { accessToken: data.access_token, expiresAt: Date.now() + 55 * 60 * 1000 };
+  // Google's own expires_in, minus a margin — assuming an hour meant a shorter
+  // token would leave push dark until the assumed window ran out.
+  const ttlSeconds = Number(data.expires_in) || 3600;
+  cachedToken = { accessToken: data.access_token, expiresAt: Date.now() + Math.max(60, ttlSeconds - 300) * 1000 };
   return cachedToken.accessToken;
 };
 
 const getAccessToken = async () => {
   if (cachedToken && cachedToken.expiresAt > Date.now()) return cachedToken.accessToken;
+  // Briefly remember a failure too. Clearing the slot the moment an exchange
+  // rejects meant every remaining token in the batch started its own — with
+  // bad credentials, one broadcast becomes N signs and N POSTs to Google.
+  if (lastFailureAt && Date.now() - lastFailureAt < 10000) throw new Error('FCM token exchange failed recently');
   if (!pendingExchange) {
-    pendingExchange = exchangeToken().finally(() => { pendingExchange = null; });
+    pendingExchange = exchangeToken()
+      .catch(err => { lastFailureAt = Date.now(); throw err; })
+      .finally(() => { pendingExchange = null; });
   }
   return pendingExchange;
 };
 
+const postMessage = async (token, message, accessToken) => fetch(SEND_URL, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+  body: JSON.stringify({ message: { token, ...message } }),
+});
+
 const sendOne = async (token, message) => {
-  const accessToken = await getAccessToken();
-  const res = await fetch(SEND_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ message: { token, ...message } }),
-  });
+  let res = await postMessage(token, message, await getAccessToken());
+  // A rejected token means the cached one went stale early (clock drift, or a
+  // revoked key). Drop it and try once more rather than staying dark for the
+  // rest of the cache window.
+  if (res.status === 401) {
+    cachedToken = null;
+    res = await postMessage(token, message, await getAccessToken());
+  }
   if (res.ok) return { token, ok: true };
   const errBody = await res.json().catch(() => ({}));
   return { token, ok: false, status: errBody?.error?.status, error: errBody?.error };
 };
 
-// FCM returns UNREGISTERED (token no longer exists) or INVALID_ARGUMENT
-// (malformed token, e.g. from a different Firebase project) for tokens that
-// will never succeed again — those rows are deleted so they stop being tried.
-const DEAD_TOKEN_STATUSES = ['UNREGISTERED', 'INVALID_ARGUMENT'];
+// UNREGISTERED means the token is genuinely gone — the app was uninstalled or
+// the token rotated — so the row is deleted and stops being retried.
+//
+// INVALID_ARGUMENT is deliberately NOT in this list. FCM returns it for a
+// malformed *message* as much as a malformed token: a reserved data key, a
+// payload over 4KB, an oversized title. One bad notification would fail for
+// every token in the batch and take the whole device_tokens table with it —
+// on the admin broadcast path, that is every user's devices at once.
+const DEAD_TOKEN_STATUSES = ['UNREGISTERED'];
 
 const sendPush = async ({ tokens, title, body, data = {} }) => {
   if (!PUSH_CONFIGURED || !tokens || !tokens.length) return { sent: 0, pruned: [] };
@@ -123,4 +146,4 @@ const sendPush = async ({ tokens, title, body, data = {} }) => {
   return { sent: results.filter(r => r.ok).length, pruned: dead };
 };
 
-module.exports = { sendPush, PUSH_CONFIGURED };
+module.exports = { sendPush };
