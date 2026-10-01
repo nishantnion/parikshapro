@@ -205,6 +205,33 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
 | `FCM_PRIVATE_KEY` | service-account private key — **secret**, from the Firebase service-account JSON (Project settings → Service accounts → Generate new private key), **not** `google-services.json`; newlines as literal `\n`, unescaped on read | same — any of these three unset means push silently no-ops, nothing else breaks |
 
+### Push notifications kaam kar rahe hain ya nahi — kaise dekhein
+
+Push har jagah best-effort hai: `notify()` use await nahi karta aur error nigal
+jaata hai, isliye galat key aur "kisi ne app install hi nahi kiya" — dono bahar
+se bilkul ek jaise dikhte hain. Admin account se:
+
+```bash
+curl -H "Authorization: Bearer <admin-jwt>"   https://<backend>/api/admin/push/status
+```
+
+| Jawab | Matlab |
+|---|---|
+| `configured: false` | Teeno `FCM_*` vars mein se **kam se kam ek** missing hai. `project_id_set` / `client_email_set` / `private_key_set` batate hain kaunsa. Set karke service restart karo. |
+| `private_key_pem_ok: false` | `FCM_PRIVATE_KEY` PEM jaisa nahi hai, ya uski newlines collapse ho gayi hain. Do aam galtiyan: `google-services.json` paste kar dena service-account JSON ki jagah, ya secrets UI mein paste karte waqt `
+` khatam ho jaana. Dobara paste karo. |
+| `token_exchange: "failed"` | Vars hain par Google ne credentials reject kiye. `error` field asli wajah batata hai (jaise `Invalid JWT Signature`, ya `account not found` — matlab service account delete ho chuka hai). |
+| `token_exchange: "ok"`, `device_tokens.total: 0` | Server bilkul theek hai — kisi device ne register hi nahi kiya. Ya APK push feature se pehle ka hai, ya har device par notification permission deny hui. |
+| `token_exchange: "ok"`, `device_tokens.total > 0` | Sab theek. `POST /api/admin/push/test` apne hi devices par asli push bhejta hai. |
+
+`/push/test` ka jawab `sent`, `pruned` aur `failed` deta hai. `sent: 0` ke saath
+`failed` mein har token ka FCM status aata hai — isi ke bina "push nahi aaya" ka
+koi jawab nahi milta tha.
+
+Private key aur client email kabhi response mein nahi aate. `token_exchange` aur
+`error` strings hain; `error` Google ka apna jawab hai, 300 chars par capped, aur
+agar usme kabhi credential material dikhe to use redact kar diya jaata hai.
+
 ## Troubleshooting
 
 | Symptom | Wajah |

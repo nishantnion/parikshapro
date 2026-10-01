@@ -9,7 +9,8 @@ const {
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
-const { sendPush } = require('../utils/push');
+const { sendPush, pushDiagnostics } = require('../utils/push');
+const { diagnosticLimiter } = require('../middleware/limiters');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -498,6 +499,46 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
       }
     }
     res.json({ sent: users.length });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Why push is or isn't working, without a shell on the production box. Push is
+// best-effort everywhere it is called from — notify() fires it unawaited and
+// swallows the error — so a missing env var or a bad service-account key looks
+// exactly like "nobody has notifications on". This tells them apart.
+adminRouter.get('/push/status', diagnosticLimiter, adminAuth, async (req, res) => {
+  try {
+    const [diag, total, mine] = await Promise.all([
+      pushDiagnostics(),
+      DeviceToken.count(),
+      DeviceToken.count({ where: { user_id: req.user.id } }),
+    ]);
+    // device_tokens.total === 0 with configured === true means the server is
+    // fine and no app has ever registered — an APK built before push existed,
+    // or notification permission denied on every device.
+    res.json({ ...diag, device_tokens: { total, mine } });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Sends a real push, end to end, to the caller's OWN devices only. Deliberately
+// takes no user_id: an admin-only endpoint that pushes arbitrary text to an
+// arbitrary user is a broadcast tool with no audit trail, and /notifications/
+// broadcast already covers the legitimate case.
+adminRouter.post('/push/test', diagnosticLimiter, adminAuth, async (req, res) => {
+  try {
+    const devices = await DeviceToken.findAll({ where: { user_id: req.user.id }, attributes: ['token'] });
+    if (!devices.length) return res.json({ devices: 0, sent: 0, failed: [], hint: 'No device registered for this account. Open the Android app, sign in as this user, and allow notifications.' });
+
+    const result = await sendPush({
+      tokens: devices.map(d => d.token),
+      title: 'ParikshaPro test',
+      body: 'Push is working. 🎉',
+      data: { type: 'system' },
+    });
+    // `failed` is the point of this route: without it "0 sent" is the same
+    // answer for an unconfigured server, a rejected message and a thrown
+    // exchange, which is what made push undiagnosable in the first place.
+    res.json({ devices: devices.length, ...result });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
