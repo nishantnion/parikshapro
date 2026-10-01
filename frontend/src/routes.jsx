@@ -40,6 +40,9 @@ const Profile       = lazy(() => import('./pages/Profile'));
 const Billing       = lazy(() => import('./pages/Billing'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Analysis      = lazy(() => import('./pages/Analysis'));
+const Generating       = lazy(() => import('./pages/Generating'));
+const TestInstructions = lazy(() => import('./pages/TestInstructions'));
+const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
 
@@ -75,6 +78,11 @@ function ResultsPage() {
   return <Results attemptId={id} />;
 }
 
+function AIAnalysisPage() {
+  const { id } = useParams();
+  return <AIAnalysis attemptId={id} />;
+}
+
 // Inside the shell and behind the auth guard — the shape almost every route wants.
 const page = (el) => <ProtectedRoute><Shell>{el}</Shell></ProtectedRoute>;
 
@@ -100,6 +108,13 @@ export default function AppRoutes() {
         <Route path="/profile" element={page(<Profile />)} />
         <Route path="/notifications" element={page(<Notifications />)} />
         <Route path="/analysis" element={page(<Analysis />)} />
+        <Route path="/results/:id/analysis" element={page(<AIAnalysisPage />)} />
+
+        {/* The generation flow owns the whole viewport — a tab bar under a
+            screen that is mid-way through spending the student's test credit
+            is an invitation to walk away from it. */}
+        <Route path="/generating" element={<ProtectedRoute><Generating /></ProtectedRoute>} />
+        <Route path="/test-instructions" element={<ProtectedRoute><TestInstructions /></ProtectedRoute>} />
 
         {/* Not registered at all in the APK (docs/app-scope-mobile.md §1).
             Contests cannot be played — no endpoint serves a contest paper or

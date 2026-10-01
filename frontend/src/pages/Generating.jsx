@@ -118,6 +118,9 @@ export default function Generating() {
   const [error, setError] = useState(null);
   const [elapsed, setElapsed] = useState(0);
   const [resending, setResending] = useState(false);
+  // Mirrors scheduledId.current for rendering — the ref is what the retry path
+  // reads, and a ref must not be read during render.
+  const [scheduled, setScheduled] = useState(false);
 
   // The ScheduledExam, once it exists. A retry after a failed /start must not
   // post /schedule again — that would file a second row and pay for a second
@@ -142,6 +145,7 @@ export default function Generating() {
           scheduled_at: new Date().toISOString(),
         });
         scheduledId.current = res.data.scheduled_exam.id;
+        setScheduled(true);
         try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ id: scheduledId.current, examName: state.examName, difficulty: state.difficulty })); } catch { /* private mode */ }
       }
 
@@ -208,7 +212,7 @@ export default function Generating() {
   // claim that an individual step is underway — see the note at the top.
   const stepState = (i) => {
     if (phase === 'done') return 'done';
-    if (phase === 'error') return i === 0 && scheduledId.current ? 'done' : 'pending';
+    if (phase === 'error') return i === 0 && scheduled ? 'done' : 'pending';
     if (phase === 'scheduling') return i === 0 ? 'running' : 'pending';
     return i === 0 ? 'done' : 'running';
   };
@@ -252,17 +256,20 @@ export default function Generating() {
           </div>
         ) : (
           <>
-            <div className="gen-top" role="status">
+            <div className="gen-top">
               <svg className={`gen-ring${phase === 'done' ? ' done' : ''}`} viewBox="0 0 100 100" aria-hidden="true">
                 <circle className="track" cx="50" cy="50" r="38" />
                 <circle className="arc" cx="50" cy="50" r="38" />
               </svg>
-              <div className="gen-title">{phase === 'done' ? 'Your test is ready' : 'Creating your test'}</div>
-              <div className="gen-sub">
-                {phase === 'done' ? state.examName : `Building a fresh ${state.examName || ''} paper`.trim()}
+              {/* The live region is the title and sub-line only — it changes
+                  twice in the whole flow. The counter below ticks every second
+                  and is kept out of it. */}
+              <div role="status">
+                <div className="gen-title">{phase === 'done' ? 'Your test is ready' : 'Creating your test'}</div>
+                <div className="gen-sub">
+                  {phase === 'done' ? state.examName : `Building a fresh ${state.examName || ''} paper`.trim()}
+                </div>
               </div>
-              {/* Hidden from assistive tech on purpose: a live region that
-                  changes every second is unusable. */}
               <div className="gen-elapsed" aria-hidden="true">{fmt(elapsed)} elapsed</div>
             </div>
 

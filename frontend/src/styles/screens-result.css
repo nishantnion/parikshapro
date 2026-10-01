@@ -249,7 +249,7 @@
 
 .me-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--rad-lg); overflow: hidden; box-shadow: var(--lift-1); }
 .me-row { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 48px; padding: var(--s3) var(--s4); border: none; border-bottom: 1px solid var(--line); background: var(--card); font: inherit; font-size: var(--f-body); color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.me-list > *:last-child .me-row, .me-list > .me-row:last-child { border-bottom: none; }
+.me-list > *:last-child { border-bottom: none; }
 .me-row:active { background: var(--card-2); }
 .me-row-icon { flex-shrink: 0; color: var(--ink-3); }
 .me-row-label { flex: 1; min-width: 0; }

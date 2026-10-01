@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, FileText, Clock, Target, Check, TriangleAlert } from 'lucide-react';
 import { examAPI } from '../api';
@@ -20,6 +20,9 @@ const readPending = () => {
   try { return JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; }
 };
 
+// The ScheduledExam enum values, shown the way the create screen labels them.
+const DIFFICULTY_LABEL = { Easy: 'Easy', Medium: 'Moderate', Hard: 'Hard', 'AI-Based': 'Adaptive' };
+
 // "+4", or "−1 to −0.25" when a paper mixes schemes. Never a hardcoded guess.
 const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.round(Math.abs(n) * 100) / 100}`;
 const range = (values) => {
@@ -40,20 +43,26 @@ export default function TestInstructions() {
   // A reload here would otherwise strand an attempt that has already cost a
   // test credit. /start resumes rather than restarts, so re-calling it with the
   // scheduled id hands the same paper back.
-  const recover = useCallback(async () => {
+  // Kept free of synchronous setState so the mount effect can call it directly;
+  // the retry button resets loading/error itself first.
+  const recover = (id) => examAPI.start(id)
+    .then(res => { setStart(res.data); setError(null); })
+    .catch(err => setError(err.response?.data?.error || 'Could not reopen this test.'))
+    .finally(() => setLoading(false));
+
+  const retry = () => {
     const pending = readPending();
     if (!pending?.id) { navigate('/schedule', { replace: true }); return; }
     setLoading(true); setError(null);
-    try {
-      const res = await examAPI.start(pending.id);
-      setStart(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Could not reopen this test.');
-    }
-    setLoading(false);
-  }, [navigate]);
+    recover(pending.id);
+  };
 
-  useEffect(() => { if (!state?.start) recover(); }, [state, recover]);
+  useEffect(() => {
+    if (state?.start) return;
+    const pending = readPending();
+    if (!pending?.id) navigate('/schedule', { replace: true });
+    else recover(pending.id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const paper = start?.exam_data;
   const sections = useMemo(() => (paper?.sections || []).map(s => ({ name: s.name, count: (s.questions || []).length })), [paper]);
@@ -65,7 +74,8 @@ export default function TestInstructions() {
   const wrong = range(questions.map(q => q.negative));
 
   const examName = paper?.exam_title || state?.examName || 'Your test';
-  const difficulty = state?.difficulty || readPending()?.difficulty;
+  const raw = state?.difficulty || readPending()?.difficulty;
+  const difficulty = DIFFICULTY_LABEL[raw] || raw;
 
   const begin = () => {
     try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ }
@@ -95,7 +105,7 @@ export default function TestInstructions() {
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
               {error}
-              <button type="button" className="cs-banner-retry" onClick={recover}>Try again</button>
+              <button type="button" className="cs-banner-retry" onClick={retry}>Try again</button>
             </div>
           </div>
         )}
@@ -157,6 +167,16 @@ export default function TestInstructions() {
               </div>
             </section>
           </>
+        )}
+
+        {!loading && !error && !paper && (
+          <div className="cs-banner">
+            <TriangleAlert size={18} />
+            <div className="cs-banner-body">
+              This test is not open any more.
+              <button type="button" className="cs-banner-retry" onClick={() => navigate('/schedule')}>Create a new one</button>
+            </div>
+          </div>
         )}
       </div>
 

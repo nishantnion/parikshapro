@@ -1,82 +1,249 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Settings, GraduationCap, Bell, CreditCard, UserRound, LifeBuoy,
+  ChevronRight, Copy, LogOut, WifiOff, CircleAlert,
+} from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { userAPI } from '../api';
-import toast from 'react-hot-toast';
+import { userAPI, examAPI } from '../api';
+import { EXAM_LABELS } from './shared';
 import { MULTI_LANGUAGE } from '../config';
+import toast from 'react-hot-toast';
+import '../styles/screens-result.css';
 
-// ── PROFILE ───────────────────────────────────────────────────────────────────
+// ── ME (§13) ──────────────────────────────────────────────────────────────────
+//
+// A dark header block, one preparation card, and a settings list.
+//
+// No streak. `users.streak` only moves on a fresh login, so it is wrong on
+// every screen that has ever shown it, and a wrong streak on the profile is a
+// number a student will plan around.
+//
+// "Download settings" from the mockup is not here: there is no offline
+// download in this product, and a settings row that opens nothing is the kind
+// of unfinished edge the redesign exists to remove.
+
+const PLAN_LABEL = { free: 'Free', starter: 'Starter', monthly: 'Monthly', semester: 'Semester', annual: 'Annual', elite: 'Elite' };
+
+// One page is enough for every real account today; if it ever is not, the card
+// says which tests the numbers cover rather than quietly under-reporting.
+const PAGE = 100;
+
 export default function Profile() {
-  const { user, refreshUser } = useAuth();
-  const [form, setForm] = useState({ name: user?.name || '', preferred_language: user?.preferred_language || 'en', target_exams: user?.target_exams || ['jee'] });
-  const [badges, setBadges] = useState([]);
-  const [referrals, setReferrals] = useState({ referrals: [], total: 0, completed: 0 });
+  const { user, refreshUser, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const [prep, setPrep] = useState(null);
+  const [status, setStatus] = useState('loading');  // loading | ready | error
+  const [offlineFail, setOfflineFail] = useState(false);
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  const [open, setOpen] = useState(null);           // 'exam' | 'account'
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: user?.name || '',
+    exam: (user?.target_exams || [])[0] || 'jee',
+    preferred_language: user?.preferred_language || 'en',
+  });
+
+  const load = () => {
+    setStatus('loading');
+    setOfflineFail(false);
+    examAPI.attempts({ limit: PAGE })
+      .then(({ data }) => {
+        const rows = data.attempts || [];
+        const answered = rows.reduce((n, a) => n + (a.answered_questions || 0), 0);
+        const correct = rows.reduce((n, a) => n + (a.correct_count || 0), 0);
+        setPrep({
+          tests: data.total ?? rows.length,
+          counted: rows.length,
+          answered,
+          accuracy: answered ? Math.round((correct / answered) * 100) : null,
+        });
+        setStatus('ready');
+      })
+      .catch(err => {
+        setOfflineFail(!err.response && navigator.onLine === false);
+        setStatus('error');
+      });
+  };
+
+  useEffect(() => { load(); }, []);
 
   useEffect(() => {
-    userAPI.profile().then(r => { setBadges(r.data.badges || []); }).catch(() => {});
-    userAPI.referrals().then(r => setReferrals(r.data)).catch(() => {});
+    setForm(f => ({
+      ...f,
+      name: user?.name || f.name,
+      exam: (user?.target_exams || [])[0] || f.exam,
+      preferred_language: user?.preferred_language || f.preferred_language,
+    }));
+  }, [user]);
+
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
   }, []);
 
   const save = async () => {
+    if (saving) return;
+    setSaving(true);
     try {
-      await userAPI.updateProfile(form);
+      // The other target exams are kept; only the primary one moves to the front.
+      const rest = (user?.target_exams || []).filter(e => e !== form.exam);
+      await userAPI.updateProfile({
+        name: form.name.trim() || user?.name,
+        preferred_language: form.preferred_language,
+        target_exams: [form.exam, ...rest],
+      });
       await refreshUser();
-      toast.success('Profile updated!');
-    } catch { toast.error('Could not save profile. Please try again.'); }
+      toast.success('Saved');
+      setOpen(null);
+    } catch { toast.error('Could not save. Please try again.'); }
+    setSaving(false);
   };
 
-  const BADGE_INFO = { topper: { icon: '🏆', label: 'Topper', desc: '90%+ score' }, consistent: { icon: '🎯', label: 'Consistent', desc: '10+ tests' }, helper: { icon: '🤝', label: 'Helper', desc: '5+ forum posts' }, ambassador: { icon: '👑', label: 'Ambassador', desc: '5+ referrals' }, perfectionist: { icon: '💯', label: 'Perfectionist', desc: '100% score' } };
+  const signOut = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
+
+  const toggle = (key) => setOpen(o => (o === key ? null : key));
+  const examLabel = EXAM_LABELS[form.exam] || form.exam;
+
+  const Row = ({ icon: Icon, label, onClick, expandable, expanded }) => (
+    <button
+      type="button"
+      className="me-row"
+      onClick={onClick}
+      aria-expanded={expandable ? expanded : undefined}
+    >
+      <Icon size={19} className="me-row-icon" aria-hidden="true" />
+      <span className="me-row-label">{label}</span>
+      <ChevronRight size={18} className="me-row-chev" aria-hidden="true" />
+    </button>
+  );
 
   return (
-    <div className="page-container">
-      <div className="mb-24"><div className="page-title">MY PROFILE</div></div>
-
-      <div className="card mb-16">
-        <div className="flex gap-16 mb-24">
-          <div style={{ width: 72, height: 72, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 28, color: '#000' }}>{user?.name?.[0]}</div>
-          <div>
-            <div style={{ fontSize: 20, fontWeight: 700 }}>{user?.name}</div>
-            <div className="text-muted">{user?.email}</div>
-            <div className="flex gap-8 mt-8">
-              <span className="badge badge-gold">{user?.plan_type?.toUpperCase()}</span>
-              <span className="badge badge-green">🔥 {user?.streak || 0} days</span>
-              {user?.is_verified && <span className="badge badge-blue">✓ Verified</span>}
-            </div>
-          </div>
+    <div className="me">
+      <div className="me-top">
+        <div className="me-avatar" aria-hidden="true">{(user?.name || '?').trim()[0]?.toUpperCase()}</div>
+        <div className="me-who">
+          <div className="me-name">{user?.name || 'Your account'}</div>
+          <div className="me-sub">{examLabel} · {PLAN_LABEL[user?.plan_type] || 'Free'} plan</div>
         </div>
-        <div className="grid-3 mb-24">
-          <div className="stat-card card-sm"><div className="stat-label">Tests Taken</div><div className="stat-val">{user?.total_tests || 0}</div></div>
-          <div className="stat-card card-sm"><div className="stat-label">Tests Left</div><div className="stat-val">{user?.tests_remaining || 0}</div></div>
-          <div className="stat-card card-sm"><div className="stat-label">Referrals</div><div className="stat-val">{referrals.completed}</div></div>
-        </div>
-        <div className="divider" />
-        <div className="form-group"><label className="label">Full Name</label><input className="input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-        {MULTI_LANGUAGE && <div className="form-group"><label className="label">Preferred Language</label><select className="input select" value={form.preferred_language} onChange={e => setForm(f => ({ ...f, preferred_language: e.target.value }))}><option value="en">English</option><option value="hi">हिंदी</option></select></div>}
-        <button className="btn btn-primary" onClick={save}>Save Changes</button>
+        <button type="button" className="me-gear" aria-label="Account settings" onClick={() => toggle('account')}>
+          <Settings size={22} strokeWidth={1.8} />
+        </button>
       </div>
 
-      {badges.length > 0 && (
-        <div className="card mb-16">
-          <div className="bold mb-16">🏅 Your Badges</div>
-          <div className="flex gap-12 wrap">
-            {badges.map((b, i) => {
-              const info = BADGE_INFO[b.badge_type] || {};
-              return <div key={i} style={{ background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 16px', textAlign: 'center' }}><div style={{ fontSize: 24 }}>{info.icon}</div><div className="bold text-sm mt-4">{info.label}</div><div className="text-muted text-xs">{info.desc}</div></div>;
-            })}
+      <div className="me-body">
+        {!online && (
+          <div className="rs-note" role="status">
+            <WifiOff size={18} aria-hidden="true" />
+            You are offline. Settings changes won&apos;t save until you reconnect.
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="card">
-        <div className="bold mb-16">🔗 Referral Program</div>
-        <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <div><div className="text-xs text-muted mb-4">Your Code</div><div className="font-mono bold text-accent" style={{ fontSize: 22 }}>{user?.referral_code}</div></div>
-          <button className="btn btn-secondary btn-sm" onClick={() => { navigator.clipboard?.writeText(user?.referral_code || ''); toast.success('Copied!'); }}>Copy</button>
+        <section className="me-card">
+          <h2 className="me-card-title">My preparation</h2>
+
+          {status === 'loading' && (
+            <div className="me-stats">
+              {[0, 1, 2].map(i => <div key={i} className="sk-box" style={{ height: 48 }} />)}
+            </div>
+          )}
+
+          {status === 'error' && (
+            <div className="rs-note">
+              {offlineFail ? <WifiOff size={18} aria-hidden="true" /> : <CircleAlert size={18} aria-hidden="true" />}
+              {offlineFail ? "You're offline, so this is unavailable." : "Couldn't load your preparation."}
+              <button type="button" onClick={load}>Retry</button>
+            </div>
+          )}
+
+          {status === 'ready' && prep.tests === 0 && (
+            <div className="rs-empty">
+              <div className="rs-empty-title">No tests yet</div>
+              <div className="rs-empty-sub">Your first mock test fills this in.</div>
+            </div>
+          )}
+
+          {status === 'ready' && prep.tests > 0 && (
+            <>
+              <div className="me-stats">
+                <div className="me-stat"><div className="me-stat-n">{prep.tests}</div><div className="me-stat-l">Tests completed</div></div>
+                <div className="me-stat"><div className="me-stat-n">{prep.answered}</div><div className="me-stat-l">Questions attempted</div></div>
+                <div className="me-stat"><div className="me-stat-n">{prep.accuracy === null ? '—' : `${prep.accuracy}%`}</div><div className="me-stat-l">Accuracy</div></div>
+              </div>
+              {prep.counted < prep.tests && (
+                <div className="me-card-note">Questions and accuracy cover your last {prep.counted} tests.</div>
+              )}
+            </>
+          )}
+        </section>
+
+        <div className="me-list">
+          <Row icon={GraduationCap} label="Exam settings" expandable expanded={open === 'exam'} onClick={() => toggle('exam')} />
+          {open === 'exam' && (
+            <div className="me-panel">
+              <div className="me-field">
+                <label htmlFor="me-exam">Target exam</label>
+                <select id="me-exam" value={form.exam} onChange={e => setForm(f => ({ ...f, exam: e.target.value }))}>
+                  {Object.entries(EXAM_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </div>
+              {MULTI_LANGUAGE && (
+                <div className="me-field">
+                  <label htmlFor="me-lang">Paper language</label>
+                  <select id="me-lang" value={form.preferred_language} onChange={e => setForm(f => ({ ...f, preferred_language: e.target.value }))}>
+                    <option value="en">English</option>
+                    <option value="hi">हिंदी</option>
+                  </select>
+                </div>
+              )}
+              <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={save}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          )}
+
+          <Row icon={Bell} label="Notifications" onClick={() => navigate('/notifications')} />
+          <Row icon={CreditCard} label="Plan & billing" onClick={() => navigate('/billing')} />
+
+          <Row icon={UserRound} label="Account" expandable expanded={open === 'account'} onClick={() => toggle('account')} />
+          {open === 'account' && (
+            <div className="me-panel">
+              <div className="me-field">
+                <label htmlFor="me-name">Your name</label>
+                <input id="me-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+              </div>
+              <div className="me-kv"><span>Email</span><b>{user?.email}</b></div>
+              <div className="me-kv"><span>Tests left</span><b>{user?.tests_remaining ?? 0}</b></div>
+              {user?.referral_code && (
+                <div className="me-kv">
+                  <span>Referral code</span>
+                  <button
+                    type="button"
+                    className="me-btn"
+                    onClick={() => { navigator.clipboard?.writeText(user.referral_code); toast.success('Code copied'); }}
+                  >
+                    <Copy size={16} aria-hidden="true" /> {user.referral_code}
+                  </button>
+                </div>
+              )}
+              <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={save}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+              <button type="button" className="me-btn me-btn-danger" onClick={signOut}>
+                <LogOut size={16} aria-hidden="true" /> Sign out
+              </button>
+            </div>
+          )}
+
+          <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
-        <div className="grid-2 mb-12">
-          <div className="stat-card card-sm"><div className="stat-label">Total Referrals</div><div className="stat-val">{referrals.total}</div></div>
-          <div className="stat-card card-sm"><div className="stat-label">Completed</div><div className="stat-val">{referrals.completed}</div></div>
-        </div>
-        <div className="text-muted text-sm">Share your code → you earn 1 free test • friend gets 2 free tests on signup</div>
       </div>
     </div>
   );

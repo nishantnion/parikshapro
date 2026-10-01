@@ -42,7 +42,16 @@ const SUBJECT_COLOURS = [
   [/math|quant|aptitude|data interp/i, 'var(--subj-maths)'],
   [/bio|botany|zoo/i, 'var(--subj-biology)'],
 ];
-const subjectColour = (name = '') => (SUBJECT_COLOURS.find(([re]) => re.test(name)) || [, 'var(--ink-faint)'])[1];
+const subjectColour = (name = '') => SUBJECT_COLOURS.find(([re]) => re.test(name))?.[1] || 'var(--ink-faint)';
+
+// datetime-local wants local wall-clock time. toISOString() is UTC, so in IST
+// the old "min" sat five and a half hours in the past and let you schedule a
+// test for this morning.
+const localMin = () => {
+  const d = new Date(Date.now() + 60000);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
 
 const initials = (name = '') => name.replace(/[^A-Za-z ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
 
@@ -68,38 +77,45 @@ export default function ScheduleExam() {
   const [lang, setLang] = useState('en');
   const [picker, setPicker] = useState(false);
   const [later, setLater] = useState(false);
+  const [minAt, setMinAt] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [scheduling, setScheduling] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine !== false);
 
-  const loadCategories = () => {
-    setCatError(null);
-    examAPI.categories()
-      .then(r => setCategories(r.data.categories || []))
-      .catch(() => { setCategories([]); setCatError(navigator.onLine === false ? 'offline' : 'failed'); });
-  };
+  // Free of synchronous setState so the mount effect can call it directly; the
+  // retry button resets the loading/error state itself first.
+  const fetchCategories = () => examAPI.categories()
+    .then(r => { setCategories(r.data.categories || []); setCatError(null); })
+    .catch(() => { setCategories([]); setCatError(navigator.onLine === false ? 'offline' : 'failed'); });
 
-  useEffect(() => { loadCategories(); }, []);
+  useEffect(() => { fetchCategories(); }, []);
+
+  const retryCategories = () => { setCategories(null); setCatError(null); fetchCategories(); };
 
   useEffect(() => {
-    const up = () => { setOnline(true); if (catError === 'offline') loadCategories(); };
+    const up = () => { setOnline(true); if (catError === 'offline') fetchCategories(); };
     const down = () => setOnline(false);
     window.addEventListener('online', up);
     window.addEventListener('offline', down);
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
   }, [catError]);
 
-  const exam = useMemo(() => (categories || []).find(e => e.id === examId), [categories, examId]);
+  // Derived, not synced through an effect: a stored target exam that the server
+  // no longer offers falls back to the first row instead of rendering a blank
+  // card, and nothing re-renders twice to get there.
+  const exam = useMemo(() => {
+    const list = categories || [];
+    return list.find(e => e.id === examId) || list[0] || null;
+  }, [categories, examId]);
+
   const testsLeft = user?.tests_remaining ?? 0;
   const loading = categories === null;
-
-  // The exam the user last chose may not exist in the list the server returned.
-  // Falling back keeps the row from rendering as a blank card.
-  useEffect(() => {
-    if (categories?.length && !categories.some(e => e.id === examId)) setExamId(categories[0].id);
-  }, [categories]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const blocked = !online || loading || !exam || testsLeft <= 0;
+
+  const toggleLater = () => {
+    if (!later) setMinAt(localMin());
+    setLater(v => !v);
+  };
 
   const generate = () => {
     if (blocked) return;
@@ -107,7 +123,7 @@ export default function ScheduleExam() {
     // every one of its failure modes. Nothing is posted from here.
     navigate('/generating', {
       state: {
-        examId,
+        examId: exam.id,
         examName: exam.name,
         difficulty,
         language: lang,
@@ -118,13 +134,14 @@ export default function ScheduleExam() {
   };
 
   const scheduleLater = async () => {
+    if (!exam) return;
     if (!scheduledAt) { toast.error('Pick a date and time'); return; }
     const when = new Date(scheduledAt);
     if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) { toast.error('Pick a time in the future'); return; }
     setScheduling(true);
     try {
       await examAPI.schedule({
-        exam_category_id: examId,
+        exam_category_id: exam.id,
         difficulty,
         // Sent for completeness; the server sets the real size (see the note above).
         num_questions: TEST_MODE_CAP,
@@ -163,7 +180,7 @@ export default function ScheduleExam() {
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
               Could not load the exam list.
-              <button type="button" className="cs-banner-retry" onClick={loadCategories}>Retry</button>
+              <button type="button" className="cs-banner-retry" onClick={retryCategories}>Retry</button>
             </div>
           </div>
         )}
@@ -260,7 +277,7 @@ export default function ScheduleExam() {
             <div className="ct-info-title">AI-generated</div>
             <p>Fresh questions based on your selected exam &amp; difficulty.</p>
             <p>
-              Paper size is set by the server while the app is in test mode — about {TEST_MODE_CAP} questions.
+              Every paper is {TEST_MODE_CAP} questions right now, drawn from the full syllabus for this exam.
               You will see the exact paper before the timer starts.
             </p>
             <p>Estimated generation: ~30 sec</p>
@@ -273,7 +290,7 @@ export default function ScheduleExam() {
             <input
               type="datetime-local"
               value={scheduledAt}
-              min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+              min={minAt}
               onChange={e => setScheduledAt(e.target.value)}
             />
             <button type="button" className="cs-btn cs-btn-ghost" disabled={scheduling || !online} onClick={scheduleLater}>
@@ -288,7 +305,7 @@ export default function ScheduleExam() {
         <button type="button" className="cs-btn cs-btn-primary" disabled={blocked} onClick={generate}>
           Generate Test <ChevronRight size={18} />
         </button>
-        <button type="button" className="cs-textbtn" onClick={() => setLater(v => !v)}>
+        <button type="button" className="cs-textbtn" onClick={toggleLater}>
           {later ? 'Cancel scheduling' : 'Schedule for later instead'}
         </button>
       </footer>
@@ -308,7 +325,7 @@ export default function ScheduleExam() {
                   key={e.id}
                   type="button"
                   className="ct-sheet-row"
-                  aria-current={e.id === examId ? 'true' : undefined}
+                  aria-current={e.id === exam?.id ? 'true' : undefined}
                   onClick={() => { setExamId(e.id); setPicker(false); }}
                 >
                   <span className="ct-exam-badge" style={{ background: EXAM_COLORS[e.id] || '#64748B', color: onColour(EXAM_COLORS[e.id]) }}>{initials(e.name)}</span>
@@ -316,7 +333,7 @@ export default function ScheduleExam() {
                     <span className="ct-exam-name">{e.name}</span>
                     <span className="ct-exam-sub">{(e.sections || []).map(s => s.name).join(' · ')}</span>
                   </span>
-                  {e.id === examId && <Check size={20} className="ct-sheet-tick" />}
+                  {e.id === exam?.id && <Check size={20} className="ct-sheet-tick" />}
                 </button>
               ))}
             </div>
