@@ -117,3 +117,24 @@ test('unmatched route does not fall through to a frontend build', async () => {
   const res = await fetch(`${BASE}/api/does-not-exist`);
   assert.strictEqual(res.status, 404);
 });
+
+
+// The push diagnostics report whether FCM is configured and can fire a real
+// push. Both are admin-only, and nothing else in the suite would notice if a
+// refactor dropped adminAuth from one of them.
+test('push diagnostics refuse an anonymous caller', async () => {
+  for (const [method, path] of [['GET', '/api/admin/push/status'], ['POST', '/api/admin/push/test']]) {
+    const res = await fetch(`${BASE}${path}`, { method });
+    assert.strictEqual(res.status, 401, `${method} ${path} should be 401 without a token`);
+  }
+});
+
+test('push diagnostics refuse a forged token', async () => {
+  // Signed with the wrong secret: must fail verification rather than being
+  // trusted for its claims, admin role included.
+  const forged = require('jsonwebtoken').sign({ id: 1, role: 'superadmin' }, 'not-the-real-secret');
+  for (const [method, path] of [['GET', '/api/admin/push/status'], ['POST', '/api/admin/push/test']]) {
+    const res = await fetch(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${forged}` } });
+    assert.strictEqual(res.status, 401, `${method} ${path} should reject a forged token`);
+  }
+});

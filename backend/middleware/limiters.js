@@ -49,4 +49,16 @@ const aiLimiter = rateLimit({
   message: { error: 'AI rate limit exceeded' },
 });
 
-module.exports = { limiter, authLimiter, aiLimiter, limiterKey };
+// Admin diagnostics that make a real outbound call on every request. The global
+// limiter allows 1000/15min, which is far too generous for a route that signs an
+// RS256 JWT and asks Google for a token each time: Google rate-limits token
+// grants per service account, so a loop here would take down push delivery for
+// every user, not just the caller.
+const diagnosticLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.DIAGNOSTIC_RATE_LIMIT_MAX) || 10,
+  keyGenerator: limiterKey,
+  message: { error: 'Too many diagnostic requests' },
+});
+
+module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey };

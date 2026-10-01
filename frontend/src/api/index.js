@@ -156,10 +156,6 @@ export const adminAPI = {
   analytics: () => api.get('/admin/analytics'),
   forumPosts: () => api.get('/admin/forum/posts'),
   updateForumPost: (id, d) => api.put(`/admin/forum/posts/${id}`, d),
-  // Push delivery is best-effort and silent on failure; these are the only way
-  // to tell "misconfigured" from "nobody has the app installed".
-  pushStatus: () => api.get('/admin/push/status'),
-  pushTest: () => api.post('/admin/push/test'),
 };
 
 // A 503 from the deep check still carries the body we want to display, so don't

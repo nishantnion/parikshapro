@@ -217,13 +217,20 @@ curl -H "Authorization: Bearer <admin-jwt>"   https://<backend>/api/admin/push/s
 
 | Jawab | Matlab |
 |---|---|
-| `configured: false` | Teeno `FCM_*` vars mein se koi set nahi hai. Set karke service restart karo. |
-| `private_key_pem_ok: false` | `FCM_PRIVATE_KEY` PEM jaisa nahi hai — aksar `google-services.json` galti se paste ho jaata hai service-account JSON ki jagah. |
-| `token_exchange: "failed"` | Vars hain par Google ne credentials reject kiye. `error` field asli wajah batata hai. |
+| `configured: false` | Teeno `FCM_*` vars mein se **kam se kam ek** missing hai. `project_id_set` / `client_email_set` / `private_key_set` batate hain kaunsa. Set karke service restart karo. |
+| `private_key_pem_ok: false` | `FCM_PRIVATE_KEY` PEM jaisa nahi hai, ya uski newlines collapse ho gayi hain. Do aam galtiyan: `google-services.json` paste kar dena service-account JSON ki jagah, ya secrets UI mein paste karte waqt `
+` khatam ho jaana. Dobara paste karo. |
+| `token_exchange: "failed"` | Vars hain par Google ne credentials reject kiye. `error` field asli wajah batata hai (jaise `Invalid JWT Signature`, ya `account not found` — matlab service account delete ho chuka hai). |
 | `token_exchange: "ok"`, `device_tokens.total: 0` | Server bilkul theek hai — kisi device ne register hi nahi kiya. Ya APK push feature se pehle ka hai, ya har device par notification permission deny hui. |
-| `token_exchange: "ok"`, tokens > 0 | Sab theek. `POST /api/admin/push/test` apne hi devices par asli push bhejta hai. |
+| `token_exchange: "ok"`, `device_tokens.total > 0` | Sab theek. `POST /api/admin/push/test` apne hi devices par asli push bhejta hai. |
 
-Key ya email kabhi response mein nahi aate — sirf booleans.
+`/push/test` ka jawab `sent`, `pruned` aur `failed` deta hai. `sent: 0` ke saath
+`failed` mein har token ka FCM status aata hai — isi ke bina "push nahi aaya" ka
+koi jawab nahi milta tha.
+
+Private key aur client email kabhi response mein nahi aate. `token_exchange` aur
+`error` strings hain; `error` Google ka apna jawab hai, 300 chars par capped, aur
+agar usme kabhi credential material dikhe to use redact kar diya jaata hai.
 
 ## Troubleshooting
 

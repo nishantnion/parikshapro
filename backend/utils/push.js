@@ -80,6 +80,10 @@ const exchangeToken = async () => {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+    // Node's fetch has no default timeout. Without this a blackholed oauth2
+    // endpoint holds the caller for minutes — and /admin/push/status is a route
+    // a human sits and waits on.
+    signal: AbortSignal.timeout(10000),
   });
   if (!res.ok) throw new Error(`FCM token exchange failed: ${res.status} ${await res.text()}`);
   const data = await res.json();
@@ -136,7 +140,9 @@ const sendOne = async (token, message) => {
 const DEAD_TOKEN_STATUSES = ['UNREGISTERED'];
 
 const sendPush = async ({ tokens, title, body, data = {} }) => {
-  if (!PUSH_CONFIGURED || !tokens || !tokens.length) return { sent: 0, pruned: [] };
+  if (!PUSH_CONFIGURED || !tokens || !tokens.length) {
+    return { sent: 0, pruned: [], failed: [], skipped: PUSH_CONFIGURED ? 'no_tokens' : 'not_configured' };
+  }
 
   const message = {
     notification: { title, body },
@@ -159,7 +165,18 @@ const sendPush = async ({ tokens, title, body, data = {} }) => {
     await DeviceToken.destroy({ where: { token: dead } }).catch(err => console.error('[push] token prune failed:', err.message));
   }
 
-  return { sent: results.filter(r => r.ok).length, pruned: dead };
+  // Why each token failed, not just how many did. Without this the only answer
+  // a diagnostic can give is "0 sent", which is identical for an unconfigured
+  // server, a message FCM rejected, and a token exchange that threw — the exact
+  // ambiguity /admin/push/test exists to resolve. Additive: callers that read
+  // sent/pruned are unaffected. No token values: the token is a credential, and
+  // the status is what identifies the problem anyway.
+  const failed = results.filter(r => !r.ok).map(r => ({
+    status: r.status || 'UNKNOWN',
+    error: String(r.error?.message || r.error || 'unknown error').slice(0, 200),
+  }));
+
+  return { sent: results.filter(r => r.ok).length, pruned: dead, failed };
 };
 
 // Admin-only probe. Push fails silently by design — a missing env var or a bad
@@ -175,11 +192,23 @@ const pushDiagnostics = async () => {
     project_id_set: !!FCM_PROJECT_ID,
     client_email_set: !!FCM_CLIENT_EMAIL,
     private_key_set: !!key,
-    // The single most common misconfiguration: the service-account JSON's
-    // `private_key` field pasted without its newlines, or google-services.json
-    // pasted instead of the service-account file.
-    private_key_pem_ok: !!key && key.startsWith('-----BEGIN PRIVATE KEY-----')
-      && key.trimEnd().endsWith('-----END PRIVATE KEY-----'),
+    // Catches the two ways this var is usually wrong:
+    //
+    //  - google-services.json pasted instead of the service-account JSON, so
+    //    the value is not a PEM at all;
+    //  - the right key pasted into a secrets UI that collapsed its newlines.
+    //    That one matters more and is far easier to miss — the header and the
+    //    footer both survive, so a bare startsWith/endsWith pair calls it fine
+    //    while jwt.sign rejects it. A real key is ~28 lines, so requiring a
+    //    newline is what actually separates the two.
+    //
+    // `RSA PRIVATE KEY` is PKCS#1. Google only ever issues PKCS#8, but
+    // jsonwebtoken accepts both, so a key someone ran through `openssl rsa` is
+    // still valid and must not be reported as broken.
+    private_key_pem_ok: !!key
+      && /^-----BEGIN (RSA )?PRIVATE KEY-----/.test(key)
+      && /-----END (RSA )?PRIVATE KEY-----$/.test(key.trimEnd())
+      && key.includes('\n'),
     token_exchange: 'skipped',
   };
   if (!PUSH_CONFIGURED) return out;
@@ -193,8 +222,17 @@ const pushDiagnostics = async () => {
   } catch (err) {
     out.token_exchange = 'failed';
     // Google's reply names the problem ("Invalid JWT Signature", "Invalid
-    // grant: account not found") and contains no secret. Capped anyway.
-    out.error = String(err.message).slice(0, 300);
+    // grant: account not found") and does not echo the assertion back. But
+    // slice() keeps the START of the string, so the cap bounds length and
+    // redacts nothing — check explicitly rather than leaning on the endpoint
+    // staying well behaved. FCM_TOKEN_URL is overridable off production, and
+    // this value leaves the process over HTTP.
+    const message = String(err.message);
+    const leaked = message.includes('PRIVATE KEY')
+      || (FCM_CLIENT_EMAIL && message.includes(FCM_CLIENT_EMAIL));
+    out.error = leaked
+      ? 'Token exchange failed and the reply echoed credential material — redacted. See server logs.'
+      : message.slice(0, 300);
   }
   return out;
 };

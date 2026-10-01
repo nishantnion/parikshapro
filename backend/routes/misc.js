@@ -10,6 +10,7 @@ const {
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
+const { diagnosticLimiter } = require('../middleware/limiters');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -505,7 +506,7 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
 // best-effort everywhere it is called from — notify() fires it unawaited and
 // swallows the error — so a missing env var or a bad service-account key looks
 // exactly like "nobody has notifications on". This tells them apart.
-adminRouter.get('/push/status', adminAuth, async (req, res) => {
+adminRouter.get('/push/status', diagnosticLimiter, adminAuth, async (req, res) => {
   try {
     const [diag, total, mine] = await Promise.all([
       pushDiagnostics(),
@@ -523,10 +524,10 @@ adminRouter.get('/push/status', adminAuth, async (req, res) => {
 // takes no user_id: an admin-only endpoint that pushes arbitrary text to an
 // arbitrary user is a broadcast tool with no audit trail, and /notifications/
 // broadcast already covers the legitimate case.
-adminRouter.post('/push/test', adminAuth, async (req, res) => {
+adminRouter.post('/push/test', diagnosticLimiter, adminAuth, async (req, res) => {
   try {
     const devices = await DeviceToken.findAll({ where: { user_id: req.user.id }, attributes: ['token'] });
-    if (!devices.length) return res.json({ sent: 0, devices: 0, hint: 'No device registered for this account. Open the Android app, sign in as this user, and allow notifications.' });
+    if (!devices.length) return res.json({ devices: 0, sent: 0, failed: [], hint: 'No device registered for this account. Open the Android app, sign in as this user, and allow notifications.' });
 
     const result = await sendPush({
       tokens: devices.map(d => d.token),
@@ -534,6 +535,9 @@ adminRouter.post('/push/test', adminAuth, async (req, res) => {
       body: 'Push is working. 🎉',
       data: { type: 'system' },
     });
+    // `failed` is the point of this route: without it "0 sent" is the same
+    // answer for an unconfigured server, a rejected message and a thrown
+    // exchange, which is what made push undiagnosable in the first place.
     res.json({ devices: devices.length, ...result });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
