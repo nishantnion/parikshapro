@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
+import { Bookmark, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react';
 import { setExamScreenGuard } from '../native';
 
 // An exam survives a reload. The paper, the deadline and the answers are kept
@@ -52,6 +53,7 @@ export default function ExamRoom() {
   const attemptId = session?.attemptId;
   const examData = session?.examData;
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState(session?.answers || {});
   const [marked, setMarked] = useState(session?.marked || {});
   const [currentSection, setCurrentSection] = useState(0);
@@ -302,8 +304,12 @@ export default function ExamRoom() {
       {/* Class, not an inline grid — an inline style beats the mobile media
           query, which left the question column 135px wide on a phone. */}
       <div className="exam-body" style={{ flex: 1, minHeight: 0 }}>
-        {/* Question area */}
-        <div style={{ overflowY: 'auto', minHeight: 0, padding: 24 }}>
+        {/* Question column: the paper scrolls, the controls do not.
+            The action bar used to sit INSIDE this scroll container, so a long
+            comprehension question pushed Next, Prev and Mark below the fold and
+            the candidate had to scroll to find them mid-test. */}
+        <div className="exam-col">
+        <div className="exam-scroll">
           <div className="flex-between mb-16">
             <div style={{ fontSize: 13, color: 'var(--muted)' }}>
               Question <strong style={{ color: 'var(--text)' }}>{flatCurrent + 1}</strong>/{totalQ} • <span className="text-accent">{question?.topic || section?.name}</span>
@@ -329,25 +335,51 @@ export default function ExamRoom() {
             );
           })}
 
-          {/* Actions */}
-          <div className="flex gap-8 mt-20 flex-between">
-            <div className="flex gap-8">
-              <button className="btn btn-secondary btn-sm" onClick={clearAnswer} disabled={!answers[currentKey]}>Clear</button>
-              <button className="btn btn-sm" style={{ background: marked[currentKey] ? 'rgba(168,85,247,0.15)' : 'var(--surface2)', color: marked[currentKey] ? '#c084fc' : 'var(--muted)', border: `1px solid ${marked[currentKey] ? 'rgba(168,85,247,0.4)' : 'var(--border)'}` }} onClick={toggleMark}>
-                {marked[currentKey] ? '🔖 Marked' : '🔖 Mark for Review'}
-              </button>
-            </div>
-            <div className="flex gap-8">
-              <button className="btn btn-secondary btn-sm" onClick={goPrev} disabled={flatCurrent === 0}>← Prev</button>
-              <button className="btn btn-primary btn-sm" onClick={goNext} disabled={flatCurrent === totalQ - 1}>Next →</button>
-            </div>
+        </div>
+
+          {/* Pinned. Always reachable, whatever the question's length. */}
+          <div className="exam-actions">
+            <button type="button" className="exam-act" onClick={clearAnswer} disabled={!answers[currentKey]}>Clear</button>
+            <button
+              type="button"
+              className={`exam-act exam-act-mark${marked[currentKey] ? ' on' : ''}`}
+              aria-pressed={!!marked[currentKey]}
+              onClick={toggleMark}
+            >
+              <Bookmark size={16} fill={marked[currentKey] ? 'currentColor' : 'none'} aria-hidden="true" />
+              {marked[currentKey] ? 'Marked' : 'Mark'}
+            </button>
+            <button
+              type="button"
+              className="exam-act exam-palette-btn"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open question palette"
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+              {flatCurrent + 1}/{totalQ}
+            </button>
+            <div className="exam-actions-spacer" />
+            <button type="button" className="exam-act" onClick={goPrev} disabled={flatCurrent === 0} aria-label="Previous question">
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className="exam-act exam-act-next" onClick={goNext} disabled={flatCurrent === totalQ - 1}>
+              Next <ChevronRight size={18} aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        {/* Question palette */}
-        <div className="palette-panel">
+        {/* Question palette. Unchanged on desktop; on a phone the same panel is
+            a sheet, because a 240px column on a 360px screen leaves the paper
+            unreadable and stacking it under the question buries it. */}
+        {paletteOpen && <div className="exam-sheet-backdrop" onClick={() => setPaletteOpen(false)} />}
+        <div className={`palette-panel${paletteOpen ? ' open' : ''}`}>
           <div style={{ padding: '16px 12px' }}>
-            <div className="bold text-sm mb-12">Question Palette</div>
+            <div className="palette-head">
+              <div className="bold text-sm">Question Palette</div>
+              <button type="button" className="palette-close" onClick={() => setPaletteOpen(false)} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
             {/* Legend */}
             <div style={{ marginBottom: 12 }}>
               {[['var(--green)', 'Answered'], ['var(--purple)', 'Marked'], ['var(--surface2)', 'Not Visited']].map(([bg, label]) => (

@@ -338,8 +338,28 @@ body {
   .exam-room, .exam-body { grid-template-columns: 1fr; }
   .exam-body { overflow-y: auto; }
   /* The palette is how a student sees what is answered and jumps between
-     questions — on a phone it moves below the question instead of vanishing. */
-  .palette-panel { border-left: none; border-top: 1px solid var(--border); }
+     questions. A 240px column on a 360px screen leaves the paper unreadable,
+     and stacking it under the question buries it below the fold — so on a
+     phone it is a sheet, opened from the action bar. */
+  .palette-panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    max-height: 70vh; border-left: none;
+    border-top: 1px solid var(--line);
+    border-radius: var(--rad-xl) var(--rad-xl) 0 0;
+    box-shadow: var(--lift-3);
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(101%);
+    transition: transform .22s cubic-bezier(.4, 0, .2, 1);
+  }
+  .palette-panel.open { transform: translateY(0); }
+}
+
+@media (min-width: 769px) {
+  /* Always visible as the side column; the sheet controls do not apply. */
+  .exam-palette-btn, .palette-close, .exam-sheet-backdrop { display: none; }
+}
+
+@media (max-width: 768px) {
   /* This is the main navigation during a timed exam — mis-taps are costly, so
      buttons stay at least a 40x40 touch target here even if that means fewer
      columns per row than on desktop. */
@@ -484,3 +504,51 @@ body {
   .home-header { padding-top: var(--sp-5); }
   .home-body { max-width: 640px; width: 100%; }
 }
+
+/* ══ EXAM PLAYER — the paper scrolls, the controls never move ═══════════════
+   The action bar used to live inside the scrolling question area, so a long
+   comprehension passage pushed Next, Prev and Mark below the fold and the
+   candidate had to go looking for them while the clock ran. That is the one
+   screen in this product where a layout bug costs marks.                    */
+
+.exam-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.exam-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s5) var(--gutter); }
+
+.exam-actions {
+  flex-shrink: 0; display: flex; align-items: center; gap: var(--s2);
+  padding: var(--s3) var(--gutter) calc(var(--s3) + env(safe-area-inset-bottom));
+  background: var(--card); border-top: 1px solid var(--line);
+}
+.exam-actions-spacer { flex: 1; }
+
+.exam-act {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--tap); min-width: var(--tap); padding: 0 var(--s4);
+  border: 1px solid var(--line); border-radius: var(--rad);
+  background: var(--card); color: var(--ink);
+  font: inherit; font-size: var(--f-sub); font-weight: var(--w-semi); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.exam-act:active:not(:disabled) { background: var(--card-2); transform: scale(.97); }
+.exam-act:disabled { opacity: .4; cursor: not-allowed; }
+
+.exam-act-mark.on { background: #F5F0FF; border-color: #D8C7FF; color: #6D28D9; }
+.exam-act-next { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); padding: 0 var(--s5); }
+.exam-act-next:active:not(:disabled) { background: var(--blue-press); }
+
+/* On a phone the palette is a panel the student opens, not a column stealing
+   a third of a 360px screen. */
+@media (max-width: 768px) {
+  .exam-actions { position: sticky; bottom: 0; z-index: 5; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exam-act:active:not(:disabled) { transform: none; }
+}
+
+.exam-sheet-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(15, 23, 42, .45); }
+.palette-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s3); }
+.palette-close { display: grid; place-items: center; width: var(--tap); height: var(--tap); border: none; background: none; color: var(--ink-3); cursor: pointer; border-radius: var(--rad-full); -webkit-tap-highlight-color: transparent; }
+.palette-close:active { background: var(--card-2); }
+
+@media (prefers-reduced-motion: reduce) { .palette-panel { transition: none; } }
