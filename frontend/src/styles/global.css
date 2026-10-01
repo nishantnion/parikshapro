@@ -1,69 +1,58 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+@import './tokens.css';
 
 :root {
-  --bg: #0a0a0f;
-  --surface: #12121a;
-  --surface2: #1a1a26;
-  --surface3: #22222f;        /* pressed state */
-  --border: #2a2a3d;
-  --accent: #f7b731;
-  --accent-ink: #0a0a0f;      /* text on an accent fill */
-  --accent-wash: rgba(247,183,49,0.10);
-  --accent2: #ff6b35;
-  --accent3: #00d4aa;
-  --text: #e8e8f0;
+  /* The legacy names, remapped onto the approved palette in tokens.css.
+     Every screen written before the redesign reads these, so pointing them at
+     the new surface moves the whole app at once rather than leaving a dark app
+     with light screens dropped into it. New code should use the tokens
+     directly; these stay until the last old screen is rewritten. */
+  --bg: var(--page);
+  --surface: var(--card);
+  --surface2: var(--card-2);
+  --surface3: #EEF2F7;
+  --border: var(--line);
+  --text: var(--ink);
+  --muted: var(--ink-3);
+  --muted-dim: var(--ink-faint);
 
-  /* The single most consequential change in the redesign. #7070a0 on --surface
-     is 4.06:1 — below WCAG AA — and it was the colour of every date, topic,
-     label and caption in the product, at 11-13px, read on a cheap phone in
-     sunlight. #9a9ac0 is 6.98:1 on --surface and 7.45:1 on --bg.
-     The old value survives for gridlines, dividers and disabled glyphs. It must
-     never be used for text a student has to read. */
-  --muted: #9a9ac0;
-  --muted-dim: #7070a0;
+  --accent: var(--blue);
+  --accent-ink: var(--blue-ink);
+  --accent-wash: var(--blue-soft);
+  --accent2: var(--blue-press);
+  --accent3: var(--good);
 
-  --red: #ff4757;
-  --green: #00d4aa;
-  --amber: #ff9f1a;
-  --blue: #3b82f6;
-  --purple: #a855f7;
+  --red: var(--bad);
+  --green: var(--good);
+  --amber: var(--warn);
+  --blue: #2563EB;
+  --purple: #8B5CF6;
 
-  /* Score bands — five call sites hardcoded the same thresholds and colours */
-  --band-good: var(--green);  /* >= 60 */
-  --band-mid: var(--amber);   /* >= 40 */
-  --band-low: var(--red);     /* <  40 */
+  /* These are rendered as text (a score percentage), so they map to the
+     readable variants. The bright --good/--warn/--bad fail AA as text. */
+  --band-good: var(--good-ink);
+  --band-mid: var(--warn-ink);
+  --band-low: var(--bad-ink);
 
-  /* Spacing, 4px base */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
   --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
 
-  /* Radii. Everything used to be 12px or 8px, which is why nothing read as
-     layered. */
-  --radius: 12px;             /* kept: existing rules still reference it */
-  --r-sm: 8px; --r-md: 10px; --r-lg: 14px; --r-sheet: 20px; --r-full: 999px;
+  --radius: var(--rad);
+  --r-sm: var(--rad-sm); --r-md: var(--rad); --r-lg: var(--rad-lg);
+  --r-sheet: var(--rad-xl); --r-full: var(--rad-full);
 
-  /* Type. The scale moves in BOTH directions: display sizes halve, reading
-     sizes rise. Body is 15px because Android's own bodyLarge is 16sp and
-     15px/1.55 DM Sans gives ~42 characters per line at a 360dp width with a
-     16px gutter — a normal reading size, not an inflated one. */
-  --t-display: 28px;
-  --t-title: 17px;
-  --t-body: 15px;
-  --t-sub: 13px;
-  --t-caption: 12px;          /* floor. Nothing smaller, anywhere. */
+  --t-display: var(--f-display);
+  --t-title: var(--f-h2);
+  --t-body: var(--f-body);
+  --t-sub: var(--f-sub);
+  --t-caption: var(--f-cap);
 
-  --tabbar-h: 56px;
+  --tabbar-h: var(--tabbar);
   --sidebar-width: 220px;
 }
 
-[data-theme="light"] {
-  --bg: #f5f5f0;
-  --surface: #ffffff;
-  --surface2: #efefea;
-  --border: #d5d5c8;
-  --text: #1a1a2e;
-  --muted: #6060a0;
-}
+/* The old [data-theme="light"] block is gone: light is no longer an
+   alternate theme, it is the app. */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -353,57 +342,52 @@ body {
   .palette-btn { width: 100%; height: 40px; font-size: 13px; }
 }
 
-/* ══ MOBILE SHELL ═══════════════════════════════════════════════════════════
-   The native shell. Everything here is driven by the layout, not by a native
-   check, so the whole thing is reviewable in a browser at 360px.            */
+/* ══ APP SHELL ══════════════════════════════════════════════════════════════
+   height (not min-height) + overflow hidden, so .shell-main is the bounded
+   scroll container. With min-height it simply grew and the home screen could
+   not be scrolled at all.                                                    */
 
-.mobile-shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
-.mobile-main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
-
-/* Nothing may hide behind the bar, including on a phone with a gesture area. */
-.mobile-shell.has-tabbar .mobile-main { padding-bottom: calc(var(--tabbar-h) + var(--sp-4) + env(safe-area-inset-bottom)); }
+.shell { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--page); }
+.shell-main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+.shell.has-tabbar .shell-main { padding-bottom: var(--s4); }
 
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
-  display: flex; align-items: stretch;
-  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  flex-shrink: 0; display: flex; align-items: stretch;
+  height: calc(var(--tabbar) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--border);
+  background: var(--card); border-top: 1px solid var(--line);
 }
 .tabbar-item {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 3px; min-height: 48px; border: none; background: none; cursor: pointer;
-  color: var(--muted); font-family: 'DM Sans', sans-serif;
-  font-size: var(--t-caption); font-weight: 600; letter-spacing: .1px;
+  gap: 3px; min-height: var(--tap); border: none; background: none; cursor: pointer;
+  color: var(--ink-3); font-family: 'DM Sans', sans-serif;
+  font-size: 11px; font-weight: var(--w-semi); letter-spacing: .1px;
   -webkit-tap-highlight-color: transparent;
   transition: color .15s ease, transform .1s ease;
 }
-.tabbar-item.active { color: var(--accent); }
+.tabbar-item.active { color: var(--blue); }
 /* A touch screen has no hover. Without a pressed state a tap gives no feedback
-   at all until the next screen paints, which is most of why the app felt like a
-   web page being poked rather than an app responding. */
-.tabbar-item:active { transform: scale(.92); color: var(--accent); }
+   until the next screen paints, which is most of why this felt like a web page
+   being poked rather than an app responding. */
+.tabbar-item:active { transform: scale(.92); }
 
 /* ══ PRESS STATES ═══════════════════════════════════════════════════════════
-   There were 11 :hover rules and zero :active in the whole stylesheet.      */
+   There were 11 :hover rules and zero :active in the entire stylesheet.      */
 
-.btn:active:not(:disabled) { transform: scale(.97); filter: brightness(.94); }
-.card-hover:active { background: var(--surface3); transform: scale(.995); }
-.nav-item:active { background: var(--surface3); }
+.btn:active:not(:disabled) { transform: scale(.97); filter: brightness(.96); }
+.card-hover:active { background: var(--card-2); transform: scale(.995); }
+.nav-item:active { background: var(--card-2); }
 
-/* Hover effects are a pointer affordance. On a touch device they latch after a
-   tap and leave a card looking selected, which reads as a bug. */
 @media (hover: none) {
-  .card-hover:hover { border-color: var(--border); transform: none; box-shadow: none; }
-  .nav-item:hover { background: none; color: var(--muted); }
+  .card-hover:hover { border-color: var(--line); transform: none; box-shadow: none; }
+  .nav-item:hover { background: none; color: var(--ink-3); }
 }
 
 /* ══ ROUTE SPLASH ═══════════════════════════════════════════════════════════ */
-.route-splash { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: var(--sp-4); height: 100vh; height: 100dvh; background: var(--bg); }
-.route-splash-mark { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: -0.3px; }
-.route-splash-spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.route-splash { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: var(--s4); height: 100vh; height: 100dvh; background: var(--dark); }
+.route-splash-mark { font-size: 20px; font-weight: var(--w-bold); color: var(--dark-ink); letter-spacing: -0.3px; }
+.route-splash-mark span { color: var(--blue); }
+.route-splash-spinner { width: 32px; height: 32px; border: 3px solid var(--dark-line); border-top-color: var(--blue); border-radius: 50%; animation: spin .8s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .tabbar-item:active, .btn:active:not(:disabled), .card-hover:active { transform: none; }

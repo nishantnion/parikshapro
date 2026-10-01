@@ -39,6 +39,7 @@ const AITutor       = lazy(() => import('./pages/AITutor'));
 const Profile       = lazy(() => import('./pages/Profile'));
 const Billing       = lazy(() => import('./pages/Billing'));
 const Notifications = lazy(() => import('./pages/Notifications'));
+const Analysis      = lazy(() => import('./pages/Analysis'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
 
@@ -50,7 +51,7 @@ const ResetPassword  = lazy(() => import('./pages/Auth').then(m => ({ default: m
 function Splash() {
   return (
     <div className="route-splash">
-      <div className="route-splash-mark">ParikshaPro</div>
+      <div className="route-splash-mark">Pariksha<span>Pro</span></div>
       <div className="route-splash-spinner" />
     </div>
   );
@@ -98,6 +99,7 @@ export default function AppRoutes() {
         <Route path="/ai-tutor" element={page(<AITutor />)} />
         <Route path="/profile" element={page(<Profile />)} />
         <Route path="/notifications" element={page(<Notifications />)} />
+        <Route path="/analysis" element={page(<Analysis />)} />
 
         {/* Not registered at all in the APK (docs/app-scope-mobile.md §1).
             Contests cannot be played — no endpoint serves a contest paper or
@@ -105,7 +107,11 @@ export default function AppRoutes() {
             dead end is worse than not shipping it. Admin is an audience of one
             with a laptop. On web they stay exactly as they were. */}
         {!IS_NATIVE && <Route path="/contests" element={page(<Contests />)} />}
-        {!IS_NATIVE && <Route path="/billing" element={page(<Billing />)} />}
+        {/* Billing stays in the APK. Cutting it was my call and it was the wrong
+            one: without it there is no way to buy anything from the app at all,
+            which is worse than a page that currently says a plan cannot be
+            activated. */}
+        <Route path="/billing" element={page(<Billing />)} />
         {!IS_NATIVE && (
           <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
         )}

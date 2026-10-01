@@ -1,0 +1,170 @@
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ChevronLeft, FileText, Clock, Target, Check, TriangleAlert } from 'lucide-react';
+import { examAPI } from '../api';
+import { openExamState } from './shared';
+import { PENDING_KEY } from './Generating';
+import '../styles/screens-create.css';
+
+// Test instructions — design-system-v2 §5.
+//
+// Everything on this screen is read off the paper that /start returned. The
+// mockup's "+4 / −1" is JEE's scheme; UPSC is +2/−0.67 and IBPS is +1/−0.25,
+// so the tiles are derived from the questions' own marks/negative fields
+// (both are in the candidate-visible allow-list in backend/routes/exams.js).
+//
+// The clock is not running yet: ExamRoom sets its deadline from Date.now() on
+// mount, not from the server's started_at, so reading this costs no exam time.
+
+const readPending = () => {
+  try { return JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; }
+};
+
+// "+4", or "−1 to −0.25" when a paper mixes schemes. Never a hardcoded guess.
+const signed = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.round(Math.abs(n) * 100) / 100}`;
+const range = (values) => {
+  const nums = values.filter(v => typeof v === 'number' && Number.isFinite(v));
+  if (!nums.length) return null;
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  return lo === hi ? signed(lo) : `${signed(lo)} to ${signed(hi)}`;
+};
+
+export default function TestInstructions() {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+
+  const [start, setStart] = useState(state?.start || null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(!state?.start);
+
+  // A reload here would otherwise strand an attempt that has already cost a
+  // test credit. /start resumes rather than restarts, so re-calling it with the
+  // scheduled id hands the same paper back.
+  const recover = useCallback(async () => {
+    const pending = readPending();
+    if (!pending?.id) { navigate('/schedule', { replace: true }); return; }
+    setLoading(true); setError(null);
+    try {
+      const res = await examAPI.start(pending.id);
+      setStart(res.data);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not reopen this test.');
+    }
+    setLoading(false);
+  }, [navigate]);
+
+  useEffect(() => { if (!state?.start) recover(); }, [state, recover]);
+
+  const paper = start?.exam_data;
+  const sections = useMemo(() => (paper?.sections || []).map(s => ({ name: s.name, count: (s.questions || []).length })), [paper]);
+  const questions = useMemo(() => (paper?.sections || []).flatMap(s => s.questions || []), [paper]);
+  const totalQ = questions.length;
+  const minutes = start?.duration_minutes ?? paper?.duration_minutes;
+
+  const correct = range(questions.map(q => q.marks));
+  const wrong = range(questions.map(q => q.negative));
+
+  const examName = paper?.exam_title || state?.examName || 'Your test';
+  const difficulty = state?.difficulty || readPending()?.difficulty;
+
+  const begin = () => {
+    try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ }
+    navigate('/exam', { replace: true, state: openExamState(start) });
+  };
+
+  return (
+    <div className="cs-screen">
+      <header className="cs-head">
+        <button type="button" className="cs-back" aria-label="Go back" onClick={() => navigate('/dashboard')}>
+          <ChevronLeft size={24} strokeWidth={2} />
+        </button>
+        <div className="cs-title">Test Instructions</div>
+      </header>
+
+      <div className="cs-body">
+        {loading && (
+          <>
+            <div className="ct-skel ct-skel-shimmer" style={{ height: 150 }} />
+            <div className="ct-skel ct-skel-shimmer" style={{ height: 88 }} />
+            <div className="ct-skel ct-skel-shimmer" style={{ height: 120 }} />
+          </>
+        )}
+
+        {!loading && error && (
+          <div className="cs-banner bad" role="alert">
+            <TriangleAlert size={18} />
+            <div className="cs-banner-body">
+              {error}
+              <button type="button" className="cs-banner-retry" onClick={recover}>Try again</button>
+            </div>
+          </div>
+        )}
+
+        {!loading && !error && paper && (
+          <>
+            <section className="ti-card">
+              <div className="ti-exam">{examName}</div>
+              <div className="ti-exam-sub">
+                {[sections.map(s => s.name).join(' · '), difficulty].filter(Boolean).join(' — ')}
+              </div>
+              <div className="ti-facts">
+                <div className="ti-fact"><FileText size={20} strokeWidth={1.8} />{totalQ} Question{totalQ === 1 ? '' : 's'}</div>
+                {minutes != null && <div className="ti-fact"><Clock size={20} strokeWidth={1.8} />{minutes} Minutes</div>}
+                {typeof paper.total_marks === 'number' && (
+                  <div className="ti-fact"><Target size={20} strokeWidth={1.8} />{paper.total_marks} Marks total</div>
+                )}
+              </div>
+            </section>
+
+            {sections.length > 1 && (
+              <section>
+                <div className="cs-label">Sections</div>
+                <div className="ti-card ti-sections">
+                  {sections.map(s => (
+                    <div key={s.name} className="ti-section-row">
+                      <span>{s.name}</span>
+                      <span>{s.count} Q</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <div className="cs-label">Marking scheme</div>
+              <div className="ti-marks">
+                <div className="ti-mark good">
+                  <div className="ti-mark-val">{correct ?? '—'}</div>
+                  <div className="ti-mark-lab">Correct</div>
+                </div>
+                <div className="ti-mark bad">
+                  <div className="ti-mark-val">{wrong ?? '—'}</div>
+                  <div className="ti-mark-lab">Incorrect</div>
+                </div>
+                <div className="ti-mark zero">
+                  <div className="ti-mark-val">0</div>
+                  <div className="ti-mark-lab">Unattempted</div>
+                </div>
+              </div>
+            </section>
+
+            <section>
+              <div className="cs-label">Before you start</div>
+              <div className="ti-checks">
+                <div className="ti-check"><Check size={18} strokeWidth={2.4} />Questions cannot be changed after submission</div>
+                <div className="ti-check"><Check size={18} strokeWidth={2.4} />Timer starts immediately</div>
+                <div className="ti-check"><Check size={18} strokeWidth={2.4} />Your answers are saved automatically</div>
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+
+      <footer className="cs-foot">
+        <button type="button" className="cs-btn cs-btn-primary" disabled={loading || !!error || !paper} onClick={begin}>
+          Start Test
+        </button>
+      </footer>
+    </div>
+  );
+}

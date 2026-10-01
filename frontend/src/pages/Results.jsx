@@ -1,44 +1,156 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  ChevronLeft, PartyPopper, Users, Clock, Check, AlertTriangle,
+  Sparkles, RotateCcw, WifiOff, CircleAlert, CircleX, Minus,
+} from 'lucide-react';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE } from '../config';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import '../styles/screens-result.css';
 
-// ── RESULTS ───────────────────────────────────────────────────────────────────
-// Section names like "General Awareness" or "Quantitative Aptitude" don't fit
-// on a phone-width axis — abbreviate to initials there. The tooltip still
-// shows the full name.
-const shortSection = (name = '') => {
-  const words = String(name).split(/\s+/).filter(Boolean);
-  if (name.length <= 12 || words.length < 2) return name;
-  return words.map(w => w[0].toUpperCase()).join('');
+// ── TEST COMPLETE (§9) ────────────────────────────────────────────────────────
+//
+// The reveal is the dark surface; the review under it is the light one. Two
+// things the old screen showed are deliberately gone:
+//
+//   · "Better than 55% of students" and "vs national avg". Both came from
+//     /results' `analytics`, which falls back to a hardcoded 55/50 when there
+//     is nothing to average — invented social proof on the screen students
+//     screenshot and send to their parents.
+//   · The rank. There is no peer data in this product, so the screen says
+//     "Rank estimate unavailable" instead of computing something rank-shaped.
+//
+// Topic sections render only when the attempt actually carries topics; an
+// empty "Strong areas" heading is worse than no heading.
+
+const OPTS = ['A', 'B', 'C', 'D'];
+
+const duration = (secs) => {
+  const s = Math.max(0, Math.round(secs || 0));
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 };
 
+// A circular arc, drawn from the real percentage and animated in once.
+function ScoreRing({ pct, score, max }) {
+  const R = 64;
+  const len = 2 * Math.PI * R;
+  const to = len * (1 - Math.min(100, Math.max(0, pct)) / 100);
+  return (
+    <div className="rs-ring" role="img" aria-label={`Scored ${score} out of ${max}, ${pct}%`}>
+      <svg viewBox="0 0 150 150" aria-hidden="true">
+        <circle className="rs-ring-track" cx="75" cy="75" r={R} />
+        <circle className="rs-ring-arc" cx="75" cy="75" r={R} style={{ '--arc-len': len, '--arc-to': to }} />
+      </svg>
+      <div className="rs-ring-center" aria-hidden="true">
+        <div className="rs-ring-score">{score}</div>
+        <div className="rs-ring-of">of {max}</div>
+      </div>
+    </div>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className="rs">
+      <div className="rs-reveal sk-dark">
+        <div className="rs-nav" />
+        <div className="rs-hero">
+          <div className="sk-box" style={{ height: 20, width: 150, margin: '0 auto' }} />
+          <div className="sk-box" style={{ height: 13, width: 190, margin: '10px auto 0' }} />
+        </div>
+        <div className="sk-box" style={{ width: 150, height: 150, borderRadius: '50%', margin: '20px auto 12px' }} />
+        <div className="sk-box" style={{ height: 15, width: 120, margin: '0 auto' }} />
+        <div className="rs-tiles">
+          {[0, 1, 2].map(i => <div key={i} className="sk-box" style={{ height: 68 }} />)}
+        </div>
+        <div className="sk-box" style={{ height: 48, marginTop: 24 }} />
+      </div>
+      <div className="rs-review">
+        {[0, 1].map(i => <div key={i} className="sk-box" style={{ height: 140, marginBottom: 12 }} />)}
+      </div>
+    </div>
+  );
+}
+
 export default function Results({ attemptId }) {
+  const params = useParams();
+  const id = attemptId || params.id;
   const navigate = useNavigate();
+
   const [data, setData] = useState(null);
-  const [analysis, setAnalysis] = useState(null);
-  const [loadingAI, setLoadingAI] = useState(false);
-  const [tab, setTab] = useState('overview');
+  const [status, setStatus] = useState('loading');   // loading | ready | error
+  const [failure, setFailure] = useState(null);      // offline | missing | running | server
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
   const [reviewLang, setReviewLang] = useState('en');
   const [translating, setTranslating] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [showAll, setShowAll] = useState(false);
+
+  const load = () => {
+    setStatus('loading');
+    setFailure(null);
+    examAPI.results(id)
+      .then(r => { setData(r.data); setStatus('ready'); })
+      .catch(err => {
+        const code = err.response?.status;
+        setFailure(!err.response ? (navigator.onLine === false ? 'offline' : 'server')
+          : code === 404 ? 'missing' : code === 409 ? 'running' : 'server');
+        setStatus('error');
+      });
+  };
+
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [id]);
 
   useEffect(() => {
-    examAPI.results(attemptId).then(r => { setData(r.data); setLoading(false); }).catch(() => setLoading(false));
-  }, [attemptId]);
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, []);
 
-  // Papers are generated in English. The first time anyone asks for Hindi, the
-  // server translates the paper and stores it, so this is a one-off wait.
+  const attempt = data?.attempt;
+
+  const derived = useMemo(() => {
+    if (!attempt) return null;
+    const answers = Array.isArray(attempt.answers) ? attempt.answers : [];
+    const sections = attempt.exam_data?.sections || [];
+
+    const bySection = sections.map(s => {
+      const rows = answers.filter(a => a.section === s.name);
+      const correct = rows.filter(a => a.isCorrect).length;
+      return { name: s.name, correct, total: rows.length, pct: rows.length ? Math.round((correct / rows.length) * 100) : 0 };
+    }).filter(s => s.total > 0);
+
+    // Topic accuracy over ANSWERED questions only. A skipped question says
+    // nothing about whether the topic is understood.
+    const stats = {};
+    answers.forEach(a => {
+      if (!a.topic || !a.answered) return;
+      if (!stats[a.topic]) stats[a.topic] = { correct: 0, total: 0 };
+      stats[a.topic].total += 1;
+      if (a.isCorrect) stats[a.topic].correct += 1;
+    });
+    const topics = Object.entries(stats).map(([name, t]) => ({ name, pct: Math.round((t.correct / t.total) * 100) }));
+
+    return {
+      answers, sections, bySection,
+      strong: topics.filter(t => t.pct >= 70).sort((a, b) => b.pct - a.pct).slice(0, 4),
+      weak: topics.filter(t => t.pct < 50).sort((a, b) => a.pct - b.pct).slice(0, 4),
+    };
+  }, [attempt]);
+
+  // Papers are generated in English; the server translates one on first ask and
+  // stores it, so this is a one-off wait per paper.
   const showHindi = async () => {
-    const sections = data?.attempt?.exam_data?.sections || [];
-    const hasHindi = sections.some(s => (s.questions || []).some(q => q.question_hi));
-    if (hasHindi) return setReviewLang('hi');
-
+    const has = (attempt?.exam_data?.sections || []).some(s => (s.questions || []).some(q => q.question_hi));
+    if (has) return setReviewLang('hi');
     setTranslating(true);
     try {
-      const { data: res } = await examAPI.translate(attemptId);
+      const { data: res } = await examAPI.translate(id);
       setData(d => ({ ...d, attempt: { ...d.attempt, exam_data: res.exam_data } }));
       setReviewLang('hi');
     } catch {
@@ -47,179 +159,215 @@ export default function Results({ attemptId }) {
     setTranslating(false);
   };
 
-  const getAI = async () => {
-    setLoadingAI(true);
-    try {
-      const r = await examAPI.analyze(attemptId);
-      setAnalysis(r.data.analysis);
-      toast.success('AI analysis ready!');
-    } catch { toast.error('AI analysis failed. Please try again in a moment.'); }
-    setLoadingAI(false);
-  };
+  if (status === 'loading') return <Skeleton />;
 
-  if (loading) return <div className="loading-center"><div className="spinner" /></div>;
-  if (!data) return <div className="page-container"><div className="text-muted">Results not found</div></div>;
+  if (status === 'error') {
+    const copy = {
+      offline: ['You are offline', 'This result is on the server. Reconnect and try again.'],
+      missing: ['Result not found', 'This attempt no longer exists, or it belongs to another account.'],
+      running: ['This test is still open', 'Finish and submit it to see the result.'],
+      server: ['Could not load this result', 'Something went wrong on our side.'],
+    }[failure] || ['Could not load this result', 'Something went wrong on our side.'];
+    return (
+      <div className="rs-fail">
+        {failure === 'offline'
+          ? <WifiOff size={32} className="rs-fail-icon" aria-hidden="true" />
+          : <CircleAlert size={32} className="rs-fail-icon" aria-hidden="true" />}
+        <div className="rs-fail-title">{copy[0]}</div>
+        <div className="rs-fail-sub">{copy[1]}</div>
+        {failure === 'missing'
+          ? <button type="button" className="rs-btn rs-btn-ghost" onClick={() => navigate('/my-tests')}>Back to tests</button>
+          : <button type="button" className="rs-btn rs-btn-primary" onClick={load}>Try again</button>}
+      </div>
+    );
+  }
 
-  const { attempt, analytics } = data;
-  const pct = attempt.percentage;
-  const grade = pct >= 90 ? { label: 'Excellent 🏆', color: 'var(--green)' } : pct >= 70 ? { label: 'Good 👍', color: 'var(--accent)' } : pct >= 50 ? { label: 'Average 📈', color: 'var(--amber)' } : { label: 'Needs Work 💪', color: 'var(--red)' };
+  const pct = Math.round(attempt.percentage || 0);
+  const accuracy = attempt.answered_questions ? Math.round((attempt.correct_count / attempt.answered_questions) * 100) : null;
+  const { sections, answers, bySection, strong, weak } = derived;
 
-  const sectionData = (attempt.exam_data?.sections || []).map(s => {
-    const sAnswers = (attempt.answers || []).filter(a => a.section === s.name);
-    const correct = sAnswers.filter(a => a.isCorrect).length;
-    return { name: s.name, score: sAnswers.length ? Math.round(correct / sAnswers.length * 100) : 0, correct, total: sAnswers.length };
-  });
-
-  const weakTopics = [...new Set((attempt.answers || []).filter(a => !a.isCorrect && a.answered).map(a => a.topic))].filter(Boolean).slice(0, 6);
-  const strongTopics = [...new Set((attempt.answers || []).filter(a => a.isCorrect).map(a => a.topic))].filter(Boolean).slice(0, 6);
+  let n = 0;
+  const questions = sections.flatMap((s, si) => (s.questions || []).map((q, qi) => {
+    n += 1;
+    return { q, section: s, number: n, key: `${si}-${qi}`, answer: answers.find(a => a.questionId === q.id) };
+  }));
+  const visible = showAll ? questions : questions.slice(0, 10);
 
   return (
-    <div className="page-container">
-      <div className="flex-between mb-24">
-        <div><div className="page-title">📊 RESULTS</div><div className="page-sub">{attempt.exam_name} • {new Date(attempt.submitted_at).toLocaleString('en-IN')}</div></div>
-        <button className="btn btn-secondary" onClick={() => navigate('/schedule')}>🔄 New Test</button>
-      </div>
-
-      {/* Score card */}
-      <div className="card mb-24" style={{ background: 'linear-gradient(135deg, var(--surface) 0%, rgba(247,183,49,0.05) 100%)' }}>
-        <div className="results-score-row">
-          <div className="text-center">
-            <div style={{ fontSize: 44, fontWeight: 700, color: grade.color, lineHeight: 1 }}>{pct}%</div>
-            <div style={{ fontSize: 18, fontWeight: 700, color: grade.color }}>{grade.label}</div>
-            <div className="text-muted text-sm mt-4">vs national avg: {analytics.national_avg}%</div>
-            <div className="text-muted text-xs">Better than {analytics.better_than_percent}% of students</div>
-          </div>
-          <div className="grid-3 results-stat-grid">
-            <div className="stat-card card-sm"><div className="stat-label">Score</div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>{Math.round(attempt.score)}/{attempt.max_score}</div></div>
-            <div className="stat-card card-sm"><div className="stat-label">Correct</div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--green)' }}>{attempt.correct_count}</div></div>
-            <div className="stat-card card-sm"><div className="stat-label">Wrong</div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--red)' }}>{attempt.wrong_count}</div></div>
-            <div className="stat-card card-sm"><div className="stat-label">Skipped</div><div style={{ fontSize: 20, fontWeight: 700 }}>{attempt.skipped_count}</div></div>
-            <div className="stat-card card-sm"><div className="stat-label">Accuracy</div><div style={{ fontSize: 20, fontWeight: 700 }}>{attempt.answered_questions ? Math.round(attempt.correct_count / attempt.answered_questions * 100) : 0}%</div></div>
-            <div className="stat-card card-sm"><div className="stat-label">Time</div><div style={{ fontSize: 20, fontWeight: 700 }}>{Math.round((attempt.time_taken_seconds || 0) / 60)}m</div></div>
-          </div>
-        </div>
-      </div>
-
-      <div className="tabs">
-        {['overview', 'section-wise', 'review', 'ai-analysis'].map(t => (
-          <button key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
-            {t === 'ai-analysis' ? '🤖 AI Analysis' : t === 'section-wise' ? '📊 Sections' : t === 'review' ? '🔍 Review' : '📈 Overview'}
+    <div className="rs">
+      {/* ── the reveal ─────────────────────────────────────────────────── */}
+      <div className="rs-reveal">
+        <div className="rs-nav">
+          <button type="button" className="rs-back" aria-label="Back to tests" onClick={() => navigate('/my-tests')}>
+            <ChevronLeft size={24} strokeWidth={2} />
           </button>
-        ))}
+        </div>
+
+        <div className="rs-hero">
+          <PartyPopper size={28} className="rs-hero-glyph" aria-hidden="true" />
+          <h1 className="rs-hero-title">Test complete</h1>
+          <div className="rs-hero-sub">
+            {attempt.exam_name}{attempt.difficulty ? ` · ${attempt.difficulty}` : ''}
+          </div>
+        </div>
+
+        <ScoreRing pct={pct} score={Math.round(attempt.score || 0)} max={attempt.max_score} />
+        {accuracy !== null && <div className="rs-accuracy">{accuracy}% accuracy</div>}
+
+        {/* Honest by design. See the note at the top of this file. */}
+        <div className="rs-rank">
+          <Users size={16} aria-hidden="true" />
+          Rank estimate unavailable
+        </div>
+        <div className="rs-rank-note">We don&apos;t have peer data, so we won&apos;t guess one.</div>
+
+        <div className="rs-tiles">
+          <div className="rs-tile good"><div className="rs-tile-n">{attempt.correct_count || 0}</div><div className="rs-tile-l">Correct</div></div>
+          <div className="rs-tile bad"><div className="rs-tile-n">{attempt.wrong_count || 0}</div><div className="rs-tile-l">Incorrect</div></div>
+          <div className="rs-tile flat"><div className="rs-tile-n">{attempt.skipped_count || 0}</div><div className="rs-tile-l">Unanswered</div></div>
+        </div>
+
+        <div className="rs-meta">
+          <Clock size={18} aria-hidden="true" />
+          Time taken
+          <strong>{duration(attempt.time_taken_seconds)}</strong>
+        </div>
+
+        {bySection.length > 0 && (
+          <section className="rs-block">
+            <h2 className="rs-block-title">Your performance</h2>
+            {bySection.map(s => (
+              <div className="rs-bar-row" key={s.name}>
+                <div className="rs-bar-head">
+                  <span className="rs-bar-name">{s.name}</span>
+                  <span className="rs-bar-pct">{s.pct}%</span>
+                </div>
+                <div className="rs-bar"><span style={{ width: `${s.pct}%` }} /></div>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {strong.length > 0 && (
+          <section className="rs-block">
+            <h2 className="rs-block-title">Strong areas</h2>
+            <div className="rs-topics">
+              {strong.map(t => (
+                <div className="rs-topic good" key={t.name}>
+                  <Check size={16} aria-hidden="true" />
+                  <span>{t.name} <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {weak.length > 0 && (
+          <section className="rs-block">
+            <h2 className="rs-block-title">Needs work</h2>
+            <div className="rs-topics">
+              {weak.map(t => (
+                <div className="rs-topic bad" key={t.name}>
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>{t.name} <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <div className="rs-actions">
+          <button type="button" className="rs-btn rs-btn-primary" onClick={() => navigate(`/results/${id}/analysis`)}>
+            <Sparkles size={18} aria-hidden="true" /> View AI analysis
+          </button>
+          <button
+            type="button"
+            className="rs-btn rs-btn-ghost"
+            onClick={() => navigate('/schedule', { state: { exam_category_id: attempt.exam_category_id, difficulty: attempt.difficulty } })}
+          >
+            <RotateCcw size={18} aria-hidden="true" /> Retake similar test
+          </button>
+        </div>
       </div>
 
-      {tab === 'overview' && (
-        <div>
-          <div className="card mb-16">
-            <div className="bold mb-16">Section Performance</div>
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={sectionData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                <XAxis dataKey="name" stroke="var(--muted)" fontSize={11} interval={0} tickFormatter={shortSection} />
-                <YAxis stroke="var(--muted)" fontSize={12} domain={[0, 100]} />
-                <Tooltip contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8 }} labelStyle={{ color: 'var(--text)' }} itemStyle={{ color: 'var(--text)' }} />
-                <Bar dataKey="score" radius={[4, 4, 0, 0]}>
-                  {sectionData.map((s, i) => <Cell key={i} fill={s.score >= 60 ? 'var(--green)' : s.score >= 40 ? 'var(--accent)' : 'var(--red)'} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="grid-2">
-            <div className="card">
-              <div className="bold text-red mb-12">⚠ Weak Topics</div>
-              {weakTopics.length === 0 ? <div className="text-muted text-sm">No weak topics! 🎉</div> : weakTopics.map(t => <div key={t} style={{ padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: 14, color: 'var(--red)' }}>⚠ {t}</div>)}
-            </div>
-            <div className="card">
-              <div className="bold text-green mb-12">💪 Strong Topics</div>
-              {strongTopics.map(t => <div key={t} style={{ padding: '7px 0', borderBottom: '1px solid var(--border)', fontSize: 14, color: 'var(--green)' }}>✓ {t}</div>)}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {tab === 'section-wise' && (
-        <div>
-          {sectionData.map(s => (
-            <div key={s.name} className="card mb-12">
-              <div className="flex-between mb-8">
-                <div className="bold">{s.name}</div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: s.score >= 60 ? 'var(--green)' : s.score >= 40 ? 'var(--accent)' : 'var(--red)' }}>{s.score}%</div>
-              </div>
-              <div className="progress-bar"><div className="progress-fill" style={{ width: `${s.score}%`, background: s.score >= 60 ? 'var(--green)' : s.score >= 40 ? 'var(--accent)' : 'var(--red)' }} /></div>
-              <div className="text-muted text-sm mt-8">{s.correct}/{s.total} correct</div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {tab === 'review' && (
-        <div>
-          {MULTI_LANGUAGE && (
-            <div className="flex gap-8 mb-16">
-              <button className={`btn btn-sm ${reviewLang === 'en' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setReviewLang('en')}>English</button>
-              <button className={`btn btn-sm ${reviewLang === 'hi' ? 'btn-primary' : 'btn-secondary'}`} disabled={translating} onClick={showHindi}>
-                {translating ? 'अनुवाद हो रहा है…' : 'हिंदी'}
+      {/* ── the review ─────────────────────────────────────────────────── */}
+      <div className="rs-review">
+        <div className="rs-review-head">
+          <h2 className="rs-review-title">Review</h2>
+          {MULTI_LANGUAGE && questions.length > 0 && (
+            <div className="rs-lang">
+              <button type="button" className={reviewLang === 'en' ? 'on' : ''} onClick={() => setReviewLang('en')}>English</button>
+              <button type="button" className={reviewLang === 'hi' ? 'on' : ''} disabled={translating} onClick={showHindi}>
+                {translating ? '…' : 'हिंदी'}
               </button>
             </div>
           )}
-          {(attempt.exam_data?.sections || []).flatMap((s, si) => s.questions.map((q, qi) => {
-            const ans = (attempt.answers || []).find(a => a.questionId === q.id);
-            return (
-              <div key={`${si}-${qi}`} className="card mb-12" style={{ borderColor: ans?.isCorrect ? 'var(--green)' : ans?.answered ? 'var(--red)' : 'var(--border)' }}>
-                <div className="flex-between mb-8">
-                  <span className="text-xs text-muted font-mono">Q{si * 999 + qi + 1} | {q.topic} | {s.name}</span>
-                  <span className={`badge ${ans?.isCorrect ? 'badge-green' : ans?.answered ? 'badge-red' : 'badge-gray'}`}>
-                    {ans?.isCorrect ? '✓ Correct' : ans?.answered ? '✗ Wrong' : '— Skipped'}
-                  </span>
-                </div>
-                <div style={{ fontSize: 15, lineHeight: 1.7, marginBottom: 16 }}>{reviewLang === 'hi' && q.question_hi ? q.question_hi : q.question}</div>
-                {(reviewLang === 'hi' && q.options_hi ? q.options_hi : q.options || []).map((opt, oi) => {
-                  const label = ['A', 'B', 'C', 'D'][oi];
-                  return (
-                    <div key={oi} className={`option ${q.correct === label ? 'correct' : ans?.userAnswer === label ? 'wrong' : ''}`} style={{ cursor: 'default', marginBottom: 6, fontSize: 14 }}>
-                      <div className="option-label" style={{ fontSize: 12 }}>{label}</div>
-                      <div>{opt.replace(/^[A-D]\)\s*/, '')}</div>
-                    </div>
-                  );
-                })}
-                <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '12px 16px', marginTop: 12, fontSize: 14 }}>
-                  <div className="bold text-accent mb-4">💡 Solution</div>
-                  <div className="text-muted">{reviewLang === 'hi' && q.solution_hi ? q.solution_hi : q.solution}</div>
-                </div>
-              </div>
-            );
-          }))}
         </div>
-      )}
 
-      {tab === 'ai-analysis' && (
-        <div>
-          {!analysis && !loadingAI && (
-            <div className="card text-center" style={{ padding: 40 }}>
-              <div style={{ fontSize: 48, marginBottom: 16 }}>🤖</div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>GET AI ANALYSIS</div>
-              <div className="text-muted mb-16">Our AI will analyze your performance and give personalized study recommendations</div>
-              <button className="btn btn-primary btn-lg" onClick={getAI}>🚀 Generate AI Analysis</button>
-            </div>
-          )}
-          {loadingAI && <div className="loading-center"><div className="spinner" /><div className="text-muted">AI analyzing your performance...</div></div>}
-          {analysis && (
-            <div>
-              <div className="card mb-16" style={{ borderColor: 'var(--accent)' }}>
-                <div className="bold text-accent mb-8">📋 Overall</div>
-                <div style={{ fontSize: 15, lineHeight: 1.7 }}>{analysis.overall}</div>
-                {analysis.predicted_rank && <div style={{ marginTop: 12, padding: '8px 12px', background: 'rgba(247,183,49,0.1)', borderRadius: 8, fontSize: 14 }}>🎯 Predicted Rank: <strong className="text-accent">{analysis.predicted_rank}</strong></div>}
-              </div>
-              <div className="grid-2 mb-16">
-                <div className="card"><div className="bold text-green mb-12">💪 Strengths</div>{(analysis.strengths || []).map((s, i) => <div key={i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: 14 }}>✓ {s}</div>)}</div>
-                <div className="card"><div className="bold text-red mb-12">⚠ Weaknesses</div>{(analysis.weaknesses || []).map((w, i) => <div key={i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: 14 }}>⚠ {w}</div>)}</div>
-              </div>
-              <div className="card mb-16"><div className="bold text-accent mb-12">📚 Recommendations</div>{(analysis.recommendations || []).map((r, i) => <div key={i} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: 14 }}>{i + 1}. {r}</div>)}</div>
-              <div className="card"><div className="bold mb-8">📅 Study Plan</div><div style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--muted)' }}>{analysis.study_plan}</div></div>
-            </div>
-          )}
-        </div>
-      )}
+        {!online && (
+          <div className="rs-note" role="status" style={{ marginBottom: 12 }}>
+            <WifiOff size={18} aria-hidden="true" />
+            You are offline. This is the copy that was already loaded.
+          </div>
+        )}
+
+        {questions.length === 0 ? (
+          <div className="rs-empty">
+            <div className="rs-empty-title">No question review for this test</div>
+            <div className="rs-empty-sub">The paper behind this attempt is no longer available.</div>
+          </div>
+        ) : (
+          <>
+            {visible.map(({ q, section, number, key, answer }) => {
+              const correct = answer?.isCorrect;
+              const attempted = answer?.answered;
+              const options = (reviewLang === 'hi' && q.options_hi ? q.options_hi : q.options) || [];
+              const solution = reviewLang === 'hi' && q.solution_hi ? q.solution_hi : q.solution;
+              return (
+                <article className="rs-q" key={key}>
+                  <div className="rs-q-head">
+                    <span className={`rs-chip ${correct ? 'good' : attempted ? 'bad' : ''}`}>
+                      {correct ? <Check size={13} aria-hidden="true" /> : attempted ? <CircleX size={13} aria-hidden="true" /> : <Minus size={13} aria-hidden="true" />}
+                      Q{number} {correct ? 'Correct' : attempted ? 'Incorrect' : 'Unanswered'}
+                    </span>
+                    <span className="rs-q-topic">{q.topic || section.name}</span>
+                  </div>
+
+                  <div className="rs-q-text">{reviewLang === 'hi' && q.question_hi ? q.question_hi : q.question}</div>
+
+                  {options.map((opt, oi) => {
+                    const label = OPTS[oi];
+                    const isRight = q.correct === label;
+                    const isMine = answer?.userAnswer === label;
+                    return (
+                      <div key={oi} className={`rs-opt${isRight ? ' is-correct' : isMine ? ' is-wrong' : ''}`}>
+                        <span className="rs-opt-l">{label}</span>
+                        <span>{String(opt).replace(/^[A-D]\)\s*/, '')}</span>
+                        {(isRight || isMine) && (
+                          <span className="rs-opt-tag">{isRight ? 'Correct' : 'Your answer'}</span>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {solution && (
+                    <div className="rs-why">
+                      <div className="rs-why-l">Why</div>
+                      <p>{solution}</p>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+
+            {!showAll && questions.length > visible.length && (
+              <button type="button" className="rs-btn rs-btn-ghost" style={{ borderColor: 'var(--line)', color: 'var(--blue)', background: 'var(--card)' }} onClick={() => setShowAll(true)}>
+                Show all {questions.length} questions
+              </button>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

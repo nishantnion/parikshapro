@@ -1,171 +1,328 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Check, Info, X, WifiOff, TriangleAlert, CalendarClock } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE } from '../config';
-import { EXAM_ICONS, EXAM_COLORS, TEST_MODE_CAP, openExamState } from './shared';
+import { EXAM_COLORS, TEST_MODE_CAP } from './shared';
+import '../styles/screens-create.css';
 
-// ── SCHEDULE EXAM ──────────────────────────────────────────────────────────────
+// Create a test — design-system-v2 §3.
+//
+// Two controls from the mockup are deliberately not here, both for the same
+// reason: the API ignores them, and a control that silently does nothing is
+// worse than no control.
+//
+//  * Number of questions (20/30/40/50). POST /exams/schedule overwrites
+//    num_questions with the server's own cap — see exams.js — so every paper
+//    comes back the same size whatever is picked. The real size is stated in
+//    the info panel instead, and the exact figure is shown on the instructions
+//    screen once the paper exists.
+//  * Choose subject. /schedule takes exam_category_id only; the generator
+//    always produces every section of the exam. The subject row is rendered as
+//    read-only chips naming what the paper will contain, not as a filter.
+//
+// Difficulty is real: it is a ScheduledExam ENUM and goes into the generation
+// prompt. The mockup's "Moderate" is the enum's "Medium"; the label is the
+// mockup's, the value is the column's.
+const DIFFICULTIES = [
+  { value: 'Easy', label: 'Easy' },
+  { value: 'Medium', label: 'Moderate' },
+  { value: 'Hard', label: 'Hard' },
+  // Not in the mockup, but it is a working feature — the server reads the last
+  // five attempts and picks a level. Dropping it to match a picture would be
+  // deleting something that works.
+  { value: 'AI-Based', label: 'Adaptive' },
+];
+
+const SUBJECT_COLOURS = [
+  [/phys/i, 'var(--subj-physics)'],
+  [/chem/i, 'var(--subj-chemistry)'],
+  [/math|quant|aptitude|data interp/i, 'var(--subj-maths)'],
+  [/bio|botany|zoo/i, 'var(--subj-biology)'],
+];
+const subjectColour = (name = '') => (SUBJECT_COLOURS.find(([re]) => re.test(name)) || [, 'var(--ink-faint)'])[1];
+
+const initials = (name = '') => name.replace(/[^A-Za-z ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
+
+// EXAM_COLORS is the pre-redesign palette and half of it is yellow/teal, where
+// white text is unreadable. Pick the badge's text colour from the fill instead
+// of assuming white.
+const onColour = (hex) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#FFFFFF';
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16) / 255)
+    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? '#0F172A' : '#FFFFFF';
+};
+
 export default function ScheduleExam() {
-  const { user, refreshUser } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
-  const [categories, setCategories] = useState([]);
-  const [catLoading, setCatLoading] = useState(true);
-  const [catError, setCatError] = useState(false);
-  const [config, setConfig] = useState({ examId: 'jee', difficulty: 'Medium', numQ: 0, lang: 'en', scheduleNow: true, scheduledAt: '' });
-  const [loading, setLoading] = useState(false);
-  const set = (k, v) => setConfig(c => ({ ...c, [k]: v }));
 
-  // Kept free of any synchronous setState so the mount effect below can call it
-  // directly — the retry button resets catLoading/catError itself first.
-  const fetchCategories = () => examAPI.categories().then(r => { setCategories(r.data.categories); setCatLoading(false); })
-    .catch(() => { setCatError(true); setCatLoading(false); toast.error('Could not load exam list. Please retry.'); });
+  const [categories, setCategories] = useState(null);   // null = not loaded yet
+  const [catError, setCatError] = useState(null);       // 'offline' | 'failed'
+  const [examId, setExamId] = useState(() => user?.target_exams?.[0] || 'jee');
+  const [difficulty, setDifficulty] = useState('Medium');
+  const [lang, setLang] = useState('en');
+  const [picker, setPicker] = useState(false);
+  const [later, setLater] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [scheduling, setScheduling] = useState(false);
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
 
-  useEffect(() => { fetchCategories(); }, []);
-
-  const retryCategories = () => { setCatLoading(true); setCatError(false); fetchCategories(); };
-
-  const exam = categories.find(e => e.id === config.examId);
-  const totalQ = exam?.total_questions || 75;
-
-  const handleStart = async () => {
-    if ((user?.tests_remaining || 0) <= 0) { toast.error('No tests remaining. Please upgrade.'); return; }
-    setLoading(true);
-    const toastId = toast.loading('Generating your exam with AI...');
-    try {
-      const schedRes = await examAPI.schedule({
-        exam_category_id: config.examId,
-        difficulty: config.difficulty,
-        num_questions: config.numQ || totalQ,
-        language: config.lang,
-        scheduled_at: new Date().toISOString(),
-      });
-      const scheduledId = schedRes.data.scheduled_exam.id;
-      const startRes = await examAPI.start(scheduledId);
-      await refreshUser();
-      navigate('/exam', { state: openExamState(startRes.data) });
-    } catch (err) {
-      const msg = err.response?.data?.error;
-      if (err.response?.status === 403) toast.error('No tests remaining. Please buy a plan to continue.');
-      else toast.error(msg || 'Failed to generate exam. Please try again.');
-    }
-    toast.dismiss(toastId);
-    setLoading(false);
+  const loadCategories = () => {
+    setCatError(null);
+    examAPI.categories()
+      .then(r => setCategories(r.data.categories || []))
+      .catch(() => { setCategories([]); setCatError(navigator.onLine === false ? 'offline' : 'failed'); });
   };
 
-  const handleSchedule = async () => {
-    if (!config.scheduledAt) { toast.error('Pick a date and time'); return; }
+  useEffect(() => { loadCategories(); }, []);
+
+  useEffect(() => {
+    const up = () => { setOnline(true); if (catError === 'offline') loadCategories(); };
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, [catError]);
+
+  const exam = useMemo(() => (categories || []).find(e => e.id === examId), [categories, examId]);
+  const testsLeft = user?.tests_remaining ?? 0;
+  const loading = categories === null;
+
+  // The exam the user last chose may not exist in the list the server returned.
+  // Falling back keeps the row from rendering as a blank card.
+  useEffect(() => {
+    if (categories?.length && !categories.some(e => e.id === examId)) setExamId(categories[0].id);
+  }, [categories]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const blocked = !online || loading || !exam || testsLeft <= 0;
+
+  const generate = () => {
+    if (blocked) return;
+    // The paper is created on the next screen, which owns the whole wait and
+    // every one of its failure modes. Nothing is posted from here.
+    navigate('/generating', {
+      state: {
+        examId,
+        examName: exam.name,
+        difficulty,
+        language: lang,
+        sections: exam.sections || [],
+        durationMinutes: exam.duration_minutes,
+      },
+    });
+  };
+
+  const scheduleLater = async () => {
+    if (!scheduledAt) { toast.error('Pick a date and time'); return; }
+    const when = new Date(scheduledAt);
+    if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) { toast.error('Pick a time in the future'); return; }
+    setScheduling(true);
     try {
       await examAPI.schedule({
-        exam_category_id: config.examId,
-        difficulty: config.difficulty,
-        num_questions: config.numQ || totalQ,
-        language: config.lang,
-        scheduled_at: new Date(config.scheduledAt).toISOString(),
+        exam_category_id: examId,
+        difficulty,
+        // Sent for completeness; the server sets the real size (see the note above).
+        num_questions: TEST_MODE_CAP,
+        language: lang,
+        scheduled_at: when.toISOString(),
       });
-      toast.success('📅 Exam scheduled! Reminder will be sent 30 mins before.');
+      toast.success('Scheduled. We will remind you before it starts.');
       navigate('/dashboard');
-    } catch (err) { toast.error(err.response?.data?.error || 'Could not schedule exam. Please try again.'); }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not schedule this test.');
+    }
+    setScheduling(false);
   };
 
-  if (loading) return (
-    <div className="loading-center" style={{ height: '100vh' }}>
-      <div className="spinner" style={{ width: 60, height: 60 }} />
-      <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>AI GENERATING YOUR EXAM</div>
-      <div className="text-muted">ParikshaPro AI is creating unique questions for {exam?.name}...</div>
-    </div>
-  );
-
   return (
-    <div className="page-container">
-      <div className="mb-24"><div className="page-title">SCHEDULE EXAM</div><div className="page-sub">AI generates a unique paper every time • Never repeats</div></div>
+    <div className="cs-screen">
+      <header className="cs-head">
+        {/* navigate(-1) leaves the app when this was the first screen in the
+            history stack — a deep link, or a push notification. */}
+        <button type="button" className="cs-back" aria-label="Go back" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/dashboard', { replace: true }))}>
+          <ChevronLeft size={24} strokeWidth={2} />
+        </button>
+        <div className="cs-title">Create a test</div>
+      </header>
 
-      {/* Exam selector */}
-      <div className="card mb-16">
-        <div className="bold mb-16">📚 Choose Exam</div>
-        {catLoading ? (
-          <div className="loading-center" style={{ padding: 24, minHeight: 0 }}><div className="spinner" /></div>
-        ) : categories.length === 0 ? (
-          <div className="text-center" style={{ padding: '24px 0' }}>
-            <div className="text-muted mb-12">{catError ? 'Could not load exams. Check your connection and try again.' : 'No exams available right now.'}</div>
-            <button className="btn btn-secondary btn-sm" onClick={retryCategories}>🔄 Retry</button>
-          </div>
-        ) : (
-          <div className="grid-auto">
-            {categories.map(e => {
-              const color = EXAM_COLORS[e.id] || '#7070a0';
-              return (
-                <div key={e.id} className="card card-sm card-hover" style={{ border: config.examId === e.id ? `2px solid ${color}` : '1px solid var(--border)', background: config.examId === e.id ? `${color}10` : 'var(--surface2)' }} onClick={() => set('examId', e.id)}>
-                  <div style={{ fontSize: 28, marginBottom: 8 }}>{EXAM_ICONS[e.id] || '📝'}</div>
-                  <div className="bold text-sm">{e.name}</div>
-                  <div className="text-muted text-xs mt-4">{e.total_questions}Q • {e.duration_minutes}min</div>
-                </div>
-              );
-            })}
+      <div className="cs-body">
+        {!online && (
+          <div className="cs-banner warn" role="status">
+            <WifiOff size={18} />
+            <div className="cs-banner-body">You are offline. A test can only be generated with a connection.</div>
           </div>
         )}
-      </div>
 
-      {/* Config */}
-      <div className="card mb-16">
-        <div className="bold mb-16">⚙️ Configure</div>
-        <div className="grid-3">
-          <div className="form-group">
-            <label className="label">Difficulty</label>
-            <select className="input select" value={config.difficulty} onChange={e => set('difficulty', e.target.value)}>
-              {['Easy', 'Medium', 'Hard', 'AI-Based'].map(d => <option key={d}>{d}</option>)}
-            </select>
+        {catError === 'failed' && (
+          <div className="cs-banner bad" role="alert">
+            <TriangleAlert size={18} />
+            <div className="cs-banner-body">
+              Could not load the exam list.
+              <button type="button" className="cs-banner-retry" onClick={loadCategories}>Retry</button>
+            </div>
           </div>
-          <div className="form-group">
-            <label className="label">Questions</label>
-            <select className="input select" value={config.numQ} onChange={e => set('numQ', parseInt(e.target.value))}>
-              <option value={0}>Full Paper ({totalQ}Q) — capped at {TEST_MODE_CAP}Q for now</option>
-              <option value={15} disabled={TEST_MODE_CAP !== 15}>Mini (15Q){TEST_MODE_CAP !== 15 ? ' — unavailable right now' : ''}</option>
-              <option value={30} disabled={TEST_MODE_CAP !== 30}>Half (30Q){TEST_MODE_CAP !== 30 ? ' — unavailable right now' : ''}</option>
-            </select>
+        )}
+
+        {testsLeft <= 0 && (
+          <div className="cs-banner warn" role="status">
+            <TriangleAlert size={18} />
+            <div className="cs-banner-body">
+              No tests left on your plan.
+              <button type="button" className="cs-banner-retry" onClick={() => navigate('/billing')}>See plans</button>
+            </div>
           </div>
-          {MULTI_LANGUAGE && (
-            <div className="form-group">
-              <label className="label">Language</label>
-              <select className="input select" value={config.lang} onChange={e => set('lang', e.target.value)}>
-                <option value="en">English</option>
-                <option value="hi">Hindi + English</option>
-              </select>
+        )}
+
+        {/* ── Exam ─────────────────────────────────────────────────────────── */}
+        <section>
+          <div className="cs-label">Exam</div>
+          {loading ? (
+            <div className="ct-skel ct-skel-shimmer" />
+          ) : !exam ? (
+            <div className="cs-banner">
+              <Info size={18} />
+              <div className="cs-banner-body">No exams are available right now.</div>
+            </div>
+          ) : (
+            <button type="button" className="ct-exam" onClick={() => setPicker(true)}>
+              <span className="ct-exam-badge" style={{ background: EXAM_COLORS[exam.id] || '#64748B', color: onColour(EXAM_COLORS[exam.id]) }}>
+                {initials(exam.name)}
+              </span>
+              <span className="ct-exam-main">
+                <span className="ct-exam-name">{exam.name}</span>
+                <span className="ct-exam-sub">{(exam.sections || []).length} sections · {exam.duration_minutes} min full paper</span>
+              </span>
+              <ChevronRight size={20} className="ct-exam-chev" />
+            </button>
+          )}
+        </section>
+
+        {/* ── Sections (read-only — see the note at the top of this file) ───── */}
+        {exam?.sections?.length > 0 && (
+          <section>
+            <div className="cs-label">Sections in this paper</div>
+            <div className="ct-chips">
+              {exam.sections.map(s => (
+                <span key={s.name} className="ct-chip">
+                  <span className="ct-chip-dot" style={{ background: subjectColour(s.name) }} />
+                  {s.name}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ── Difficulty ───────────────────────────────────────────────────── */}
+        <section>
+          <div className="cs-label">Difficulty</div>
+          <div className="ct-pills">
+            {DIFFICULTIES.map(d => (
+              <button
+                key={d.value}
+                type="button"
+                className="ct-pill"
+                aria-pressed={difficulty === d.value}
+                onClick={() => setDifficulty(d.value)}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+          {difficulty === 'AI-Based' && (
+            <div className="cs-label" style={{ marginTop: 'var(--s2)', marginBottom: 0, color: 'var(--ink-3)', fontWeight: 'var(--w-reg)' }}>
+              Picked from your last five attempts in this exam.
             </div>
           )}
+        </section>
+
+        {MULTI_LANGUAGE && (
+          <section>
+            <div className="cs-label">Language</div>
+            <div className="ct-pills">
+              {[{ value: 'en', label: 'English' }, { value: 'hi', label: 'Hindi + English' }].map(l => (
+                <button key={l.value} type="button" className="ct-pill" aria-pressed={lang === l.value} onClick={() => setLang(l.value)}>
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ── Info panel ───────────────────────────────────────────────────── */}
+        <div className="ct-info">
+          <Info size={18} />
+          <div>
+            <div className="ct-info-title">AI-generated</div>
+            <p>Fresh questions based on your selected exam &amp; difficulty.</p>
+            <p>
+              Paper size is set by the server while the app is in test mode — about {TEST_MODE_CAP} questions.
+              You will see the exact paper before the timer starts.
+            </p>
+            <p>Estimated generation: ~30 sec</p>
+          </div>
         </div>
-        <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)' }}>
-          📋 {exam?.name} • {TEST_MODE_CAP}Q will be generated (capped while test mode is on) • {exam?.duration_minutes}min • +{exam?.marking_scheme?.correct}/‑{Math.abs(exam?.marking_scheme?.wrong || 0)} marking
-        </div>
+
+        {later && (
+          <section className="ct-when">
+            <div className="cs-label">Start at</div>
+            <input
+              type="datetime-local"
+              value={scheduledAt}
+              min={new Date(Date.now() + 60000).toISOString().slice(0, 16)}
+              onChange={e => setScheduledAt(e.target.value)}
+            />
+            <button type="button" className="cs-btn cs-btn-ghost" disabled={scheduling || !online} onClick={scheduleLater}>
+              <CalendarClock size={18} />
+              {scheduling ? 'Scheduling…' : 'Schedule it'}
+            </button>
+          </section>
+        )}
       </div>
 
-      {/* When */}
-      <div className="card mb-16">
-        <div className="bold mb-16">📅 When?</div>
-        <div className="tabs">
-          <button className={`tab ${config.scheduleNow ? 'active' : ''}`} onClick={() => set('scheduleNow', true)}>▶ Start Now</button>
-          <button className={`tab ${!config.scheduleNow ? 'active' : ''}`} onClick={() => set('scheduleNow', false)}>📅 Schedule Later</button>
-        </div>
-        {!config.scheduleNow && (
-          <div className="form-group">
-            <label className="label">Pick Date & Time</label>
-            <input className="input" type="datetime-local" value={config.scheduledAt} onChange={e => set('scheduledAt', e.target.value)} min={new Date().toISOString().slice(0, 16)} />
+      <footer className="cs-foot">
+        <button type="button" className="cs-btn cs-btn-primary" disabled={blocked} onClick={generate}>
+          Generate Test <ChevronRight size={18} />
+        </button>
+        <button type="button" className="cs-textbtn" onClick={() => setLater(v => !v)}>
+          {later ? 'Cancel scheduling' : 'Schedule for later instead'}
+        </button>
+      </footer>
+
+      {picker && (
+        <div className="ct-sheet-scrim" role="dialog" aria-modal="true" aria-label="Choose an exam" onClick={() => setPicker(false)}>
+          <div className="ct-sheet" onClick={e => e.stopPropagation()}>
+            <div className="ct-sheet-head">
+              <div className="ct-sheet-title">Choose an exam</div>
+              <button type="button" className="ct-sheet-close" aria-label="Close" onClick={() => setPicker(false)}>
+                <X size={22} />
+              </button>
+            </div>
+            <div className="ct-sheet-list">
+              {(categories || []).map(e => (
+                <button
+                  key={e.id}
+                  type="button"
+                  className="ct-sheet-row"
+                  aria-current={e.id === examId ? 'true' : undefined}
+                  onClick={() => { setExamId(e.id); setPicker(false); }}
+                >
+                  <span className="ct-exam-badge" style={{ background: EXAM_COLORS[e.id] || '#64748B', color: onColour(EXAM_COLORS[e.id]) }}>{initials(e.name)}</span>
+                  <span className="ct-exam-main">
+                    <span className="ct-exam-name">{e.name}</span>
+                    <span className="ct-exam-sub">{(e.sections || []).map(s => s.name).join(' · ')}</span>
+                  </span>
+                  {e.id === examId && <Check size={20} className="ct-sheet-tick" />}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
-        <div className="flex gap-12">
-          {config.scheduleNow ? (
-            <button className="btn btn-primary btn-lg" onClick={handleStart} disabled={(user?.tests_remaining || 0) <= 0}>
-              🚀 Generate & Start ({user?.tests_remaining || 0} tests left)
-            </button>
-          ) : (
-            <button className="btn btn-primary" onClick={handleSchedule}>📅 Schedule Exam</button>
-          )}
-          {(user?.tests_remaining || 0) <= 0 && (
-            <button className="btn btn-secondary" onClick={() => navigate('/billing')}>Buy Tests →</button>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
