@@ -228,42 +228,38 @@ const startServer = async () => {
     // Off by default on a sleeping test instance (ENABLE_CRON=false) so it
     // never fires reminder emails at real users.
     const cronEnabled = process.env.ENABLE_CRON !== 'false';
-    const schedule = (expr, fn) => { if (cronEnabled) cron.schedule(expr, fn); };
+    const schedule = (expr, fn, opts) => { if (cronEnabled) cron.schedule(expr, fn, opts); };
     console.log(cronEnabled ? '⏱️  Cron jobs enabled' : '⏸️  Cron jobs disabled (ENABLE_CRON=false)');
 
-    // Check scheduled exams every 5 minutes
+    // Exam reminders (T-24h, 1h, 30m, 15m, 1m) and the status sweeps, every 5
+    // minutes. The reminder logic and its once-per-tier guard live in
+    // utils/notifyJobs.js; it runs first so it still sees 'pending' exams.
     schedule('*/5 * * * *', async () => {
       try {
-        const { ScheduledExam, User } = require('./models');
-        const { notify } = require('./utils/notify');
+        const { ScheduledExam } = require('./models');
+        const { Op } = require('sequelize');
         const now = new Date();
-        const thirtyMinsFromNow = new Date(now.getTime() + 30 * 60 * 1000);
-
-        // Send reminders for exams starting in 30 mins
-        const upcoming = await ScheduledExam.findAll({
-          where: {
-            status: 'pending',
-            scheduled_at: { [require('sequelize').Op.between]: [now, thirtyMinsFromNow] },
-          },
-        });
-
-        for (const exam of upcoming) {
-          const user = await User.findByPk(exam.user_id);
-          if (user) {
-            const EXAM_NAMES = { jee: 'JEE Main', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC' };
-            await notify({ user_id: user.id, type: 'exam_reminder', title: '⏰ Exam starting in 30 minutes!', body: `Your ${EXAM_NAMES[exam.exam_category_id] || 'mock test'} starts at ${new Date(exam.scheduled_at).toLocaleTimeString('en-IN')}`, metadata: { scheduled_exam_id: exam.id } });
-            const { sendMail, emailTemplates } = require('./utils/email');
-            await sendMail({ to: user.email, ...emailTemplates.examReminder(user.name, EXAM_NAMES[exam.exam_category_id] || 'Mock Test', exam.scheduled_at) });
-          }
-        }
+        await require('./utils/notifyJobs').runReminders().catch(e => console.error('[cron] reminders:', e.message)); // a reminder failure must not skip the sweeps below
 
         // Mark overdue pending exams as active (past scheduled time)
-        await ScheduledExam.update({ status: 'active' }, { where: { status: 'pending', scheduled_at: { [require('sequelize').Op.lte]: now } } });
+        await ScheduledExam.update({ status: 'active' }, { where: { status: 'pending', scheduled_at: { [Op.lte]: now } } });
 
         // Expire exams past grace window
-        await ScheduledExam.update({ status: 'expired' }, { where: { status: 'active', expires_at: { [require('sequelize').Op.lt]: now } } });
+        await ScheduledExam.update({ status: 'expired' }, { where: { status: 'active', expires_at: { [Op.lt]: now } } });
       } catch (e) { console.error('Cron error:', e.message); }
     });
+
+    // Nudge a student who walked out of a test with time still on the clock. Own
+    // job so a failure here cannot stop the reminders or the status sweeps.
+    schedule('*/5 * * * *', async () => {
+      try { await require('./utils/notifyJobs').runUnfinishedNudge(); } catch (e) { console.error('[cron] unfinished nudge:', e.message); }
+    });
+
+    // Plan ending within 3 days, once per expiry date. Daily at 10:00 IST, not
+    // hourly - nobody wants this at 3am.
+    schedule('0 10 * * *', async () => {
+      try { await require('./utils/notifyJobs').runPlanExpiry(); } catch (e) { console.error('[cron] plan expiry:', e.message); }
+    }, { timezone: 'Asia/Kolkata' });
 
     // Purge expired question cache rows every hour
     schedule('0 * * * *', async () => {

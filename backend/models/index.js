@@ -203,7 +203,7 @@ const ForumReply = sequelize.define('ForumReply', {
 const Notification = sequelize.define('Notification', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   user_id: { type: DataTypes.UUID, allowNull: false },
-  type: { type: DataTypes.ENUM('exam_reminder', 'result_ready', 'contest_result', 'plan_expiry', 'referral_bonus', 'badge_earned', 'system'), defaultValue: 'system' },
+  type: { type: DataTypes.ENUM('exam_reminder', 'result_ready', 'contest_result', 'plan_expiry', 'referral_bonus', 'badge_earned', 'system', 'exam_ready', 'test_unfinished'), defaultValue: 'system' },
   title: { type: DataTypes.STRING(200) },
   body: { type: DataTypes.TEXT },
   is_read: { type: DataTypes.BOOLEAN, defaultValue: false },

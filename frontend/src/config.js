@@ -25,6 +25,15 @@ export function notificationDestination(type, metadata = {}) {
     case 'system':
       // Forum replies are sent as 'system' with the post id attached
       return metadata.post_id ? '/forum' : '/notifications';
+    case 'exam_ready':
+    case 'test_unfinished': {
+      // Both open the test itself: TestInstructions calls POST /exams/:id/start
+      // with this id, which hands back the generated paper (exam_ready) or the
+      // saved in-progress attempt with its answers (test_unfinished). Shape-
+      // checked for the same open-redirect reason as result_ready above.
+      const id = String(metadata.scheduled_exam_id || '');
+      return /^[0-9a-f-]{36}$/i.test(id) ? `/test-instructions?exam=${id}` : '/dashboard';
+    }
     case 'exam_reminder':
       return '/dashboard';
     case 'contest_result':

@@ -34,7 +34,7 @@ const range = (values) => {
 
 export default function TestInstructions() {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
 
   const [start, setStart] = useState(state?.start || null);
   const [error, setError] = useState(null);
@@ -59,7 +59,9 @@ export default function TestInstructions() {
 
   useEffect(() => {
     if (state?.start) return;
-    const pending = readPending();
+    // ?exam=<scheduled exam id> is how a push (exam_ready / test_unfinished) opens a test on a cold start.
+    const fromLink = new URLSearchParams(search).get('exam');
+    const pending = /^[0-9a-f-]{36}$/i.test(fromLink || '') ? { id: fromLink } : readPending();
     if (!pending?.id) navigate('/schedule', { replace: true });
     else recover(pending.id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

@@ -232,6 +232,31 @@ Private key aur client email kabhi response mein nahi aate. `token_exchange` aur
 `error` strings hain; `error` Google ka apna jawab hai, 300 chars par capped, aur
 agar usme kabhi credential material dikhe to use redact kar diya jaata hai.
 
+### Pending schema changes — ek hi `DB_SYNC=alter` mein nipta lo
+
+Production `DB_SYNC=none` par chalta hai, to naye columns apne aap nahi bante.
+Abhi do cheezein queue mein hain. **Deploy se pehle** ek baar `DB_SYNC=alter`
+chala lo, logs mein `✅ Tables synced (alter)` dekho, phir wapas `none` kar do.
+
+| Kya | Kyun zaroori hai | Kahan se aaya |
+|---|---|---|
+| `usage_counters` table | Bina iske pehla `POST /exams/:id/start` hi 500 dega — har user ke liye, hamesha ke liye | AI quota (PR #8) |
+| `notifications.type` enum mein `exam_ready` aur `test_unfinished` | In do notifications ka insert fail hoga. `/start` phir bhi chalega (error catch hota hai), par "paper ready" push kabhi nahi jaayega | Push notification coverage |
+
+Enum wala sirf TiDB/MySQL par manually bhi ho sakta hai:
+
+```sql
+ALTER TABLE notifications MODIFY COLUMN type
+  ENUM('exam_reminder','result_ready','contest_result','plan_expiry',
+       'referral_bonus','badge_earned','system','exam_ready','test_unfinished')
+  DEFAULT 'system';
+```
+
+Purani rows ko kuch nahi hota, backfill ki zaroorat nahi.
+
+Boot par server khud `[schema] Table for UsageCounter is missing` log karta hai,
+to galti turant dikh jaayegi.
+
 ## Troubleshooting
 
 | Symptom | Wajah |
