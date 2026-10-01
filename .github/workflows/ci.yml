@@ -45,6 +45,11 @@ jobs:
         env:
           VITE_API_URL: https://example.invalid/api
 
+      # The APK workflow only runs on push to master, so a broken Android
+      # resource is invisible until after the merge. It has cost us two builds.
+      - name: Android resources are well-formed XML
+        run: python3 .github/scripts/check-android-xml.py
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
