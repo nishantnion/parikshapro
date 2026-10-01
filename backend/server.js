@@ -192,7 +192,14 @@ if (process.env.SERVE_FRONTEND === 'true') {
 // ── ERROR HANDLER ─────────────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
   console.error(err.stack);
-  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  // Anything that reaches here is unhandled, so err.message is whatever the
+  // driver or a library produced — a Sequelize failure names the host, the
+  // table or the column. The route handlers were cleaned up for this; the
+  // handler underneath them was not. A deliberate err.status (a 4xx thrown on
+  // purpose) still carries its own message, since that one was written for a
+  // user to read.
+  const deliberate = err.status && err.status < 500;
+  res.status(err.status || 500).json({ error: deliberate ? err.message : 'Something went wrong' });
 });
 
 // ── DATABASE CONNECT & START ──────────────────────────────────────────────────
