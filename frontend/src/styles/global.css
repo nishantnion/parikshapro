@@ -127,12 +127,17 @@ body {
 .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
 /* Buttons */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; border: none; transition: all .2s; font-family: 'DM Sans', sans-serif; text-decoration: none; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 10px 20px; border-radius: var(--rad); font-size: var(--f-body); font-weight: var(--w-semi); cursor: pointer; border: none; transition: background .15s, transform .1s; font-family: 'DM Sans', sans-serif; text-decoration: none; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
-.btn-primary { background: var(--accent); color: #000; border: 1px solid transparent; }
-.btn-primary:hover:not(:disabled) { background: #ffcc40; transform: translateY(-1px); }
-.btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
-.btn-secondary:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+/* White on blue. This said `color: #000` — correct against the old amber
+   accent, unreadable the moment the accent became blue, and it is the button
+   on nearly every pre-redesign screen. */
+.btn-primary { background: var(--blue); color: var(--blue-ink); border: 1px solid transparent; }
+.btn-primary:hover:not(:disabled) { background: var(--blue-press); }
+.btn-primary:active:not(:disabled) { background: var(--blue-press); }
+.btn-secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.btn-secondary:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+.btn-secondary:active:not(:disabled) { background: var(--card-2); }
 .btn-danger { background: rgba(255,71,87,0.1); color: var(--red); border: 1px solid rgba(255,71,87,0.3); }
 .btn-danger:hover:not(:disabled) { background: rgba(255,71,87,0.2); }
 .btn-ghost { background: transparent; color: var(--muted); }
