@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The P mark on its rounded blue tile, as a vector so it stays sharp at every
+     density and needs no PNG generation step. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M30,0 L90,0 A30,30 0 0 1 120,30 L120,90 A30,30 0 0 1 90,120 L30,120 A30,30 0 0 1 0,90 L0,30 A30,30 0 0 1 30,0 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="13"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M42,90 L42,30 L70,30 A22,22 0 0 1 70,74 L42,74" />
+</vector>

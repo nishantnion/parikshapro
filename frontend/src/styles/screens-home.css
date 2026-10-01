@@ -248,3 +248,31 @@
   .ui-sk, .ui-spin { animation: none; }
   .ui-btn:active, .ui-btn-outline:active, .hm-resume:active, .tt-create:active { transform: none; }
 }
+
+/* "Start here" — the new-account state. Four live entry points, not a drawing
+   of an empty box. Replaced by real activity as soon as there is any. */
+.hm-start { list-style: none; margin: 0; padding: 0; }
+.hm-start li + li { border-top: 1px solid var(--line); }
+
+.hm-start-row {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left;
+  min-height: 64px; padding: var(--s3) 0;
+  border: none; background: none; cursor: pointer; font: inherit; color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.hm-start-row:active { background: var(--card-2); }
+
+.hm-start-icon {
+  flex-shrink: 0; width: 40px; height: 40px; border-radius: var(--rad);
+  display: grid; place-items: center;
+  background: var(--blue-soft); color: var(--blue);
+}
+.hm-start-text { flex: 1; min-width: 0; display: block; }
+.hm-start-title { display: block; font-size: var(--f-body); font-weight: var(--w-semi); }
+.hm-start-sub { display: block; font-size: var(--f-sub); color: var(--ink-3); line-height: 1.45; margin-top: 2px; }
+.hm-start-chev { color: var(--ink-faint); flex-shrink: 0; }
+
+.hm-start-foot {
+  margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line);
+  font-size: var(--f-sub); color: var(--ink-3); line-height: 1.5;
+}

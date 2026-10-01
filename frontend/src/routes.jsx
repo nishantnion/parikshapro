@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from './hooks/useAuth';
 import AppLayout from './shell/AppLayout';
@@ -43,6 +43,7 @@ const Analysis      = lazy(() => import('./pages/Analysis'));
 const Generating       = lazy(() => import('./pages/Generating'));
 const TestInstructions = lazy(() => import('./pages/TestInstructions'));
 const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
+const Welcome          = lazy(() => import('./pages/Welcome'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
 
@@ -60,10 +61,22 @@ function Splash() {
   );
 }
 
+// Has this account been through first-run onboarding on this device? Local
+// only for now — see the note in pages/Welcome.jsx about the missing column.
+const seenOnboarding = () => {
+  try { return localStorage.getItem('pp_onboarded') === '1'; } catch { return true; }
+};
+
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
   if (loading) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
+  // A brand-new account lands on /welcome once. Never from inside a live exam,
+  // and never from /welcome itself, which would loop.
+  if (!seenOnboarding() && pathname !== '/welcome' && pathname !== '/exam') {
+    return <Navigate to="/welcome" replace />;
+  }
   return children;
 }
 
@@ -113,6 +126,9 @@ export default function AppRoutes() {
         {/* The generation flow owns the whole viewport — a tab bar under a
             screen that is mid-way through spending the student's test credit
             is an invitation to walk away from it. */}
+        {/* No shell: onboarding is full-screen, and its own back handling
+            must not compete with a tab bar. */}
+        <Route path="/welcome" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
         <Route path="/generating" element={<ProtectedRoute><Generating /></ProtectedRoute>} />
         <Route path="/test-instructions" element={<ProtectedRoute><TestInstructions /></ProtectedRoute>} />
 

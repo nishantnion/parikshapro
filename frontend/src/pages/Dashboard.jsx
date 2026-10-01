@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
@@ -292,14 +292,66 @@ export default function Dashboard() {
           </section>
         )}
 
+        {/* A brand-new account has no attempts and nothing scheduled, so without
+            this the home screen is a greeting, one button and a lot of nothing.
+            It shows what the app can actually do — and only things that really
+            work for a free account today, each as a live entry point rather
+            than a description. It disappears the moment there is real activity
+            to show instead. */}
         {data && attempts.length === 0 && (
-          <div className="ui-card">
-            <div className="ui-state">
-              <div className="ui-state-icon"><ClipboardList size={24} strokeWidth={1.8} /></div>
-              <div className="ui-state-title">No tests yet</div>
-              <div className="ui-state-sub">Your first paper takes about 30 seconds to generate. Your progress will show up here.</div>
+          <section className="ui-card" aria-label="Start here">
+            <div className="ui-card-title">Start here</div>
+
+            <ul className="hm-start">
+              <li>
+                <button type="button" className="hm-start-row" onClick={() => navigate('/schedule')}>
+                  <span className="hm-start-icon"><ClipboardList size={20} strokeWidth={1.8} /></span>
+                  <span className="hm-start-text">
+                    <span className="hm-start-title">Take a mock test</span>
+                    <span className="hm-start-sub">
+                      A fresh paper in about 30 seconds, scored the way your real exam scores it
+                      {testsLeft > 0 ? ` · ${testsLeft} free left` : ''}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="hm-start-chev" />
+                </button>
+              </li>
+              <li>
+                <button type="button" className="hm-start-row" onClick={() => navigate('/ai-tutor')}>
+                  <span className="hm-start-icon"><Sparkles size={20} strokeWidth={1.8} /></span>
+                  <span className="hm-start-text">
+                    <span className="hm-start-title">Ask the AI tutor</span>
+                    <span className="hm-start-sub">Any doubt, any subject. Free, and it does not use a test.</span>
+                  </span>
+                  <ChevronRight size={18} className="hm-start-chev" />
+                </button>
+              </li>
+              <li>
+                <button type="button" className="hm-start-row" onClick={() => navigate('/study')}>
+                  <span className="hm-start-icon"><BookOpen size={20} strokeWidth={1.8} /></span>
+                  <span className="hm-start-text">
+                    <span className="hm-start-title">Study notes on any topic</span>
+                    <span className="hm-start-sub">Name a topic and get a summary, the formulas and practice questions.</span>
+                  </span>
+                  <ChevronRight size={18} className="hm-start-chev" />
+                </button>
+              </li>
+              <li>
+                <button type="button" className="hm-start-row" onClick={() => navigate('/forum')}>
+                  <span className="hm-start-icon"><MessagesSquare size={20} strokeWidth={1.8} /></span>
+                  <span className="hm-start-text">
+                    <span className="hm-start-title">Community</span>
+                    <span className="hm-start-sub">Ask other aspirants, or answer one.</span>
+                  </span>
+                  <ChevronRight size={18} className="hm-start-chev" />
+                </button>
+              </li>
+            </ul>
+
+            <div className="hm-start-foot">
+              Your scores, weak topics and progress appear here once you finish your first test.
             </div>
-          </div>
+          </section>
         )}
 
         {data && attempts.length > 0 && (

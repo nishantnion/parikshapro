@@ -13,12 +13,14 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <!-- The app is dark-themed: paint both system bars to match, natively,
-             so they are already right at launch instead of flashing white. -->
+        <!-- The app surface is light now, so the bars are painted to match it
+             and the icons are flipped to dark. Left as they were, a near black
+             status bar with light icons sat above a white screen, which is the
+             first thing a student sees. -->
         <item name="android:statusBarColor">@color/appBackground</item>
         <item name="android:navigationBarColor">@color/appBackground</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 
 
