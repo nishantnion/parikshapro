@@ -226,6 +226,16 @@ const QuestionCache = sequelize.define('QuestionCache', {
   expires_at: { type: DataTypes.DATE, allowNull: false },
 }, { tableName: 'question_cache' });
 
+// ── APP SETTING ───────────────────────────────────────────────────────────────
+// Runtime flags the founder flips with one SQL statement, no redeploy. Read
+// through utils/settings.js, which caches for 60s and fails closed.
+//
+//   UPDATE app_settings SET value = 'true' WHERE `key` = 'contests_enabled';
+const AppSetting = sequelize.define('AppSetting', {
+  key: { type: DataTypes.STRING(64), primaryKey: true },
+  value: { type: DataTypes.STRING(255), allowNull: false },
+}, { tableName: 'app_settings' });
+
 // ── DEVICE TOKEN ──────────────────────────────────────────────────────────────
 // One row per registered device. A token belongs to exactly one user — a
 // re-register under a different user (shared phone) MOVES the row rather than
@@ -292,5 +302,6 @@ module.exports = {
   sequelize, User, ExamCategory, ScheduledExam, GeneratedExam,
   ExamAttempt, Contest, ContestEnrollment, Subscription, Transaction,
   Referral, StudyNote, ForumPost, ForumReply, Notification, UserBadge, ForumVote, QuestionCache,
+  AppSetting,
   DeviceToken
 };

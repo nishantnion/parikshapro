@@ -254,6 +254,18 @@ ALTER TABLE notifications MODIFY COLUMN type
 
 Purani rows ko kuch nahi hota, backfill ki zaroorat nahi.
 
+**`app_settings` — contests ka switch.** Naya table, `key` primary key. Table banne ke baad:
+
+```sql
+INSERT INTO app_settings (`key`, `value`) VALUES ('contests_enabled', 'false');
+-- jab contests live karne ho:
+UPDATE app_settings SET value = 'true' WHERE `key` = 'contests_enabled';
+```
+
+Flag 60 second mein asar karta hai, redeploy nahi chahiye. Row na ho ya DB na
+mile to server **band** maanta hai — kabhi galti se contest live nahi hota.
+Band hone par: list khaali, har contest id 404, aur contest ki payment 403.
+
 Boot par server khud `[schema] Table for UsageCounter is missing` log karta hai,
 to galti turant dikh jaayegi.
 

@@ -132,17 +132,23 @@ export default function AppRoutes() {
         <Route path="/generating" element={<ProtectedRoute><Generating /></ProtectedRoute>} />
         <Route path="/test-instructions" element={<ProtectedRoute><TestInstructions /></ProtectedRoute>} />
 
-        {/* Not registered at all in the APK (docs/app-scope-mobile.md §1).
-            Contests cannot be played — no endpoint serves a contest paper or
-            records a score — and Billing cannot transact. Shipping either as a
-            dead end is worse than not shipping it. Admin is an audience of one
-            with a laptop. On web they stay exactly as they were. */}
-        {!IS_NATIVE && <Route path="/contests" element={page(<Contests />)} />}
+        {/* Contests are registered everywhere now. Removing the route was my
+            call and it was the wrong one — the founder had asked for a flag he
+            controls, not a deletion. The switch is `contests_enabled` in
+            app_settings (docs/contest-design.md §2): while it is off the API
+            returns an empty list, every contest id 404s, and the enrollment
+            payment path refuses, so nobody can be charged for something that
+            cannot yet be played. The entry point is hidden by the flag, not by
+            the build. */}
+        <Route path="/contests" element={page(<Contests />)} />
         {/* Billing stays in the APK. Cutting it was my call and it was the wrong
             one: without it there is no way to buy anything from the app at all,
             which is worse than a page that currently says a plan cannot be
             activated. */}
         <Route path="/billing" element={page(<Billing />)} />
+        {/* Admin is the one thing still excluded from the APK, and for a
+            different reason: it was a static import, so every student was
+            downloading seven admin tabs and their chart library. */}
         {!IS_NATIVE && (
           <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
         )}

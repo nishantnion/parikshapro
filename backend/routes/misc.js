@@ -10,6 +10,7 @@ const {
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
+const { contestsEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -50,7 +51,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     });
     const avgScore = attempts.length ? Math.round(attempts.reduce((a, t) => a + t.percentage, 0) / attempts.length) : 0;
     const notifications = await Notification.findAll({ where: { user_id: user.id, is_read: false }, limit: 5, order: [['created_at', 'DESC']] });
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length });
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled() });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -172,6 +173,9 @@ const contestRouter = require('express').Router();
 
 contestRouter.get('/', optionalAuth, async (req, res) => {
   try {
+    // docs/contest-design.md §2. An empty list rather than an error, so the
+    // screen renders its "nothing on right now" state instead of looking broken.
+    if (!(await contestsEnabled())) return res.json({ contests: [] });
     const contests = await Contest.findAll({
       where: { status: { [Op.in]: ['upcoming', 'registration_open', 'live', 'completed'] } },
       order: [['scheduled_at', 'ASC']], limit: 20,
@@ -188,6 +192,7 @@ contestRouter.get('/', optionalAuth, async (req, res) => {
 
 contestRouter.get('/:id', optionalAuth, async (req, res) => {
   try {
+    if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
     const contest = await Contest.findByPk(req.params.id);
     if (!contest) return res.status(404).json({ error: 'Not found' });
     const count = await ContestEnrollment.count({ where: { contest_id: contest.id } });
@@ -199,6 +204,7 @@ contestRouter.get('/:id', optionalAuth, async (req, res) => {
 
 contestRouter.get('/:id/leaderboard', async (req, res) => {
   try {
+    if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
     const enrollments = await ContestEnrollment.findAll({
       where: { contest_id: req.params.id, score: { [Op.ne]: null } },
       include: [{ model: User, attributes: ['name', 'avatar_url'] }],
