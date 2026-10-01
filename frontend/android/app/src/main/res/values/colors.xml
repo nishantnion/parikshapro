@@ -4,8 +4,13 @@
          and the page are one colour. -->
     <color name="appBackground">#0A0A0F</color>
 
-    <!-- Same value as the web app's --accent CSS token (frontend/src/styles/
-         global.css) and the splash spinner colour in capacitor.config.json —
-         used to tint the small icon in the notification shade. -->
+    <!-- Same value as the accent CSS custom property in
+         frontend/src/styles/global.css and the splash spinner colour in
+         capacitor.config.json — used to tint the small icon in the
+         notification shade.
+
+         Do not spell that property with its two leading dashes here. XML
+         forbids the sequence inside a comment, and aapt fails the whole
+         resource merge over it rather than warning. -->
     <color name="notificationAccent">#F7B731</color>
 </resources>
