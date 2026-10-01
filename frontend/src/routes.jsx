@@ -44,6 +44,7 @@ const Generating       = lazy(() => import('./pages/Generating'));
 const TestInstructions = lazy(() => import('./pages/TestInstructions'));
 const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
 const Welcome          = lazy(() => import('./pages/Welcome'));
+const Intro            = lazy(() => import('./pages/Intro'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
 
@@ -67,11 +68,18 @@ const seenOnboarding = () => {
   try { return localStorage.getItem('pp_onboarded') === '1'; } catch { return true; }
 };
 
+// The pre-login intro is for a fresh INSTALL, so it is native-only: someone
+// opening the website to sign in should never be walked through slides first.
+const seenIntro = () => {
+  if (!(IS_NATIVE || forceMobile)) return true;
+  try { return localStorage.getItem('pp_intro_seen') === '1'; } catch { return true; }
+};
+
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
   if (loading) return <Splash />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={seenIntro() ? '/login' : '/intro'} replace />;
   // A brand-new account lands on /welcome once. Never from inside a live exam,
   // and never from /welcome itself, which would loop.
   if (!seenOnboarding() && pathname !== '/welcome' && pathname !== '/exam') {
@@ -103,6 +111,7 @@ export default function AppRoutes() {
   return (
     <Suspense fallback={<Splash />}>
       <Routes>
+        <Route path="/intro" element={<Intro />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />

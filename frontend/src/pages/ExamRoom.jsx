@@ -62,6 +62,14 @@ export default function ExamRoom() {
     session ? Math.max(0, Math.round((session.deadline - Date.now()) / 1000)) : 0);
   const [tabSwitches, setTabSwitches] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  // Set when a submit could not reach the server. The answers are still in the
+  // local store, so this is "not sent yet", never "lost" — and the student is
+  // told so, because a bare error toast reads as the opposite.
+  const [submitFailed, setSubmitFailed] = useState(false);
+  // Frozen the first time a submit is attempted. It used to be computed when the
+  // request was SENT, so a submit that failed offline and was retried an hour
+  // later recorded a one-hour test.
+  const frozenTimeTaken = useRef(null);
   const [submitting, setSubmitting] = useState(false);
   const [antiCheatWarnings, setAntiCheatWarnings] = useState(0);
   const startTime = useRef(session?.startedAt || Date.now());
@@ -179,10 +187,12 @@ export default function ExamRoom() {
     clearInterval(timerRef.current);
     setSubmitting(true);
     try {
-      const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
+      if (frozenTimeTaken.current === null) frozenTimeTaken.current = Math.floor((Date.now() - startTime.current) / 1000);
+      const timeTaken = frozenTimeTaken.current;
       await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
       clearStore();
-      toast.success('✅ Exam submitted!');
+      setSubmitFailed(false);
+      toast.success('Exam submitted');
       navigate(`/results/${attemptId}`, { replace: true });
     } catch (err) {
       const msg = err.response?.data?.error || err.message;
@@ -197,9 +207,12 @@ export default function ExamRoom() {
         navigate(status === 404 ? '/dashboard' : `/results/${attemptId}`, { replace: true });
         return;
       }
-      toast.error('Submission failed: ' + msg);
+      // Network failure, timeout or a 5xx: nothing the student did wrong and
+      // nothing lost. Keep the store (it is the only copy that matters until this
+      // goes through) and say so plainly, with a way to retry and a way out.
+      setSubmitFailed(true);
       setSubmitting(false);
-      if (auto) setShowSubmitModal(true);
+      setShowSubmitModal(true);
     }
   }, [attemptId, navigate]);
 
@@ -431,11 +444,24 @@ export default function ExamRoom() {
               {totalQ - answeredCount > 0 && <div style={{ background: 'rgba(255,71,87,0.08)', border: '1px solid rgba(255,71,87,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--red)' }}>⚠ You have {totalQ - answeredCount} unanswered questions. Once submitted, you cannot go back.</div>}
               {tabSwitches > 0 && <div style={{ marginTop: 10, background: 'rgba(255,140,0,0.08)', border: '1px solid rgba(255,140,0,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#ff8c00' }}>⚠ {tabSwitches} anti-cheat violation(s) recorded.</div>}
             </div>
+            {submitFailed && (
+              <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
+                <strong>Couldn&apos;t reach the server.</strong> Your answers are saved on this phone and nothing is lost.
+                Check your connection and try again — or leave and come back, your test will be waiting on Home.
+              </div>
+            )}
             <div className="flex gap-10">
               <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => handleSubmit(false)} disabled={submitting}>
-                {submitting ? '⏳ Submitting...' : '✅ Yes, Submit'}
+                {submitting ? 'Submitting...' : submitFailed ? 'Try again' : 'Yes, Submit'}
               </button>
-              <button className="btn btn-secondary" onClick={() => setShowSubmitModal(false)} disabled={submitting}>Continue Exam</button>
+              {submitFailed ? (
+                // The store is deliberately NOT cleared here. Home's Resume card
+                // reads it, and reopening a test past its deadline goes straight
+                // to the auto-submit path, which retries.
+                <button className="btn btn-secondary" onClick={() => navigate('/dashboard', { replace: true })} disabled={submitting}>Submit later</button>
+              ) : (
+                <button className="btn btn-secondary" onClick={() => setShowSubmitModal(false)} disabled={submitting}>Continue Exam</button>
+              )}
             </div>
           </div>
         </div>

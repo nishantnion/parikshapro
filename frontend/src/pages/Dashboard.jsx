@@ -404,6 +404,58 @@ export default function Dashboard() {
                 ))}
               </ul>
             </section>
+
+            {/* Once a student has a test behind them, "Start here" is gone — and
+                it was the only place Tutor, Study Notes and Community were
+                reachable from in this shell. The redesign dropped the Learn tab,
+                so without this they simply vanished after the first test. */}
+            <section className="ui-card" aria-label="Learn and practise">
+              <div className="ui-card-title">Learn</div>
+              <ul className="hm-start">
+                <li>
+                  <button type="button" className="hm-start-row" onClick={() => navigate('/ai-tutor')}>
+                    <span className="hm-start-icon"><Sparkles size={20} strokeWidth={1.8} /></span>
+                    <span className="hm-start-text">
+                      <span className="hm-start-title">Ask the AI tutor</span>
+                      <span className="hm-start-sub">Any doubt, any subject</span>
+                    </span>
+                    <ChevronRight size={18} className="hm-start-chev" />
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="hm-start-row" onClick={() => navigate('/study')}>
+                    <span className="hm-start-icon"><BookOpen size={20} strokeWidth={1.8} /></span>
+                    <span className="hm-start-text">
+                      <span className="hm-start-title">Study notes</span>
+                      <span className="hm-start-sub">A summary, formulas and practice questions for any topic</span>
+                    </span>
+                    <ChevronRight size={18} className="hm-start-chev" />
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="hm-start-row" onClick={() => navigate('/forum')}>
+                    <span className="hm-start-icon"><MessagesSquare size={20} strokeWidth={1.8} /></span>
+                    <span className="hm-start-text">
+                      <span className="hm-start-title">Community</span>
+                      <span className="hm-start-sub">Ask other aspirants, or answer one</span>
+                    </span>
+                    <ChevronRight size={18} className="hm-start-chev" />
+                  </button>
+                </li>
+                {data?.contests_enabled && (
+                  <li>
+                    <button type="button" className="hm-start-row" onClick={() => navigate('/contests')}>
+                      <span className="hm-start-icon"><Trophy size={20} strokeWidth={1.8} /></span>
+                      <span className="hm-start-text">
+                        <span className="hm-start-title">Contests</span>
+                        <span className="hm-start-sub">Compete on the same paper</span>
+                      </span>
+                      <ChevronRight size={18} className="hm-start-chev" />
+                    </button>
+                  </li>
+                )}
+              </ul>
+            </section>
           </>
         )}
 

@@ -72,3 +72,10 @@
 @media (min-width: 769px) {
   .wl { max-width: 480px; margin: 0 auto; }
 }
+
+/* Intro slides — the large mark above the headline. */
+.wl-hero {
+  width: 72px; height: 72px; border-radius: var(--rad-xl);
+  display: grid; place-items: center; margin-bottom: var(--s2);
+  background: var(--dark-2); border: 1px solid var(--dark-line); color: var(--blue);
+}
