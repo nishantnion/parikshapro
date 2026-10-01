@@ -21,6 +21,11 @@ const FCM_PRIVATE_KEY = process.env.FCM_PRIVATE_KEY
 const PUSH_CONFIGURED = !!(FCM_PROJECT_ID && FCM_CLIENT_EMAIL && FCM_PRIVATE_KEY);
 if (!PUSH_CONFIGURED) {
   console.log('[push] FCM_PROJECT_ID / FCM_CLIENT_EMAIL / FCM_PRIVATE_KEY not set — push notifications disabled');
+} else {
+  // Says the vars arrived and the key is shaped like a PEM. It does NOT say the
+  // credentials are good — only an exchange proves that, which GET
+  // /api/admin/push/status does on demand.
+  console.log(`[push] FCM configured for project ${FCM_PROJECT_ID}`);
 }
 
 // Overridable so QA can point these at a local stub instead of Google's real
@@ -157,4 +162,41 @@ const sendPush = async ({ tokens, title, body, data = {} }) => {
   return { sent: results.filter(r => r.ok).length, pruned: dead };
 };
 
-module.exports = { sendPush };
+// Admin-only probe. Push fails silently by design — a missing env var or a bad
+// key makes every send a no-op and the only trace is a console line nobody
+// reads. This answers "is push actually working" without a shell on the box.
+//
+// Returns booleans and shapes, never values: the client email and the private
+// key must not come back over HTTP even to an admin.
+const pushDiagnostics = async () => {
+  const key = FCM_PRIVATE_KEY;
+  const out = {
+    configured: PUSH_CONFIGURED,
+    project_id_set: !!FCM_PROJECT_ID,
+    client_email_set: !!FCM_CLIENT_EMAIL,
+    private_key_set: !!key,
+    // The single most common misconfiguration: the service-account JSON's
+    // `private_key` field pasted without its newlines, or google-services.json
+    // pasted instead of the service-account file.
+    private_key_pem_ok: !!key && key.startsWith('-----BEGIN PRIVATE KEY-----')
+      && key.trimEnd().endsWith('-----END PRIVATE KEY-----'),
+    token_exchange: 'skipped',
+  };
+  if (!PUSH_CONFIGURED) return out;
+
+  // Deliberately bypasses getAccessToken's cache and its failure backoff: a
+  // cached token proves nothing about the credentials right now, and "failed
+  // recently" is not a diagnosis.
+  try {
+    await exchangeToken();
+    out.token_exchange = 'ok';
+  } catch (err) {
+    out.token_exchange = 'failed';
+    // Google's reply names the problem ("Invalid JWT Signature", "Invalid
+    // grant: account not found") and contains no secret. Capped anyway.
+    out.error = String(err.message).slice(0, 300);
+  }
+  return out;
+};
+
+module.exports = { sendPush, pushDiagnostics };
