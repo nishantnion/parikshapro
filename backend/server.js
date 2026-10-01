@@ -224,6 +224,33 @@ const startServer = async () => {
       console.log('ℹ️  DB_SYNC=none — schema left untouched');
     }
 
+    // With DB_SYNC=none a model added since the last deliberate sync has no
+    // table, and the first request that touches it 500s — forever, with an error
+    // that names a table rather than the release that forgot to migrate it.
+    // Checking here turns that into one obvious line at boot.
+    //
+    // This is a diagnostic, so it is written to be incapable of affecting boot:
+    // it never throws, and it gives up after 5s rather than letting a wedged
+    // driver hold the process before app.listen. A backend that will not start
+    // is a worse outage than the one missing feature it would have warned about.
+    const checkTable = async (name) => {
+      try {
+        const model = require('./models')[name];
+        if (!model || typeof model.findOne !== 'function') return;
+        await Promise.race([
+          model.findOne({ attributes: ['id'], limit: 1 }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timed out after 5s')), 5000)),
+        ]);
+      } catch (err) {
+        console.error(
+          `[schema] Table for ${name} is missing or unreadable (${err.message}).\n` +
+          '         Run one deploy with DB_SYNC=alter to create it, then set DB_SYNC=none again.\n' +
+          '         Until then exam generation will fail. See DEPLOYMENT.md, "Schema changes".'
+        );
+      }
+    };
+    await checkTable('UsageCounter');
+
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
     // Off by default on a sleeping test instance (ENABLE_CRON=false) so it
     // never fires reminder emails at real users.
