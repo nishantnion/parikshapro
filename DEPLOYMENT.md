@@ -117,8 +117,16 @@ mein list mat daalo — password reset link aur emails usi se bante hain, toot j
 
 Pehli baar production par:
 
+> **⚠️ Is release mein ek naya table hai — `usage_counters`.** Production `DB_SYNC=none`
+> par chalta hai, to ye apne aap nahi banega. Deploy karne se **pehle** ek baar
+> `DB_SYNC=alter` chala lo (neeche step 1), warna pehla `POST /exams/:id/start` hi 500
+> dega — har user ke liye, hamesha ke liye. Boot par server khud `🚨 Table
+> "usage_counters" is missing` log karta hai, to logs mein turant dikh jaayega.
+> Sync ke baad confirm karo ki `(scope, metric, day)` wala unique index bana hai —
+> quota ki atomicity usi par tiki hai.
+
 > **Ye ho chuka hai** — dono TiDB clusters par schema sync aur seed local se chala diya gaya
-> hai (17 tables, 11 exam categories, admin user, 5 sample contests). Neeche sirf reference
+> hai (17 tables + `usage_counters`, 11 exam categories, admin user, 5 sample contests). Neeche sirf reference
 > ke liye hai, agar dobara karna pade.
 
 1. Service ke env mein temporarily `DB_SYNC=alter` set karo → redeploy → logs mein

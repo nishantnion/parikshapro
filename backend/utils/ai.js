@@ -16,7 +16,10 @@ const MAX_PARALLEL_CHUNKS = Number(process.env.AI_MAX_PARALLEL) || 5;
 // paise per token. The daily ceiling is ₹50 — roughly 18 fifteen-question
 // papers of fallback, which makes a $5 balance last ten days instead of a night.
 const HAIKU_PAISE_PER_TOKEN = Number(process.env.HAIKU_PAISE_PER_TOKEN) || 0.044;
-const FALLBACK_DAILY_PAISE = Number(process.env.FALLBACK_DAILY_PAISE) || 5000;
+// ?? not ||: reserve() already refuses a cap of 0, so 0 is the natural way to
+// turn the paid fallback off entirely — and `||` would quietly resurrect the
+// 5000 default for exactly that value.
+const FALLBACK_DAILY_PAISE = Number(process.env.FALLBACK_DAILY_PAISE ?? 5000);
 // Cache TTL: exam papers cached for 6 hours, study notes for 24 hours
 const EXAM_CACHE_TTL_MS  = 6  * 60 * 60 * 1000;
 const NOTE_CACHE_TTL_MS  = 24 * 60 * 60 * 1000;
@@ -129,7 +132,18 @@ const callAI = async ({ prompt, system, maxTokens, json = false }) => {
     // over-estimates, which is the right direction for a guard to be wrong in.
     const paise = Math.ceil(maxTokens * HAIKU_PAISE_PER_TOKEN);
     const { reserve } = require('./quota');
-    const budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
+    // If the counter itself is unreachable — the usual cause is usage_counters
+    // not existing yet on a fresh deploy — this throw would replace geminiErr
+    // and the logs would blame the wrong provider for an outage that is really
+    // a missing table. Refuse the paid fallback (an unmeasurable spend is not
+    // one to make) and surface the original error.
+    let budget;
+    try {
+      budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
+    } catch (quotaErr) {
+      console.error('[AI] fallback budget could not be read, refusing Claude:', quotaErr.message);
+      throw geminiErr;
+    }
     if (!budget.ok) {
       console.error(`[AI] Claude fallback refused — daily cap of ₹${FALLBACK_DAILY_PAISE / 100} reached (Gemini: ${geminiErr.message})`);
       throw geminiErr;

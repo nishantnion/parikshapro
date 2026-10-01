@@ -185,7 +185,23 @@ router.post('/:id/start', auth, async (req, res) => {
     // Quota applies to GENERATION only. Resuming an exam already paid for, or
     // reopening one whose paper exists, must never be refused — the student has
     // already spent the credit and may be mid-attempt.
+    const config = EXAM_CONFIGS[scheduled.exam_category_id];
+    if (!config) return res.status(400).json({ error: 'Unknown exam category' });
+
     if (!generated) {
+      // Generation is the only thing in this product that costs real money per
+      // request, and /auth/register hands out a working token before the email
+      // is verified. Without this, a script can register throwaway accounts and
+      // drain the whole day's provider budget — which is the job the test_mode
+      // allow-list was quietly doing before these quotas replaced it. Everything
+      // else, including resuming a paper already generated, stays open.
+      if (!user.is_verified) {
+        return res.status(403).json({
+          error: 'Pehle apna email verify karo — OTP aapke inbox mein bheja gaya hai.',
+          reason: 'email_unverified',
+        });
+      }
+
       const perUser = await reserve({ scope: user.id, metric: 'papers', cap: dailyCapFor(user) });
       if (!perUser.ok) {
         return res.status(429).json({
@@ -195,23 +211,28 @@ router.post('/:id/start', auth, async (req, res) => {
           retry_at: nextReset(),
         });
       }
-      reservations.push({ scope: user.id, metric: 'papers' });
+      reservations.push({ scope: user.id, metric: 'papers', day: perUser.day });
 
-      const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI });
+      // One unit per PROVIDER CALL, not one per paper. generateExamPaper issues
+      // a call per chunk — one per section after scaling — plus one for
+      // getAIDifficulty on an AI-Based paper. Reserving 1 here undercounted by
+      // 3-5x, so the free tier would be exhausted around reservation 130 and a
+      // ceiling of 400 would never once trip.
+      const aiCalls = config.sections.length + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+      const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
       if (!global.ok) {
-        await release({ scope: user.id, metric: 'papers' });
+        await release({ scope: user.id, metric: 'papers', day: perUser.day });
         return res.status(503).json({
           error: 'Abhi bahut log test le rahe hain — thodi der mein try karo.',
           reason: 'global_ceiling',
           retry_at: nextReset(),
         });
       }
-      reservations.push({ scope: 'global', metric: 'ai_requests' });
+      reservations.push({ scope: 'global', metric: 'ai_requests', amount: aiCalls, day: global.day });
     }
 
     if (!generated) {
       // Get AI difficulty if needed
-      const config = EXAM_CONFIGS[scheduled.exam_category_id];
       let difficulty = scheduled.difficulty;
       if (difficulty === 'AI-Based') {
         const recentAttempts = await ExamAttempt.findAll({
@@ -268,6 +289,12 @@ router.post('/:id/start', auth, async (req, res) => {
       });
 
       await scheduled.update({ status: 'active', generated_at: new Date() });
+
+      // The paper is committed, so the AI calls really did happen. Anything that
+      // throws from here on must NOT refund them: the retry finds `generated`
+      // already present, skips the whole reserve block, and the student would
+      // get a full paper for nothing.
+      reservations = [];
     }
 
     // Resume rather than restart. A double-click, or a retry after a slow

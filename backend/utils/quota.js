@@ -7,7 +7,8 @@
 //   - papers per user per day        (1 free, 3 paid — from PLANS.daily_cap)
 //   - AI requests globally per day   (protects the provider's free tier)
 //   - fallback spend globally per day (protects the prepaid Anthropic balance)
-const { UsageCounter } = require('../models');
+const { Op } = require('sequelize');
+const { UsageCounter, sequelize } = require('../models');
 
 // 06:00 IST is 00:30 UTC, so a timestamp belongs to the bucket dated
 // (now - 30 minutes) in UTC. At 05:59 IST that is still yesterday's quota.
@@ -39,15 +40,28 @@ const reserve = async ({ scope, metric, cap, amount = 1 }) => {
   await row.reload();
   if (row.count > cap) {
     await row.decrement('count', { by: amount });
-    return { ok: false, used: row.count, cap };
+    return { ok: false, used: row.count, cap, day };
   }
-  return { ok: true, used: row.count, cap };
+  // The caller gets the day back so a later release lands in the bucket the
+  // reservation was actually made in. A generation that starts at 05:59 IST and
+  // fails at 06:01 would otherwise refund a unit it never spent today, and drive
+  // the fresh global counter negative.
+  return { ok: true, used: row.count, cap, day };
 };
 
 // Give a reservation back — the work it was reserved for did not happen.
-const release = async ({ scope, metric, amount = 1 }) => {
-  const row = await UsageCounter.findOne({ where: { scope, metric, day: bucketDay() } });
-  if (row) await row.decrement('count', { by: amount });
+//
+// `day` defaults to the current bucket but should be passed back from the
+// matching reserve(), so a release that straddles 06:00 IST credits the bucket
+// that was debited. The `count >= n` guard makes it a floor at zero: a double
+// release, or a release for a bucket that has since rolled, cannot leave a
+// negative counter that would silently hand out free capacity all day.
+const release = async ({ scope, metric, amount = 1, day = bucketDay() }) => {
+  const n = Math.max(1, Math.floor(Number(amount) || 1));
+  await UsageCounter.update(
+    { count: sequelize.literal(`count - ${n}`) },
+    { where: { scope, metric, day, count: { [Op.gte]: n } } },
+  );
 };
 
 const usage = async ({ scope, metric }) => {
