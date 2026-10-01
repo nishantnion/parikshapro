@@ -288,9 +288,23 @@ User.hasMany(Subscription, { foreignKey: 'user_id' });
 User.hasMany(DeviceToken, { foreignKey: 'user_id' });
 DeviceToken.belongsTo(User, { foreignKey: 'user_id' });
 
+// Daily counters behind the quota system — one row per (scope, metric, day),
+// where scope is 'global' or a user id. See utils/quota.js.
+const UsageCounter = sequelize.define('UsageCounter', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  scope: { type: DataTypes.STRING(64), allowNull: false },
+  metric: { type: DataTypes.STRING(32), allowNull: false },
+  day: { type: DataTypes.DATEONLY, allowNull: false },
+  count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+}, {
+  tableName: 'usage_counters',
+  indexes: [{ unique: true, fields: ['scope', 'metric', 'day'] }],
+});
+
 module.exports = {
   sequelize, User, ExamCategory, ScheduledExam, GeneratedExam,
   ExamAttempt, Contest, ContestEnrollment, Subscription, Transaction,
   Referral, StudyNote, ForumPost, ForumReply, Notification, UserBadge, ForumVote, QuestionCache,
+  UsageCounter,
   DeviceToken
 };

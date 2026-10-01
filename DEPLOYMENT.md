@@ -194,6 +194,10 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` | test secrets | **alag** prod secrets |
 | `GEMINI_API_KEY` | same key chalega | same |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
+| `FREE_DAILY_CAP` | `1` | `1` — papers a free account can generate per day, resets 06:00 IST |
+| `FREE_QUESTIONS` / `PAID_QUESTIONS` | `15` / `25` | same — full-length papers stay off until a question bank exists |
+| `GLOBAL_DAILY_AI` | `400` | `400` — provider requests/day across all users; at the ceiling generation stops, nothing else does |
+| `FALLBACK_DAILY_PAISE` | `5000` | `5000` — ₹50/day ceiling on the Claude fallback |
 | `AI_CHUNK_SIZE` | `15` | same |
 | `AI_MAX_PARALLEL` | `5` | same |
 | `ANTHROPIC_API_KEY` | same | same |

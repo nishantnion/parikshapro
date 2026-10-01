@@ -5,10 +5,21 @@ const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { Op } = require('sequelize');
+const { reserve, release, nextReset } = require('../utils/quota');
+const { dailyCapFor } = require('./payments');
 
-// Smallest paper size, used for every generation while exam access is
-// allow-listed (users.test_mode). Keeps AI spend predictable.
-const TEST_MODE_QUESTIONS = Number(process.env.TEST_MODE_QUESTIONS) || 15;
+// Paper size by plan. Full-length papers stay off until there is a question
+// bank: per docs/unit-economics.md a heavy user goes from ~₹54 to ~₹409 a month
+// the day this is lifted without one.
+const FREE_QUESTIONS = Number(process.env.FREE_QUESTIONS) || Number(process.env.TEST_MODE_QUESTIONS) || 15;
+const PAID_QUESTIONS = Number(process.env.PAID_QUESTIONS) || 25;
+
+// Every generation chunk is one provider request, and the free tier is roughly
+// 500/day. 400 leaves headroom, because that figure is third-party and
+// unverified. At the ceiling generation stops; nothing else does.
+const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
+
+const questionsFor = (user) => (dailyCapFor(user) > (Number(process.env.FREE_DAILY_CAP) || 1) ? PAID_QUESTIONS : FREE_QUESTIONS);
 
 // Autosaved progress, unpacked for the exam player. The raw answer map shares
 // the `answers` column with two bookkeeping keys, which the UI shouldn't see.
@@ -87,10 +98,6 @@ router.post('/schedule', auth, async (req, res) => {
     const { exam_category_id, difficulty, num_questions, language, scheduled_at } = req.body;
     const user = req.user;
 
-    if (!user.test_mode) {
-      return res.status(403).json({ error: 'Exam generation is open to test accounts only right now. Ask the admin to enable it for your email.' });
-    }
-
     if (user.tests_remaining <= 0) {
       return res.status(402).json({ error: 'No tests remaining. Please upgrade your plan.' });
     }
@@ -107,7 +114,7 @@ router.post('/schedule', auth, async (req, res) => {
       difficulty: difficulty || 'Medium',
       // While test mode is the gate, every paper is the smallest size —
       // a full paper costs ~5x the tokens and there is no budget for it yet.
-      num_questions: TEST_MODE_QUESTIONS,
+      num_questions: questionsFor(user),
       language: language || 'en',
       scheduled_at: scheduledDate,
       expires_at: expiresAt,
@@ -162,10 +169,9 @@ router.delete('/scheduled/:id', auth, async (req, res) => {
 
 // ── GENERATE & START EXAM ─────────────────────────────────────────────────────
 router.post('/:id/start', auth, async (req, res) => {
+  let reservations = [];
   try {
     const user = await User.findByPk(req.user.id);
-    // Re-checked here, not just at schedule time — access can be revoked between the two
-    if (!user.test_mode) return res.status(403).json({ error: 'Exam generation is open to test accounts only right now.' });
     if (user.tests_remaining <= 0) return res.status(402).json({ error: 'No tests remaining' });
 
     const scheduled = await ScheduledExam.findOne({ where: { id: req.params.id, user_id: user.id } });
@@ -175,6 +181,33 @@ router.post('/:id/start', auth, async (req, res) => {
 
     // Check if already generated
     let generated = await GeneratedExam.findOne({ where: { scheduled_exam_id: scheduled.id } });
+
+    // Quota applies to GENERATION only. Resuming an exam already paid for, or
+    // reopening one whose paper exists, must never be refused — the student has
+    // already spent the credit and may be mid-attempt.
+    if (!generated) {
+      const perUser = await reserve({ scope: user.id, metric: 'papers', cap: dailyCapFor(user) });
+      if (!perUser.ok) {
+        return res.status(429).json({
+          error: 'Aaj ka mock ho gaya. Kal subah 6 baje naya paper milega.',
+          reason: 'daily_cap',
+          cap: perUser.cap,
+          retry_at: nextReset(),
+        });
+      }
+      reservations.push({ scope: user.id, metric: 'papers' });
+
+      const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI });
+      if (!global.ok) {
+        await release({ scope: user.id, metric: 'papers' });
+        return res.status(503).json({
+          error: 'Abhi bahut log test le rahe hain — thodi der mein try karo.',
+          reason: 'global_ceiling',
+          retry_at: nextReset(),
+        });
+      }
+      reservations.push({ scope: 'global', metric: 'ai_requests' });
+    }
 
     if (!generated) {
       // Get AI difficulty if needed
@@ -274,6 +307,10 @@ router.post('/:id/start', auth, async (req, res) => {
     });
   } catch (err) {
     console.error('[exams/start]', err);
+    // Generation failed, so the quota it reserved was never actually spent.
+    // Without this a provider outage would quietly cost the student their
+    // paper for the day.
+    for (const r of reservations) await release(r).catch(() => {});
     res.status(500).json({ error: 'Could not start the exam' });
   }
 });

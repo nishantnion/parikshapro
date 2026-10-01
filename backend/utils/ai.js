@@ -11,6 +11,12 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const QUESTIONS_PER_CHUNK = Number(process.env.AI_CHUNK_SIZE) || 15;
 const TOKENS_PER_QUESTION = 600;
 const MAX_PARALLEL_CHUNKS = Number(process.env.AI_MAX_PARALLEL) || 5;
+
+// Claude Haiku output is $5/M tokens; at ~₹88/$ that is ~₹440/M, i.e. 0.044
+// paise per token. The daily ceiling is ₹50 — roughly 18 fifteen-question
+// papers of fallback, which makes a $5 balance last ten days instead of a night.
+const HAIKU_PAISE_PER_TOKEN = Number(process.env.HAIKU_PAISE_PER_TOKEN) || 0.044;
+const FALLBACK_DAILY_PAISE = Number(process.env.FALLBACK_DAILY_PAISE) || 5000;
 // Cache TTL: exam papers cached for 6 hours, study notes for 24 hours
 const EXAM_CACHE_TTL_MS  = 6  * 60 * 60 * 1000;
 const NOTE_CACHE_TTL_MS  = 24 * 60 * 60 * 1000;
@@ -116,7 +122,19 @@ const callAI = async ({ prompt, system, maxTokens, json = false }) => {
   try {
     return await callGemini(prompt, maxTokens, json);
   } catch (geminiErr) {
-    console.warn(`[AI] Gemini (${GEMINI_MODEL}) failed, falling back to Claude:`, geminiErr.message);
+    // Falling back is ~2x the cost per token, and it used to happen silently
+    // against a prepaid balance with nothing watching it — a provider outage
+    // drained the lot in under 200 papers and the first anyone knew was the
+    // bill. maxTokens is a ceiling rather than actual usage, so this
+    // over-estimates, which is the right direction for a guard to be wrong in.
+    const paise = Math.ceil(maxTokens * HAIKU_PAISE_PER_TOKEN);
+    const { reserve } = require('./quota');
+    const budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
+    if (!budget.ok) {
+      console.error(`[AI] Claude fallback refused — daily cap of ₹${FALLBACK_DAILY_PAISE / 100} reached (Gemini: ${geminiErr.message})`);
+      throw geminiErr;
+    }
+    console.warn(`[AI] Gemini (${GEMINI_MODEL}) failed, falling back to Claude (~₹${(paise / 100).toFixed(2)}, ₹${(budget.used / 100).toFixed(2)} of ₹${FALLBACK_DAILY_PAISE / 100} today):`, geminiErr.message);
     return await callClaude({ system, userPrompt: prompt, maxTokens });
   }
 };
