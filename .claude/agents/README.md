@@ -13,6 +13,7 @@ uthata hai, ya aap naam lekar bol sakte ho: *"dev-backend se ye fix karwao"*.
 | `reviewer-logic` | Code reviewer (correctness) | Scoring maths, React state/effects, contract drift, error states, dead code |
 | `qa-functional` | Manual/exploratory QA | Release se pehle flows todna, bug reports |
 | `qa-automation` | Test automation | Regression tests, CI test suite |
+| `designer` | Product designer | Screen layout, navigation, visual hierarchy, design tokens — app web se kaise alag dikhe |
 | `pm-product` | Product manager | Kya banana hai, PRD, scope, kya *nahi* banana |
 | `pm-growth` | Growth/market PM | Users kaise laayein, pricing, competitors |
 | `analyst-data` | Data analyst | SQL, funnels, retention, actual numbers |
@@ -26,6 +27,7 @@ uthata hai, ya aap naam lekar bol sakte ho: *"dev-backend se ye fix karwao"*.
 pm-product / pm-growth  → kya banana hai, kis ke liye
         ↓
 tech-lead               → design aur contract likhta hai, kaam ka order decide karta hai
+designer                → screen kaisa dikhega aur kaise chalega, tokens aur states
         ↓
 dev-backend             → backend likhta hai
 dev-frontend            → frontend likhta hai
