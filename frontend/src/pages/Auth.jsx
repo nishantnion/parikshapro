@@ -65,12 +65,12 @@ export function Login() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 44, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
           <div style={{ color: 'var(--muted)', fontSize: 14 }}>India's AI-Powered Exam Prep Platform</div>
         </div>
 
         <div className="card">
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 24, letterSpacing: 1 }}>SIGN IN</div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 24, letterSpacing: 1 }}>SIGN IN</div>
 
           <div className="form-group">
             <label className="label">Email</label>
@@ -152,12 +152,12 @@ export function Register() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 480 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 44, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
           <div style={{ color: 'var(--muted)', fontSize: 14 }}>Start your free exam prep today</div>
         </div>
 
         <div className="card">
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 24, letterSpacing: 1 }}>CREATE ACCOUNT</div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 24, letterSpacing: 1 }}>CREATE ACCOUNT</div>
 
           <div className="grid-2">
             <div className="form-group">
@@ -248,7 +248,7 @@ export function OTPVerify({ email, onSuccess }) {
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>📧</div>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>VERIFY EMAIL</div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 8 }}>VERIFY EMAIL</div>
           <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 24 }}>
             We sent a 6-digit code to <strong style={{ color: 'var(--text)' }}>{email}</strong>
           </div>
@@ -307,7 +307,7 @@ export function ResetPassword() {
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
         <div className="card" style={{ textAlign: 'center', maxWidth: 400, width: '100%' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>❌</div>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>INVALID LINK</div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 8 }}>INVALID LINK</div>
           <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 20 }}>This reset link is invalid or has expired.</div>
           <Link to="/forgot-password" className="btn btn-primary btn-full">Request a new link</Link>
         </div>
@@ -319,11 +319,11 @@ export function ResetPassword() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 44, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
         </div>
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>🔐</div>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>RESET PASSWORD</div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 8 }}>RESET PASSWORD</div>
           {done ? (
             <>
               <div style={{ color: 'var(--green)', fontSize: 15, margin: '16px 0' }}>✅ Password updated successfully!</div>
@@ -380,7 +380,7 @@ export function ForgotPassword() {
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>🔑</div>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, marginBottom: 8 }}>FORGOT PASSWORD</div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 8 }}>FORGOT PASSWORD</div>
           {sent ? (
             <>
               <div style={{ color: 'var(--green)', fontSize: 15, margin: '16px 0' }}>✅ Reset link sent! Check your inbox.</div>

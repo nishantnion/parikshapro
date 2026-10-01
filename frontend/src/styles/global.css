@@ -1,20 +1,58 @@
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap');
 
 :root {
   --bg: #0a0a0f;
   --surface: #12121a;
   --surface2: #1a1a26;
+  --surface3: #22222f;        /* pressed state */
   --border: #2a2a3d;
   --accent: #f7b731;
+  --accent-ink: #0a0a0f;      /* text on an accent fill */
+  --accent-wash: rgba(247,183,49,0.10);
   --accent2: #ff6b35;
   --accent3: #00d4aa;
   --text: #e8e8f0;
-  --muted: #7070a0;
+
+  /* The single most consequential change in the redesign. #7070a0 on --surface
+     is 4.06:1 — below WCAG AA — and it was the colour of every date, topic,
+     label and caption in the product, at 11-13px, read on a cheap phone in
+     sunlight. #9a9ac0 is 6.98:1 on --surface and 7.45:1 on --bg.
+     The old value survives for gridlines, dividers and disabled glyphs. It must
+     never be used for text a student has to read. */
+  --muted: #9a9ac0;
+  --muted-dim: #7070a0;
+
   --red: #ff4757;
   --green: #00d4aa;
+  --amber: #ff9f1a;
   --blue: #3b82f6;
   --purple: #a855f7;
-  --radius: 12px;
+
+  /* Score bands — five call sites hardcoded the same thresholds and colours */
+  --band-good: var(--green);  /* >= 60 */
+  --band-mid: var(--amber);   /* >= 40 */
+  --band-low: var(--red);     /* <  40 */
+
+  /* Spacing, 4px base */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+
+  /* Radii. Everything used to be 12px or 8px, which is why nothing read as
+     layered. */
+  --radius: 12px;             /* kept: existing rules still reference it */
+  --r-sm: 8px; --r-md: 10px; --r-lg: 14px; --r-sheet: 20px; --r-full: 999px;
+
+  /* Type. The scale moves in BOTH directions: display sizes halve, reading
+     sizes rise. Body is 15px because Android's own bodyLarge is 16sp and
+     15px/1.55 DM Sans gives ~42 characters per line at a 360dp width with a
+     16px gutter — a normal reading size, not an inflated one. */
+  --t-display: 28px;
+  --t-title: 17px;
+  --t-body: 15px;
+  --t-sub: 13px;
+  --t-caption: 12px;          /* floor. Nothing smaller, anywhere. */
+
+  --tabbar-h: 56px;
   --sidebar-width: 220px;
 }
 
@@ -60,11 +98,13 @@ body {
    title text. */
 .main-content { flex: 1; overflow-y: auto; background: var(--bg); min-width: 0; scrollbar-gutter: stable; }
 .page-container { padding: 28px 32px; width: 100%; }
-.page-title { font-family: 'Bebas Neue', sans-serif; font-size: 40px; letter-spacing: 2px; line-height: 1; }
+/* One display element per screen, at most. 40px all-caps condensed on every
+   screen was the loudest single signal that this is a dashboard. */
+.page-title { font-size: var(--t-display); font-weight: 700; letter-spacing: -0.2px; line-height: 1.15; }
 .page-sub { color: var(--muted); font-size: 15px; margin-top: 6px; }
 
 /* Sidebar */
-.sidebar-logo { padding: 20px; font-family: 'Bebas Neue', sans-serif; font-size: 26px; color: var(--accent); letter-spacing: 2px; border-bottom: 1px solid var(--border); flex-shrink: 0; cursor: pointer; }
+.sidebar-logo { padding: 20px; font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: -0.2px; border-bottom: 1px solid var(--border); flex-shrink: 0; cursor: pointer; }
 .sidebar-logo span { color: var(--text); }
 .nav-section { padding: 16px 20px 6px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; }
 .nav-item { display: flex; align-items: center; gap: 10px; padding: 11px 20px; color: var(--muted); cursor: pointer; transition: all .2s; font-size: 14px; font-weight: 500; border-left: 3px solid transparent; border: none; background: none; width: 100%; text-align: left; font-family: 'DM Sans', sans-serif; }
@@ -73,7 +113,7 @@ body {
 .sidebar-bottom { margin-top: auto; padding: 16px; border-top: 1px solid var(--border); }
 
 /* Cards */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-4); }
 .card-sm { padding: 16px; }
 .card-hover { transition: all .25s; cursor: pointer; }
 .card-hover:hover { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 12px 40px rgba(247,183,49,0.1); }
@@ -94,7 +134,7 @@ body {
 /* Stat cards */
 .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
 .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px; font-family: 'JetBrains Mono', monospace; }
-.stat-val { font-family: 'Bebas Neue', sans-serif; font-size: 40px; color: var(--accent); line-height: 1; }
+.stat-val { font-size: 24px; font-weight: 700; color: var(--accent); line-height: 1.2; letter-spacing: -0.3px; }
 .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
 /* Buttons */
@@ -171,7 +211,8 @@ body {
 .text-xs { font-size: 11px; }
 .text-lg { font-size: 18px; }
 .font-mono { font-family: 'JetBrains Mono', monospace; }
-.font-bebas { font-family: 'Bebas Neue', sans-serif; }
+/* Kept as a no-op so any stray usage degrades to body type rather than a serif */
+.font-bebas { font-weight: 700; letter-spacing: -0.2px; }
 .bold { font-weight: 700; }
 .text-center { text-align: center; }
 
@@ -210,7 +251,7 @@ body {
 /* Modal */
 .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
 .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; width: 90%; max-width: 480px; max-height: 90vh; overflow-y: auto; }
-.modal-title { font-family: 'Bebas Neue', sans-serif; font-size: 28px; letter-spacing: 1px; margin-bottom: 20px; }
+.modal-title { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 16px; }
 
 /* Table */
 .table { width: 100%; border-collapse: collapse; }
@@ -276,7 +317,7 @@ body {
     padding: 4px 8px;
     cursor: pointer;
   }
-  .mobile-logo { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1px; }
+  .mobile-logo { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
   .mobile-logo span { color: var(--accent); }
 
   .main-content { padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -310,4 +351,147 @@ body {
      columns per row than on desktop. */
   .palette-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 8px; }
   .palette-btn { width: 100%; height: 40px; font-size: 13px; }
+}
+
+/* ══ MOBILE SHELL ═══════════════════════════════════════════════════════════
+   The native shell. Everything here is driven by the layout, not by a native
+   check, so the whole thing is reviewable in a browser at 360px.            */
+
+.mobile-shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); }
+.mobile-main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+
+/* Nothing may hide behind the bar, including on a phone with a gesture area. */
+.mobile-shell.has-tabbar .mobile-main { padding-bottom: calc(var(--tabbar-h) + var(--sp-4) + env(safe-area-inset-bottom)); }
+
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
+  display: flex; align-items: stretch;
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+}
+.tabbar-item {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; min-height: 48px; border: none; background: none; cursor: pointer;
+  color: var(--muted); font-family: 'DM Sans', sans-serif;
+  font-size: var(--t-caption); font-weight: 600; letter-spacing: .1px;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .15s ease, transform .1s ease;
+}
+.tabbar-item.active { color: var(--accent); }
+/* A touch screen has no hover. Without a pressed state a tap gives no feedback
+   at all until the next screen paints, which is most of why the app felt like a
+   web page being poked rather than an app responding. */
+.tabbar-item:active { transform: scale(.92); color: var(--accent); }
+
+/* ══ PRESS STATES ═══════════════════════════════════════════════════════════
+   There were 11 :hover rules and zero :active in the whole stylesheet.      */
+
+.btn:active:not(:disabled) { transform: scale(.97); filter: brightness(.94); }
+.card-hover:active { background: var(--surface3); transform: scale(.995); }
+.nav-item:active { background: var(--surface3); }
+
+/* Hover effects are a pointer affordance. On a touch device they latch after a
+   tap and leave a card looking selected, which reads as a bug. */
+@media (hover: none) {
+  .card-hover:hover { border-color: var(--border); transform: none; box-shadow: none; }
+  .nav-item:hover { background: none; color: var(--muted); }
+}
+
+/* ══ ROUTE SPLASH ═══════════════════════════════════════════════════════════ */
+.route-splash { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: var(--sp-4); height: 100vh; height: 100dvh; background: var(--bg); }
+.route-splash-mark { font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: -0.3px; }
+.route-splash-spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tabbar-item:active, .btn:active:not(:disabled), .card-hover:active { transform: none; }
+  .route-splash-spinner { animation-duration: 2s; }
+}
+
+/* ══ HOME ═══════════════════════════════════════════════════════════════════
+   One question per screen: what do I do next. Not a report of what I did.   */
+
+.home { display: flex; flex-direction: column; min-height: 100%; }
+
+.home-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + var(--sp-3)) var(--sp-4) var(--sp-3);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.home-greeting { font-size: var(--t-title); font-weight: 700; letter-spacing: -0.2px; }
+.home-bell {
+  position: relative; width: 44px; height: 44px; display: grid; place-items: center;
+  border: none; background: none; color: var(--text); cursor: pointer; border-radius: var(--r-full);
+  -webkit-tap-highlight-color: transparent;
+}
+.home-bell:active { background: var(--surface2); }
+.home-bell-dot { position: absolute; top: 9px; right: 10px; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--accent); border: 2px solid var(--bg); }
+
+.home-body { display: flex; flex-direction: column; gap: var(--sp-6); padding: var(--sp-2) var(--sp-4) var(--sp-6); }
+
+.home-offline { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--muted); font-size: var(--t-sub); }
+.home-offline button { border: none; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: var(--sp-2); }
+
+/* Resume — the only card that gets the accent rail, because it is the only one
+   with a clock running on it. */
+.home-resume {
+  display: flex; align-items: center; gap: var(--sp-3); width: 100%; text-align: left;
+  padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); overflow: hidden; cursor: pointer; font: inherit; color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+.home-resume:active { background: var(--surface3); }
+.home-resume-rail { width: 4px; align-self: stretch; background: var(--accent); flex-shrink: 0; }
+.home-resume-body { flex: 1; min-width: 0; padding: var(--sp-3) 0; }
+.home-resume-label { font-size: var(--t-caption); font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .4px; }
+.home-resume-title { font-size: var(--t-body); font-weight: 600; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-resume-meta { font-size: var(--t-sub); color: var(--muted); margin-top: 2px; }
+.home-resume-cta { padding: var(--sp-2) var(--sp-4); margin-right: var(--sp-3); border-radius: var(--r-full); background: var(--accent); color: var(--accent-ink); font-size: var(--t-sub); font-weight: 700; flex-shrink: 0; }
+
+/* Primary action. A card, not a FAB: a FAB over a scrolling list collides with
+   the tab bar and cannot say what it will start. */
+.home-start { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.home-start-text { flex: 1; min-width: 0; }
+.home-start-title { font-size: var(--t-body); font-weight: 600; }
+.home-start-sub { font-size: var(--t-sub); color: var(--muted); margin-top: 2px; }
+.home-start-btn { min-height: 48px; min-width: 96px; border-radius: var(--r-md); font-size: var(--t-body); font-weight: 700; }
+
+.home-section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.home-section-title { font-size: var(--t-caption); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 0 0 var(--sp-1); }
+
+.home-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: 60px; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); text-align: left; font: inherit; color: var(--text); }
+.home-row-tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.home-row-tap:active { background: var(--surface3); }
+.home-row-main { flex: 1; min-width: 0; }
+.home-row-title { font-size: var(--t-body); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-row-sub { font-size: var(--t-sub); color: var(--muted); margin-top: 2px; }
+.home-row-icon { color: var(--accent); flex-shrink: 0; }
+.home-row-chev { color: var(--muted); flex-shrink: 0; }
+
+.home-more { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: 44px; border: none; background: none; color: var(--muted); font: inherit; font-size: var(--t-sub); font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.home-more:active { color: var(--text); }
+
+/* Last result — the row IS the button. No per-row "View →". */
+.home-result { display: block; width: 100%; text-align: left; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); cursor: pointer; font: inherit; color: var(--text); -webkit-tap-highlight-color: transparent; }
+.home-result:active { background: var(--surface3); }
+.home-result-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.home-result-name { font-size: var(--t-body); font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-result-pct { font-size: var(--t-display); font-weight: 700; line-height: 1; letter-spacing: -0.5px; flex-shrink: 0; }
+.home-result-bar { display: flex; height: 6px; border-radius: var(--r-full); overflow: hidden; margin: var(--sp-3) 0 var(--sp-2); background: var(--surface2); }
+.home-result-bar span { display: block; }
+.home-result-meta { font-size: var(--t-sub); color: var(--muted); }
+
+.home-empty { padding: var(--sp-6) var(--sp-4); text-align: center; border: 1px dashed var(--border); border-radius: var(--r-lg); }
+.home-empty-title { font-size: var(--t-body); font-weight: 600; }
+.home-empty-sub { font-size: var(--t-sub); color: var(--muted); margin-top: var(--sp-1); }
+
+/* Desktop keeps a comfortable measure rather than stretching these rows across
+   a 1400px window. The layout is the same one — only the width changes. */
+@media (min-width: 769px) {
+  .home-header { padding-top: var(--sp-5); }
+  .home-body { max-width: 640px; width: 100%; }
 }

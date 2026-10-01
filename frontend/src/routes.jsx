@@ -1,0 +1,118 @@
+import { lazy, Suspense } from 'react';
+import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { useAuth } from './hooks/useAuth';
+import AppLayout from './shell/AppLayout';
+import MobileShell from './shell/MobileShell';
+
+// The ONE place the app asks whether it is running natively (spec §2.3).
+// Everything else branches on `@media (max-width: 768px)`, so the whole mobile
+// design can be checked in a browser at 360px without building an APK.
+const IS_NATIVE = Capacitor.isNativePlatform();
+
+// Dev-only escape hatch so the native shell can be reviewed in a browser at
+// 360px without building an APK — `?shell=mobile` once, and it sticks.
+// import.meta.env.PROD strips the whole branch from the production bundle, so
+// there is no way to reach it on a deployed site.
+let forceMobile = false;
+if (!import.meta.env.PROD) {
+  try {
+    const q = new URLSearchParams(window.location.search).get('shell');
+    if (q) localStorage.setItem('pp_shell', q);
+    forceMobile = localStorage.getItem('pp_shell') === 'mobile';
+  } catch { /* private mode: fall through to the real platform check */ }
+}
+
+const Shell = (IS_NATIVE || forceMobile) ? MobileShell : AppLayout;
+
+// Lazy, every one of them. Admin was a static import in the old App.jsx, which
+// meant every student downloaded the whole admin panel — seven tabs and their
+// recharts usage — inside the APK.
+const Dashboard     = lazy(() => import('./pages/Dashboard'));
+const ScheduleExam  = lazy(() => import('./pages/ScheduleExam'));
+const MyTests       = lazy(() => import('./pages/MyTests'));
+const Results       = lazy(() => import('./pages/Results'));
+const Contests      = lazy(() => import('./pages/Contests'));
+const Study         = lazy(() => import('./pages/Study'));
+const Forum         = lazy(() => import('./pages/Forum'));
+const AITutor       = lazy(() => import('./pages/AITutor'));
+const Profile       = lazy(() => import('./pages/Profile'));
+const Billing       = lazy(() => import('./pages/Billing'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
+const Admin         = lazy(() => import('./pages/admin/index'));
+
+const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
+const Register       = lazy(() => import('./pages/Auth').then(m => ({ default: m.Register })));
+const ForgotPassword = lazy(() => import('./pages/Auth').then(m => ({ default: m.ForgotPassword })));
+const ResetPassword  = lazy(() => import('./pages/Auth').then(m => ({ default: m.ResetPassword })));
+
+function Splash() {
+  return (
+    <div className="route-splash">
+      <div className="route-splash-mark">ParikshaPro</div>
+      <div className="route-splash-spinner" />
+    </div>
+  );
+}
+
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <Splash />;
+  if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
+
+function AdminRoute({ children }) {
+  const { user } = useAuth();
+  if (!user || !['admin', 'superadmin'].includes(user.role)) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+function ResultsPage() {
+  const { id } = useParams();
+  return <Results attemptId={id} />;
+}
+
+// Inside the shell and behind the auth guard — the shape almost every route wants.
+const page = (el) => <ProtectedRoute><Shell>{el}</Shell></ProtectedRoute>;
+
+export default function AppRoutes() {
+  return (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+
+        {/* No shell: the exam owns the whole viewport and must show no way out. */}
+        <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />
+
+        <Route path="/dashboard" element={page(<Dashboard />)} />
+        <Route path="/schedule" element={page(<ScheduleExam />)} />
+        <Route path="/my-tests" element={page(<MyTests />)} />
+        <Route path="/results/:id" element={page(<ResultsPage />)} />
+        <Route path="/study" element={page(<Study />)} />
+        <Route path="/forum" element={page(<Forum />)} />
+        <Route path="/ai-tutor" element={page(<AITutor />)} />
+        <Route path="/profile" element={page(<Profile />)} />
+        <Route path="/notifications" element={page(<Notifications />)} />
+
+        {/* Not registered at all in the APK (docs/app-scope-mobile.md §1).
+            Contests cannot be played — no endpoint serves a contest paper or
+            records a score — and Billing cannot transact. Shipping either as a
+            dead end is worse than not shipping it. Admin is an audience of one
+            with a laptop. On web they stay exactly as they were. */}
+        {!IS_NATIVE && <Route path="/contests" element={page(<Contests />)} />}
+        {!IS_NATIVE && <Route path="/billing" element={page(<Billing />)} />}
+        {!IS_NATIVE && (
+          <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
+        )}
+
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

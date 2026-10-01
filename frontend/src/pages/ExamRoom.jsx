@@ -207,7 +207,7 @@ export default function ExamRoom() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16, padding: 24, textAlign: 'center' }}>
         <div style={{ fontSize: 48 }}>❌</div>
-        <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28 }}>NO EXAM OPEN</div>
+        <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20 }}>NO EXAM OPEN</div>
         <div className="text-muted" style={{ maxWidth: 360 }}>
           Open a test from your dashboard — an exam you already started will pick up where you left off.
         </div>
@@ -277,7 +277,7 @@ export default function ExamRoom() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, background: 'var(--bg)' }}>
       {/* Header */}
       <div className="exam-header">
-        <div style={{ fontFamily: "'Bebas Neue'", fontSize: 18, color: 'var(--accent)', letterSpacing: 1 }}>{examData.exam_title}</div>
+        <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 17, color: 'var(--accent)', letterSpacing: 1 }}>{examData.exam_title}</div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ fontSize: 13, color: 'var(--muted)' }}>{answeredCount}/{totalQ} answered</div>
           {tabSwitches > 0 && <span className="badge badge-red">⚠ {tabSwitches} violations</span>}
@@ -392,9 +392,9 @@ export default function ExamRoom() {
             <div className="modal-title">Submit Exam?</div>
             <div style={{ marginBottom: 20, lineHeight: 1.7 }}>
               <div className="flex gap-16 mb-12">
-                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Answered</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 32, color: 'var(--green)' }}>{answeredCount}</div></div>
-                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Skipped</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 32, color: 'var(--muted)' }}>{totalQ - answeredCount}</div></div>
-                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Marked</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 32, color: 'var(--purple)' }}>{markedCount}</div></div>
+                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Answered</div><div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 22, color: 'var(--green)' }}>{answeredCount}</div></div>
+                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Skipped</div><div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 22, color: 'var(--muted)' }}>{totalQ - answeredCount}</div></div>
+                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Marked</div><div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 22, color: 'var(--purple)' }}>{markedCount}</div></div>
               </div>
               {totalQ - answeredCount > 0 && <div style={{ background: 'rgba(255,71,87,0.08)', border: '1px solid rgba(255,71,87,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--red)' }}>⚠ You have {totalQ - answeredCount} unanswered questions. Once submitted, you cannot go back.</div>}
               {tabSwitches > 0 && <div style={{ marginTop: 10, background: 'rgba(255,140,0,0.08)', border: '1px solid rgba(255,140,0,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#ff8c00' }}>⚠ {tabSwitches} anti-cheat violation(s) recorded.</div>}
