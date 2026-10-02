@@ -221,15 +221,15 @@ router.post('/:id/start', auth, async (req, res) => {
     // reopening one whose paper exists, must never be refused — the student has
     // already spent the credit and may be mid-attempt.
     // Olympiad papers are assembled from the reviewed question bank and never reach generateExamPaper.
-    // With the flag off this is the kill switch: an olympiad exam is treated as a category that does
-    // not exist, resume included. (Submit and results still work for attempts already taken.)
+    // With the flag off this is the kill switch for NEW papers only (checked in the !generated branch
+    // below): a paper that already exists is paid for, so a student mid-attempt can still resume it.
     const series = Object.prototype.hasOwnProperty.call(SERIES, scheduled.exam_category_id) ? SERIES[scheduled.exam_category_id] : null;
-    if (series && !(await olympiadEnabled())) return res.status(400).json({ error: 'Unknown exam category' });
     const config = series ? null : EXAM_CONFIGS[scheduled.exam_category_id];
     if (!series && !config) return res.status(400).json({ error: 'Unknown exam category' });
 
     let assembled = null;
     if (!generated) {
+      if (series && !(await olympiadEnabled())) return res.status(400).json({ error: 'Unknown exam category' });
       // Generation is the only thing in this product that costs real money per
       // request, and /auth/register hands out a working token before the email
       // is verified. Without this, a script can register throwaway accounts and

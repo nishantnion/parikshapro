@@ -464,13 +464,24 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
   await M.AppSetting.upsert({ key: 'olympiad_enabled', value: 'false' });
   await startServer();
   await check('C1 kill switch: /start on an existing olympiad exam is "Unknown exam category"; list hides it; spec 404', async () => {
-    eq((await start(ctx.s1, ctx.sched5)).status, 400);
+    eq((await start(ctx.s1, ctx.sched5)).status, 400);   // a NEW paper (none generated yet) is refused
     const list = await api('GET', '/exams/scheduled', { token: ctx.s1.token });
     assert.ok(!list.json.exams.some(e => e.exam_category_id === 'sof_imo'));
     const dash = await api('GET', '/user/dashboard', { token: ctx.s1.token });
     eq(dash.json.olympiad_enabled, false); assert.ok(!dash.json.scheduled_exams.some(e => e.exam_category_id === 'sof_imo'));
     eq((await api('GET', '/exams/olympiad/spec?series_id=sof_imo&class_level=7', { token: ctx.s1.token })).status, 404);
     eq((await schedule(ctx.s1)).status, 400);
+  });
+  await check('C1b flag off: RESUMING an in-progress attempt on an existing paper still works (it is paid for); a NEW start is refused', async () => {
+    const callsBefore = llmCount(), papersBefore = await counter(ctx.s1.id, 'papers');
+    const r = await start(ctx.s1, ctx.sched2);
+    eq(r.status, 200, JSON.stringify(r.json)); eq(r.json.attempt_id, ctx.attempt2);
+    assert.ok(!('correct' in r.json.exam_data.sections[0].questions[0]), 'resume still hides the key');
+    eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: ctx.sched2 } }), 1);
+    eq(llmCount(), callsBefore); eq(await counter(ctx.s1.id, 'papers'), papersBefore, 'no extra daily unit');
+    const fresh = await M.ScheduledExam.create({ user_id: ctx.s1.id, exam_category_id: 'sof_imo', class_level: 7, paper_variant: 'level1', num_questions: 50, scheduled_at: new Date() });
+    const n = await start(ctx.s1, fresh.id); eq(n.status, 400); eq(n.json.error, 'Unknown exam category');
+    eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: fresh.id } }), 0);
   });
   await check('C2 results of a finished attempt still open, and reporting a bad question still works with the flag off', async () => {
     eq((await api('GET', `/exams/attempts/${ctx.attempt1}/results`, { token: ctx.s1.token })).status, 200);
