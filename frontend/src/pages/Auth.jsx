@@ -48,19 +48,6 @@ export function Login() {
     setLoading(false);
   };
 
-  // Demo login
-  const demoLogin = async () => {
-    setLoading(true);
-    try {
-      await login('admin@parikshapro.in', 'Admin@123');
-      toast.success('Logged in as Admin! 🛡️');
-      navigate('/dashboard');
-    } catch (err) {
-      toast.error('Demo login failed. Have you seeded the DB? Run: npm run seed');
-    }
-    setLoading(false);
-  };
-
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
@@ -92,15 +79,6 @@ export function Login() {
 
           <button className="btn btn-primary btn-full btn-lg" onClick={handleSubmit} disabled={loading}>
             {loading ? '⏳ Signing in...' : '🚀 Sign In'}
-          </button>
-
-          <div style={{ position: 'relative', textAlign: 'center', margin: '20px 0' }}>
-            <div className="divider" />
-            <span style={{ position: 'absolute', top: -10, left: '50%', transform: 'translateX(-50%)', background: 'var(--surface)', padding: '0 12px', color: 'var(--muted)', fontSize: 12 }}>OR</span>
-          </div>
-
-          <button className="btn btn-secondary btn-full" onClick={demoLogin} disabled={loading}>
-            🎯 Demo Login (Admin)
           </button>
 
           <div style={{ textAlign: 'center', marginTop: 20, fontSize: 14, color: 'var(--muted)' }}>
@@ -196,7 +174,7 @@ export function Register() {
             </div>
           </div>
 
-          <div style={{ background: 'rgba(247,183,49,0.08)', border: '1px solid rgba(247,183,49,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
+          <div style={{ background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
             🎁 Free: 5 mock tests • AI study notes • Forum access • 1 contest credit
           </div>
 
