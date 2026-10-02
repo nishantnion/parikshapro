@@ -1,12 +1,16 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { studyAPI } from '../api';
 import toast from 'react-hot-toast';
 import { EXAM_LABELS } from './shared';
 
 // ── STUDY NOTES ───────────────────────────────────────────────────────────────
 export default function Study() {
-  const [topic, setTopic] = useState('');
-  const [examId, setExamId] = useState('jee');
+  // /study?exam=jee&topic=Rotational%20Motion prefills the form (the roadmap uses
+  // this). It only fills the fields; generating notes is still the student's tap.
+  const [params] = useSearchParams();
+  const [topic, setTopic] = useState(() => (params.get('topic') || '').slice(0, 200));
+  const [examId, setExamId] = useState(() => (params.get('exam') in EXAM_LABELS ? params.get('exam') : 'jee'));
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(null);
   const [savedNotes, setSavedNotes] = useState([]);

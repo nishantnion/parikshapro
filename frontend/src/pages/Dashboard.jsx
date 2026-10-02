@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
 import { EXAM_LABELS, openExamState } from './shared';
 import '../styles/screens-home.css';
+import { Milestone } from 'lucide-react';
 
 // Home (design-system-v2 section 2). Every element is bound to a field the
 // dashboard endpoint actually returns; what the mockup shows but the backend
@@ -332,6 +333,16 @@ export default function Dashboard() {
                   <span className="hm-start-text">
                     <span className="hm-start-title">Study notes on any topic</span>
                     <span className="hm-start-sub">Name a topic and get a summary, the formulas and practice questions.</span>
+                  </span>
+                  <ChevronRight size={18} className="hm-start-chev" />
+                </button>
+              </li>
+              <li>
+                <button type="button" className="hm-start-row" onClick={() => navigate('/roadmap')}>
+                  <span className="hm-start-icon"><Milestone size={20} strokeWidth={1.8} /></span>
+                  <span className="hm-start-text">
+                    <span className="hm-start-title">Exam roadmap</span>
+                    <span className="hm-start-sub">Subjects and topics to study, in order, as a checklist you tick off.</span>
                   </span>
                   <ChevronRight size={18} className="hm-start-chev" />
                 </button>
