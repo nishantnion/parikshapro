@@ -35,7 +35,13 @@ userRouter.put('/profile', auth, async (req, res) => {
     const { name, preferred_language, target_exams, state, rank_hidden } = req.body;
     const patch = {};
     // Same three fields as before, but only the ones that were actually sent.
-    if (name !== undefined) patch.name = name;
+    if (name !== undefined) {
+      // Register enforces a trimmed 2-100 character string; this route enforced
+      // nothing, so the name could be changed to anything after signing up.
+      const clean = typeof name === 'string' ? name.trim() : '';
+      if (clean.length < 2 || clean.length > 100) return res.status(400).json({ error: 'Name must be 2 to 100 characters.' });
+      patch.name = clean;
+    }
     if (preferred_language !== undefined) patch.preferred_language = preferred_language;
     if (target_exams !== undefined) patch.target_exams = target_exams;
     // Rankings. `state` must be on the allow-list (utils/regions.js) or null/'' to clear it.
@@ -221,16 +227,22 @@ contestRouter.get('/:id', optionalAuth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-contestRouter.get('/:id/leaderboard', async (req, res) => {
+// Needs a signed-in student. This used to be public and returned full names plus
+// avatar URLs, so the moment contests_enabled flipped, the whole list of
+// participants — many of them school children — was readable by anyone on the
+// internet. It now follows the same rules as the rankings leaderboard: masked
+// names, no avatars, and anyone who hid themselves is left out entirely.
+contestRouter.get('/:id/leaderboard', auth, async (req, res) => {
   try {
     if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
+    const { maskName } = require('./rankings');
     const enrollments = await ContestEnrollment.findAll({
       where: { contest_id: req.params.id, score: { [Op.ne]: null } },
-      include: [{ model: User, attributes: ['name', 'avatar_url'] }],
+      include: [{ model: User, attributes: ['name', 'rank_hidden'], where: { rank_hidden: false } }],
       order: [['score', 'DESC']], limit: 100,
     });
     const leaderboard = enrollments.map((e, i) => ({
-      rank: i + 1, name: e.User?.name, score: e.score, attempt_id: e.attempt_id,
+      rank: i + 1, name: maskName(e.User?.name), score: e.score,
     }));
     res.json({ leaderboard });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }

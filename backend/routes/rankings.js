@@ -91,12 +91,23 @@ async function standing(userId, exam, state) {
   return { rank: Number(r.ahead) + 1, total: Number(r.others) + 1, score: Number(r.score), attempts: Number(r.attempts) };
 }
 
-// "First L." — first name plus the initial of the last word. Never an email, never the full
-// surname. A name containing '@' was typed as an email, so it is not shown at all.
+// "First L." — first name plus the initial of the last word.
+//
+// This string is shown to every student in an exam, and many of them are school
+// children, so it is built only from things that are recognisably a NAME. A name
+// is not validated at the source (register accepts any 2-100 characters), which
+// means an adult could register as "t.me/handle" or a phone number, score once
+// in a thin exam, and sit in the top 20 with a way to contact children. So every
+// token must be letters (any script, including combining marks — Devanagari and
+// Tamil need them), with only an apostrophe or hyphen inside and at most one
+// trailing dot for an initial. A digit, "/", ":", "@", "(" or an interior dot
+// (which is what a domain looks like) makes the whole name "Student".
+const NAME_TOKEN = /^[\p{L}\p{M}'’-]+\.?$/u;
+
 function maskName(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length || parts.some(p => p.includes('@'))) return 'Student';
-  const first = Array.from(parts[0]).slice(0, 20).join('');
+  if (!parts.length || parts.length > 6 || !parts.every(p => NAME_TOKEN.test(p))) return 'Student';
+  const first = Array.from(parts[0].replace(/\.$/, '')).slice(0, 20).join('');
   if (parts.length === 1) return first;
   return `${first} ${Array.from(parts[parts.length - 1])[0].toLocaleUpperCase()}.`;
 }
