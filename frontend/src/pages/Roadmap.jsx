@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronDown, Check, BookOpen, Info, TriangleAlert } from '
 import { useAuth } from '../hooks/useAuth';
 import { EXAM_LABELS } from './shared';
 import { ROADMAPS, ROADMAP_LAST_REVIEWED } from '../data/roadmaps';
+import { STORE, build, load } from '../lib/roadmapModel';
 import '../styles/screens-roadmap.css';
 
 // Preparation roadmap. The content lives in data/roadmaps.js.
@@ -12,40 +13,7 @@ import '../styles/screens-roadmap.css';
 // results: /user/stats has no per-topic data, so there is no "you are X%
 // ready", no weak-topic ranking and no weightage anywhere on it.
 
-const STORE = (exam) => `pp_roadmap_v1_${exam}`;
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-
-// Flatten one exam's data into what the screen draws, once.
-const build = (r) => {
-  const names = {};
-  r.subjects.forEach(s => s.kind !== 'tasks' && Object.values(s.topics).flat().forEach(t => { names[t] = (names[t] || 0) + 1; }));
-  const subjects = r.subjects.map(s => {
-    const groups = r.stages
-      .filter(st => s.topics[st.id]?.length)
-      .map(st => ({
-        stage: st,
-        items: s.topics[st.id].map(t => ({
-          id: `${s.id}/${slug(t)}`,
-          name: t,
-          // A name that exists in two subjects (Biomolecules, Data Sufficiency) needs the
-          // subject so the notes are about the right one.
-          notes: s.kind === 'tasks' ? null : names[t] > 1 ? `${t} (${s.name})` : t,
-        })),
-      }));
-    return { id: s.id, name: s.name, tasks: s.kind === 'tasks', groups, ids: groups.flatMap(g => g.items.map(i => i.id)) };
-  });
-  return { subjects, all: new Set(subjects.flatMap(s => s.ids)) };
-};
-
-// localStorage can throw (private mode, blocked storage). Reads fall back to
-// "nothing ticked"; a failed write is reported on screen, never thrown.
-const load = (exam, all) => {
-  try {
-    const v = JSON.parse(localStorage.getItem(STORE(exam)) || '[]');
-    return new Set(Array.isArray(v) ? v.filter(id => all.has(id)) : []);
-  } catch { return new Set(); }
-};
 
 function ExamPicker({ targets, others, current, onPick }) {
   const pill = (id) => (

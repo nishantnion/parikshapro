@@ -80,7 +80,7 @@ function classify(err) {
     return { kind: 'unverified', tone: 'warn', title: 'Verify your email first', message: server || 'Confirm your email address before generating a test.', resend: true };
   }
   if (res?.status === 403) {
-    // Today's other 403 is the test_mode allow-list.
+    // The other 403 left is a legacy allow-list message; the daily quota replaced test_mode.
     return { kind: 'forbidden', tone: 'warn', title: 'Not available on your account', message: server || 'Test generation is not enabled for this account yet.' };
   }
   if (res?.status === 429) {

@@ -10,7 +10,7 @@ export default function Study() {
   // this). It only fills the fields; generating notes is still the student's tap.
   const [params] = useSearchParams();
   const [topic, setTopic] = useState(() => (params.get('topic') || '').slice(0, 200));
-  const [examId, setExamId] = useState(() => (params.get('exam') in EXAM_LABELS ? params.get('exam') : 'jee'));
+  const [examId, setExamId] = useState(() => (Object.prototype.hasOwnProperty.call(EXAM_LABELS, params.get('exam')) ? params.get('exam') : 'jee'));
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(null);
   const [savedNotes, setSavedNotes] = useState([]);
@@ -26,7 +26,10 @@ export default function Study() {
     try {
       const r = await studyAPI.aiNote({ topic, exam_category_id: examId, language: 'en' });
       setNote(r.data.note);
-      toast.success('📚 Notes generated!');
+      // Home's "Last: <topic>" line under Study notes. Local to this phone, and a
+      // failed write (private mode) must never break generating a note.
+      try { localStorage.setItem('pp_last_note_v1', JSON.stringify({ topic: topic.trim().slice(0, 120), exam: examId, at: Date.now() })); } catch { /* storage unavailable */ }
+      toast.success('Notes generated');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not generate notes. Please try again.'); }
     setLoading(false);
   };

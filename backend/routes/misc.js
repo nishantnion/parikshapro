@@ -76,7 +76,36 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     });
     const avgScore = attempts.length ? Math.round(attempts.reduce((a, t) => a + t.percentage, 0) / attempts.length) : 0;
     const notifications = await Notification.findAll({ where: { user_id: user.id, is_read: false }, limit: 5, order: [['created_at', 'DESC']] });
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled() });
+
+    // The topics the LAST test cost the student marks on, for Home. The answers are
+    // already stored on the attempt, so this is one primary-key read — no AI call,
+    // no schema change. It is deliberately NOT /attempts/:id/analyze (which spends
+    // an LLM call on any attempt not yet analysed) or /results (which ships the
+    // whole paper). Scoped to the caller's own attempt: `attempts` was queried by
+    // user_id above, so the id here can only be theirs.
+    let lastWrongTopics = [];
+    if (attempts[0]) {
+      try {
+        const row = await ExamAttempt.findByPk(attempts[0].id, { attributes: ['answers', 'user_id'] });
+        let scored = row && row.user_id === user.id ? row.answers : [];
+        if (typeof scored === 'string') { try { scored = JSON.parse(scored); } catch { scored = []; } } // TiDB may hand JSON back as a string
+        const counts = new Map();
+        (Array.isArray(scored) ? scored : []).forEach((a) => {
+          const topic = typeof a?.topic === 'string' ? a.topic.trim() : '';
+          if (!a?.answered || a?.isCorrect || !topic || /^general$/i.test(topic)) return;
+          counts.set(topic, (counts.get(topic) || 0) + 1);
+        });
+        lastWrongTopics = [...counts.entries()]
+          .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
+          .slice(0, 3)
+          .map(([topic, wrong]) => ({ topic: topic.slice(0, 80), wrong }));
+      } catch (err) {
+        // Home must never fail because of an optional extra.
+        console.error('[dashboard] last_wrong_topics:', err.message);
+      }
+    }
+
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled() });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

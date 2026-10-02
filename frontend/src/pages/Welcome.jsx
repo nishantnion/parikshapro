@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles, BookOpen, ChevronRight } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { markOnboarded } from '../onboarding';
+import { canGenerate } from '../config';
 import '../styles/screens-welcome.css';
 
 // First-run onboarding. Copy is verbatim from docs/onboarding-copy.md §3 —
@@ -22,7 +23,7 @@ export default function Welcome() {
   const [step, setStep] = useState(0);
   // Whether generation is actually open for this account. Telling a student
   // whose account IS open that tests are locked is worse than saying nothing.
-  const open = !!user?.test_mode;
+  const open = canGenerate(user);
 
   const finish = useCallback((to) => {
     // Local only, deliberately. `users` has no onboarding column yet, and
