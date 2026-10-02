@@ -142,6 +142,7 @@ app.use('/api/forum', forumRouter);
 app.use('/api/study', studyRouter);
 app.use('/api/tutor', tutorRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/rankings', require('./routes/rankings').router);
 
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
 // Also the keep-alive target for the uptime pinger, so keep it cheap (no DB hit).

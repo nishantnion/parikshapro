@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { userAPI } from '../api';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { ChevronRight, Sparkles, Trophy } from 'lucide-react';
+import useRankSummary from '../hooks/useRankSummary';
 import { EXAM_LABELS } from './shared';
 import '../styles/screens-analysis.css';
 import { Milestone } from 'lucide-react';
+import '../styles/screens-rankings.css';
 
 // Performance. Spec: docs/design-system-v2.md §12.
 //
@@ -37,6 +39,7 @@ export default function Analysis() {
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | error
+  const ranks = useRankSummary();
 
   const load = () => {
     setState('loading');
@@ -158,6 +161,28 @@ export default function Analysis() {
             </ResponsiveContainer>
           </section>
         )}
+
+        {/* Rank among ParikshaPro students only — never a real-exam rank. */}
+        {ranks && (() => {
+          const ranked = ranks.filter(r => r.all);
+          return (
+            <button type="button" className="an-card an-link" onClick={() => navigate('/rankings')}>
+              <Trophy size={20} className="an-link-icon" />
+              <span className="an-link-text">
+                <span className="an-link-title">Rankings</span>
+                {ranked.length === 0 && <span className="an-link-sub">See where you stand among ParikshaPro students</span>}
+                {ranked.map(r => (
+                  <span key={r.exam} className="an-link-sub">
+                    {r.exam_name || EXAM_LABELS[r.exam] || r.exam}: rank {r.all.rank} of {r.all.total}
+                    {r.state ? `, rank ${r.state.rank} of ${r.state.total} in your state` : ''}
+                  </span>
+                ))}
+                {ranked.length > 0 && <span className="an-link-sub">Among ParikshaPro students</span>}
+              </span>
+              <ChevronRight size={18} className="an-link-chev" />
+            </button>
+          );
+        })()}
 
         {/* Topics are real, but they live on the attempt, not here. Rather than
             fake a weak-topic list, send the student to the analysis that has

@@ -30,6 +30,12 @@ const User = sequelize.define('User', {
   refresh_token: { type: DataTypes.TEXT, defaultValue: null },
   reset_token: { type: DataTypes.STRING(100), defaultValue: null },
   reset_token_expires: { type: DataTypes.DATE, defaultValue: null },
+  // Rankings (docs/migrations/2026-10-rankings.sql). `state` is one of utils/regions.js,
+  // never free text. `rank_hidden`: many users are school children — a hidden user still
+  // sees their own rank but never appears in anyone's top list, and does not move anyone
+  // else's rank or the N shown to them.
+  state: { type: DataTypes.STRING(40), allowNull: true, defaultValue: null },
+  rank_hidden: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
 }, { tableName: 'users' });
 
 // ── EXAM CATEGORY ─────────────────────────────────────────────────────────────
@@ -93,7 +99,11 @@ const ExamAttempt = sequelize.define('ExamAttempt', {
   status: { type: DataTypes.ENUM('in_progress', 'submitted', 'timed_out'), defaultValue: 'in_progress' },
   ai_analysis: { type: DataTypes.JSON, defaultValue: null },
   tab_switches: { type: DataTypes.INTEGER, defaultValue: 0 },
-}, { tableName: 'exam_attempts' });
+}, {
+  tableName: 'exam_attempts',
+  // The rankings query is GROUP BY user over (exam_category_id, status = 'submitted').
+  indexes: [{ name: 'ix_exam_attempts_exam_status', fields: ['exam_category_id', 'status'] }],
+});
 
 // ── CONTEST ───────────────────────────────────────────────────────────────────
 const Contest = sequelize.define('Contest', {
