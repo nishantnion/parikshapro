@@ -30,9 +30,15 @@ const generateReferralCode = () => 'PP' + Math.random().toString(36).slice(2, 7)
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 // ── REGISTER ──────────────────────────────────────────────────────────────────
+// Every email field below is `.isString()` BEFORE `.isEmail()`, and that order is a
+// security control, not tidiness. express-validator validates an ARRAY element by element
+// and accepts ["victim@x.com", "attacker@evil.com"]; Sequelize turns an array in `where`
+// into `email IN (...)`, so the lookup finds the victim; and nodemailer happily mails an
+// array of recipients. Together that mailed a victim's password-reset link to the attacker
+// as well, which is a full account takeover from one unauthenticated request.
 router.post('/register', [
   body('name').trim().isLength({ min: 2, max: 100 }),
-  body('email').isEmail().normalizeEmail(),
+  body('email').isString().isEmail().normalizeEmail(),
   body('password').isLength({ min: 6 }),
 ], async (req, res) => {
   const errors = validationResult(req);
@@ -117,7 +123,7 @@ router.post('/verify-email', async (req, res) => {
 });
 
 // ── RESEND OTP ────────────────────────────────────────────────────────────────
-router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
@@ -135,7 +141,7 @@ router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (re
 
 // ── LOGIN ─────────────────────────────────────────────────────────────────────
 router.post('/login', [
-  body('email').isEmail().normalizeEmail(),
+  body('email').isString().isEmail().normalizeEmail(),
   body('password').notEmpty(),
 ], async (req, res) => {
   const errors = validationResult(req);
@@ -200,7 +206,7 @@ router.post('/logout', auth, async (req, res) => {
 });
 
 // ── FORGOT PASSWORD ───────────────────────────────────────────────────────────
-router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+router.post('/forgot-password', [body('email').isString().isEmail().normalizeEmail()], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
