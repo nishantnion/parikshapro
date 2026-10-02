@@ -37,9 +37,16 @@ const seed = async () => {
       // owned by whoever reads the README. Production must name its own; the
       // well-known default exists only so local and QA seeds keep working.
       const isProd = process.env.NODE_ENV === 'production';
-      const adminPassword = process.env.ADMIN_PASSWORD || (isProd ? null : 'Admin@123');
-      if (!adminPassword || adminPassword.length < 12) {
+      const fromEnv = process.env.ADMIN_PASSWORD;
+      const adminPassword = fromEnv || (isProd ? null : 'Admin@123');
+      if (!adminPassword) {
         throw new Error('ADMIN_PASSWORD (12+ characters) must be set to seed the admin user in production.');
+      }
+      // The length rule is for a password a person chose. The built-in local default
+      // is deliberately short and well known, and checking it too made every local
+      // and QA seed fail — it is only ever used outside production.
+      if (fromEnv && fromEnv.length < 12) {
+        throw new Error('ADMIN_PASSWORD must be at least 12 characters.');
       }
       const password_hash = await bcrypt.hash(adminPassword, 12);
       await User.create({
