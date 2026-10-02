@@ -50,6 +50,7 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
 ], async (req, res) => {
   if (invalid(req, res)) return;
   const reserved = [];
+  let unlock = () => {};
   try {
     const { series_id, class_level, section_name, topic, count } = req.body;
     const variant = req.body.variant || 'level1';
@@ -64,7 +65,11 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
     if (verify && !hasVerifier()) return res.status(503).json({ error: 'Cross-model verification needs both GEMINI_API_KEY and ANTHROPIC_API_KEY. Pass allow_unverified:true to build drafts without it.', reason: 'verifier_unavailable' });
 
     const key = [series_id, class_level, variant, section_name, topic.toLowerCase()].join('|');
+    // Taken in the same synchronous step as the check: reserve() below awaits, so locking after
+    // it would let two simultaneous identical builds both get past this line.
     if (inflight.has(key)) return res.status(409).json({ error: 'An identical build is already running', reason: 'build_in_flight' });
+    inflight.add(key);
+    unlock = () => inflight.delete(key);
 
     // Quota: one build against the daily build cap, and every provider call against the
     // GLOBAL ceiling that student generation also draws from. Reserved up front for the
@@ -72,12 +77,11 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
     const chunks = Math.ceil(count / CHUNK);
     const planned = chunks * (verify ? 2 : 1);
     const b = await reserve({ scope: 'global', metric: 'bank_builds', cap: BUILD_DAILY_CAP });
-    if (!b.ok) return res.status(429).json({ error: `Daily bank-build cap (${BUILD_DAILY_CAP}) reached`, reason: 'build_cap', retry_at: nextReset() });
+    if (!b.ok) { unlock(); return res.status(429).json({ error: `Daily bank-build cap (${BUILD_DAILY_CAP}) reached`, reason: 'build_cap', retry_at: nextReset() }); }
     reserved.push({ scope: 'global', metric: 'bank_builds', day: b.day });
     const g = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: planned });
-    if (!g.ok) { await release(reserved[0]); return res.status(503).json({ error: 'Provider budget for today is used up', reason: 'global_ceiling', retry_at: nextReset() }); }
+    if (!g.ok) { unlock(); await release(reserved[0]); return res.status(503).json({ error: 'Provider budget for today is used up', reason: 'global_ceiling', retry_at: nextReset() }); }
 
-    inflight.add(key);
     const job = newJob();
     res.status(202).json({ job_id: job.id, planned_provider_calls: planned });
 
@@ -141,6 +145,7 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
       console.log(`[bank] build ${series_id}/c${class_level}/${section_name}/"${topic}" by ${req.user.id}: ${JSON.stringify({ ...out, samples: undefined })}`);
     }
   } catch (err) {
+    unlock();
     for (const r of reserved) await release(r).catch(() => {});
     if (!res.headersSent) fail(res, 'build')(err); else console.error('[olympiad/build]', err);
   }
