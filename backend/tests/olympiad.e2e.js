@@ -129,6 +129,9 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq((await buildAndWait({ section_name: 'Physics', topic: 'Series', count: 5 })).start.status, 400);
     eq((await buildAndWait({ section_name: 'Logical Reasoning', topic: 'Series', count: 999 })).start.status, 400);
     eq((await buildAndWait({ section_name: 'Logical Reasoning', topic: 'x<script>', count: 5 })).start.status, 400);
+    eq((await buildAndWait({ section_name: 'Logical Reasoning', topic: 'Series', count: [5] })).start.status, 400, 'count as an array');
+    eq((await buildAndWait({ section_name: 'Logical Reasoning', topic: 'Series', count: 5, class_level: [7] })).start.status, 400, 'class_level as an array');
+    eq((await buildAndWait({ section_name: 'Logical Reasoning', topic: 'Series', count: 5, allow_unverified: 'yes' })).start.status, 400, 'allow_unverified must be a real boolean');
     eq(llmCount(), before, 'no LLM call may happen for a rejected request');
     eq(await counter('global', 'bank_builds'), 0);
   });
@@ -193,6 +196,10 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq((await api('GET', '/exams/olympiad/spec?series_id=sof_imo&class_level=4', { token: ctx.s1.token })).status, 400);
     eq((await api('GET', '/exams/olympiad/spec?series_id=sof_imo&class_level=abc', { token: ctx.s1.token })).status, 400);
     eq((await api('GET', '/exams/olympiad/spec?series_id=sof_imo&class_level=7')).status, 401);
+    // prototype keys are not series; arrays are not ids
+    for (const sid of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) eq((await api('GET', `/exams/olympiad/spec?series_id=${sid}&class_level=7`, { token: ctx.s1.token })).status, 400, sid);
+    eq((await api('GET', '/exams/olympiad/spec?series_id=sof_imo&series_id=sof_imo&class_level=7', { token: ctx.s1.token })).status, 400, 'series_id twice');
+    eq((await api('GET', '/exams/olympiad/spec?series_id=sof_imo&class_level=7&class_level=8', { token: ctx.s1.token })).status, 400, 'class_level twice');
   });
   await check('B4 schedule validation: class required, class 4 refused, AI-Based refused, Hindi refused, junk refused', async () => {
     const noClass = await api('POST', '/exams/schedule', { token: ctx.s1.token, body: { exam_category_id: 'sof_imo' } });
@@ -397,6 +404,13 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     const dup = await api('POST', `/exams/attempts/${ctx.attempt1}/flag`, { token: ctx.s1.token, body: { bank_id: flagged, reason: 'typo' } });
     eq(dup.status, 409); eq(dup.json.error, 'Already flagged');
     eq((await api('POST', `/exams/attempts/${ctx.attempt2}/flag`, { token: ctx.s1.token, body: { bank_id: flagged, reason: 'typo' } })).status, 403, 'attempt 2 is not submitted yet');
+  });
+  await check('B23b flag validation: array / non-string reason and bank_id are 400 and write nothing', async () => {
+    const before = await M.QuestionFlag.count(), post = (body) => api('POST', `/exams/attempts/${ctx.attempt3}/flag`, { token: ctx.s2.token, body });
+    eq((await post({ bank_id: flagged, reason: ['typo'] })).status, 400, 'reason as array');
+    eq((await post({ bank_id: flagged, reason: { $ne: 'x' } })).status, 400, 'reason as object');
+    eq((await post({ bank_id: [flagged], reason: 'typo' })).status, 400, 'bank_id as array');
+    eq(await M.QuestionFlag.count(), before);
   });
   await check('B24 one user cannot suspend a question alone: still approved after 1 flag (and after a repeat)', async () => {
     const q = await M.QuestionBank.findByPk(flagged); eq(q.review_status, 'approved'); eq(q.flag_count, 1);
