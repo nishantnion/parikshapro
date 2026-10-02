@@ -206,6 +206,11 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `FREE_QUESTIONS` / `PAID_QUESTIONS` | `15` / `25` | same — full-length papers stay off until a question bank exists |
 | `GLOBAL_DAILY_AI` | `400` | `400` — provider requests/day across all users; at the ceiling generation stops, nothing else does |
 | `FALLBACK_DAILY_PAISE` | `5000` | `5000` — ₹50/day ceiling on the Claude fallback |
+| `OLYMPIAD_BUILD_MAX` | `20` | `20` — questions one `POST /api/admin/bank/build` may ask for (hard ceiling 40); provider calls per build = ceil(n/10) x 2 |
+| `OLYMPIAD_BUILD_DAILY_CAP` | `10` | `10` — bank builds per day across all admins; each also draws from `GLOBAL_DAILY_AI` and any Claude verification from `FALLBACK_DAILY_PAISE` |
+| `OLYMPIAD_FLAG_SUSPEND_AT` | `2` | `2` — flags from distinct students who **answered** the question that auto-suspend an approved bank question |
+| `BANK_BUILD_RATE_LIMIT_MAX` | `3` | `3` — per-user, per-minute limit on `POST /api/admin/bank/build` |
+| `BANK_ADMIN_RATE_LIMIT_MAX` | `120` | `120` — per-user, per-minute limit on the other admin bank routes (list, approve, reject, flags) |
 | `AI_CHUNK_SIZE` | `15` | same |
 | `AI_MAX_PARALLEL` | `5` | same |
 | `ANTHROPIC_API_KEY` | same | same |
