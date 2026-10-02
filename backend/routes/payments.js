@@ -24,12 +24,27 @@ const getRazorpay = () => {
 // host would have reopened /mock-complete by default.
 const isMockMode = () => process.env.ALLOW_MOCK_PAYMENTS === 'true' && !getRazorpay();
 
+// daily_cap is how many papers this plan may GENERATE per day, and it is what
+// retires `elite: { tests: 9999 }` as an uncapped liability — at 3/day the
+// elite plan clears its own break-even instead of betting that its heaviest
+// users stay lazy. `tests` is still the total the plan buys; daily_cap is the
+// rate at which it can be spent.
 const PLANS = {
-  starter:  { tests: 5,   validity_days: 30,   price: 9,   name: 'Starter Pack' },
-  monthly:  { tests: 20,  validity_days: 30,   price: 49,  name: 'Monthly Pro' },
-  semester: { tests: 15,  validity_days: 60,   price: 59,  name: 'Semester Pack' },
-  annual:   { tests: 100, validity_days: 365,  price: 299, name: 'Annual Pro' },
-  elite:    { tests: 9999,validity_days: 365,  price: 499, name: 'All India Elite' },
+  starter:  { tests: 5,   validity_days: 30,   price: 9,   name: 'Starter Pack',     daily_cap: 3 },
+  monthly:  { tests: 20,  validity_days: 30,   price: 49,  name: 'Monthly Pro',      daily_cap: 3 },
+  semester: { tests: 15,  validity_days: 60,   price: 59,  name: 'Semester Pack',    daily_cap: 3 },
+  annual:   { tests: 100, validity_days: 365,  price: 299, name: 'Annual Pro',       daily_cap: 3 },
+  elite:    { tests: 9999,validity_days: 365,  price: 499, name: 'All India Elite',  daily_cap: 3 },
+};
+
+// A free account has no PLANS row. One paper a day: enough to form the habit,
+// cheap enough that a thousand of them do not threaten the provider's free tier.
+const FREE_DAILY_CAP = Number(process.env.FREE_DAILY_CAP) || 1;
+
+const dailyCapFor = (user) => {
+  const plan = PLANS[user && user.plan_type];
+  const active = plan && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
+  return active ? plan.daily_cap : FREE_DAILY_CAP;
 };
 
 const GST_RATE = 0.18;
@@ -481,3 +496,5 @@ router.get('/plans', (req, res) => {
 });
 
 module.exports = router;
+module.exports.PLANS = PLANS;
+module.exports.dailyCapFor = dailyCapFor;
