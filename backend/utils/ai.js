@@ -356,7 +356,9 @@ Return ONLY this JSON: {"answers":[{"i":0,"work":"...","answer":"B"}]}`;
     text = await callGemini(prompt, maxTokens, true);
   } else {
     if (!getClaude()) throw new Error('No Claude key');
-    const paise = Math.ceil(maxTokens * HAIKU_PAISE_PER_TOKEN);
+    // Verification sends the whole batch IN (10 questions + options ~ 1-2k tokens), so unlike generation the input is not
+    // negligible next to the output. Priced at the output rate (input is cheaper): over-estimating is the safe direction.
+    const paise = Math.ceil((maxTokens + Math.ceil(prompt.length / 4)) * HAIKU_PAISE_PER_TOKEN);
     const { reserve } = require('./quota');
     const budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
     if (!budget.ok) throw new Error('Claude daily rupee ceiling reached');
