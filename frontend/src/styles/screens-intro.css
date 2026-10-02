@@ -32,8 +32,13 @@
 /* The phone is clipped by the bottom of the slide on purpose: a screen that runs
    off the edge reads as "there is more of this", and lets it be large enough to
    actually read at a normal phone height. */
+/* The frame is as tall as the screenshot makes it, not as tall as the space left. It
+   used to be `flex: 1`, so on a tall phone the bezel ran past the end of the image and
+   the rest was an empty strip: a long, stretched-looking phone. Width follows the
+   viewport (capped), the height follows from that, and whatever does not fit is cut off
+   under the footer on purpose. */
 .in-phone {
-  position: relative; flex: 1; min-height: 0; width: min(100%, 250px);
+  position: relative; flex: 0 1 auto; min-height: 0; width: min(74vw, 280px);
   margin-top: var(--s5);
   padding: 7px 7px 0; border-radius: 34px 34px 0 0;
   background: linear-gradient(180deg, #1c2740, #0f172a);
@@ -47,8 +52,15 @@
 /* A strip above the screenshot for the camera pill to sit in, painted per slide
    in the screenshot's own top colour so the join is invisible. Without it the pill
    covered the timer. */
-.in-phone-screen { height: 100%; overflow: hidden; border-radius: 28px 28px 0 0; padding-top: 30px; box-sizing: border-box; }
-.in-shot { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.in-phone-screen { overflow: hidden; border-radius: 28px 28px 0 0; padding-top: 30px; box-sizing: border-box; }
+.in-shot {
+  display: block; width: 100%; height: auto;
+  /* The screenshots are 750x1624. Stating the ratio keeps the box that shape even
+     before the image has loaded (they are lazy), and cover + top means that if it is
+     ever squeezed it is cropped from the bottom rather than distorted. */
+  aspect-ratio: 750 / 1624; object-fit: cover; object-position: top;
+  user-select: none; -webkit-user-drag: none; pointer-events: none;
+}
 
 
 .in-foot {
@@ -77,7 +89,7 @@
 @media (max-height: 700px) {
   .in-slide { padding-top: 52px; }
   .in-h1 { font-size: 21px; }
-  .in-phone { width: min(100%, 210px); margin-top: var(--s3); }
+  .in-phone { width: min(60vw, 210px); margin-top: var(--s3); }
 }
 
 @media (prefers-reduced-motion: reduce) {
