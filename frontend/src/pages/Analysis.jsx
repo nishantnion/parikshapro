@@ -5,6 +5,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { ChevronRight, Sparkles } from 'lucide-react';
 import { EXAM_LABELS } from './shared';
 import '../styles/screens-analysis.css';
+import { Milestone } from 'lucide-react';
 
 // Performance. Spec: docs/design-system-v2.md §12.
 //
@@ -166,6 +167,14 @@ export default function Analysis() {
           <span className="an-link-text">
             <span className="an-link-title">Weak topics</span>
             <span className="an-link-sub">Open any test&apos;s AI analysis to see the topics behind these scores</span>
+          </span>
+          <ChevronRight size={18} className="an-link-chev" />
+        </button>
+        <button type="button" className="an-card an-link" onClick={() => navigate('/roadmap')}>
+          <Milestone size={20} className="an-link-icon" />
+          <span className="an-link-text">
+            <span className="an-link-title">Exam roadmap</span>
+            <span className="an-link-sub">Subjects and topics to study, as a checklist you keep yourself</span>
           </span>
           <ChevronRight size={18} className="an-link-chev" />
         </button>
