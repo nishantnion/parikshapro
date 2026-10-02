@@ -45,13 +45,14 @@ userRouter.get('/dashboard', auth, async (req, res) => {
       attributes: ['id', 'exam_name', 'exam_category_id', 'percentage', 'score', 'max_score', 'submitted_at', 'correct_count', 'wrong_count', 'total_questions', 'difficulty'],
     });
     const { ScheduledExam } = require('../models');
+    const olympiadOn = await olympiadEnabled();
     const scheduledExams = await ScheduledExam.findAll({
-      where: { user_id: user.id, status: { [Op.in]: ['pending', 'active'] } },
+      where: { user_id: user.id, status: { [Op.in]: ['pending', 'active'] }, ...(olympiadOn ? {} : { exam_category_id: { [Op.notIn]: Object.keys(require('../utils/olympiad').SERIES) } }) },
       order: [['scheduled_at', 'ASC']], limit: 5,
     });
     const avgScore = attempts.length ? Math.round(attempts.reduce((a, t) => a + t.percentage, 0) / attempts.length) : 0;
     const notifications = await Notification.findAll({ where: { user_id: user.id, is_read: false }, limit: 5, order: [['created_at', 'DESC']] });
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled(), olympiad_enabled: await olympiadEnabled() });
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled(), olympiad_enabled: olympiadOn });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
