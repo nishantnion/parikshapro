@@ -216,6 +216,8 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `FCM_PROJECT_ID` | Firebase project id (not secret) | same |
 | `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
 | `FCM_PRIVATE_KEY` | service-account private key — **secret**, from the Firebase service-account JSON (Project settings → Service accounts → Generate new private key), **not** `google-services.json`; newlines as literal `\n`, unescaped on read | same — any of these three unset means push silently no-ops, nothing else breaks |
+| `RANK_MIN_ATTEMPTS` | `1` — kam se kam itne submitted tests ke baad hi student rank hota hai | `1` (2 karne se ek lucky test se rank nahi banta) |
+| `ADMIN_PASSWORD` | sirf `npm run seed` padhta hai. Local/QA par default hai | **zaroori, 12+ characters.** Production mein koi default nahi — set na ho to seed fail hota hai. Pehle `Admin@123` hardcoded tha aur frontend bundle mein bhi chhapa hua tha |
 
 ### Push notifications kaam kar rahe hain ya nahi — kaise dekhein
 
@@ -243,6 +245,28 @@ koi jawab nahi milta tha.
 Private key aur client email kabhi response mein nahi aate. `token_exchange` aur
 `error` strings hain; `error` Google ka apna jawab hai, 300 chars par capped, aur
 agar usme kabhi credential material dikhe to use redact kar diya jaata hai.
+
+### Schema changes — `docs/migrations/` mein reviewed SQL, `DB_SYNC=alter` nahi
+
+Production `DB_SYNC=none` par chalta hai, to naye table / column apne aap nahi bante.
+`DB_SYNC=alter` live tables ko models ke hisaab se **rewrite** karta hai aur jo column
+use nahi pehchanta use badal ya hata sakta hai — isliye additive badlav ke liye ye
+galat tool hai. Har badlav ek SQL file hai, **code deploy karne se pehle** haath se chalao.
+
+Poori list, order, aur "skip kiya to kya tootega" — [docs/migrations/README.md](docs/migrations/README.md).
+
+Sabse zaroori: **`2026-10-quota.sql`**. Iske bina pehla `POST /exams/:id/start` hi
+har user ke liye 500 dega. Boot par server khud
+`[schema] Table for UsageCounter is missing` log karta hai.
+
+Switches (`app_settings`): contests aur mentorship dono default **band** hain, aur row na
+ho ya DB na mile to bhi **band** maane jaate hain — kabhi galti se live nahi hote.
+Chalu karna ek statement hai, redeploy nahi, ~60 second mein asar:
+
+```sql
+UPDATE app_settings SET `value` = 'true' WHERE `key` = 'contests_enabled';
+UPDATE app_settings SET `value` = 'true' WHERE `key` = 'mentorship_enabled';
+```
 
 ## Troubleshooting
 

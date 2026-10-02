@@ -1,0 +1,181 @@
+import { lazy, Suspense } from 'react';
+import { Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { useAuth } from './hooks/useAuth';
+import AppLayout from './shell/AppLayout';
+import MobileShell from './shell/MobileShell';
+
+// The ONE place the app asks whether it is running natively (spec §2.3).
+// Everything else branches on `@media (max-width: 768px)`, so the whole mobile
+// design can be checked in a browser at 360px without building an APK.
+const IS_NATIVE = Capacitor.isNativePlatform();
+
+// Dev-only escape hatch so the native shell can be reviewed in a browser at
+// 360px without building an APK — `?shell=mobile` once, and it sticks.
+// import.meta.env.PROD strips the whole branch from the production bundle, so
+// there is no way to reach it on a deployed site.
+let forceMobile = false;
+if (!import.meta.env.PROD) {
+  try {
+    const q = new URLSearchParams(window.location.search).get('shell');
+    if (q) localStorage.setItem('pp_shell', q);
+    forceMobile = localStorage.getItem('pp_shell') === 'mobile';
+  } catch { /* private mode: fall through to the real platform check */ }
+}
+
+const Shell = (IS_NATIVE || forceMobile) ? MobileShell : AppLayout;
+
+// Lazy, every one of them. Admin was a static import in the old App.jsx, which
+// meant every student downloaded the whole admin panel — seven tabs and their
+// recharts usage — inside the APK.
+const Dashboard     = lazy(() => import('./pages/Dashboard'));
+const ScheduleExam  = lazy(() => import('./pages/ScheduleExam'));
+const MyTests       = lazy(() => import('./pages/MyTests'));
+const Results       = lazy(() => import('./pages/Results'));
+const Contests      = lazy(() => import('./pages/Contests'));
+const Mentors       = lazy(() => import('./pages/Mentors'));
+const Study         = lazy(() => import('./pages/Study'));
+const Forum         = lazy(() => import('./pages/Forum'));
+const AITutor       = lazy(() => import('./pages/AITutor'));
+const Profile       = lazy(() => import('./pages/Profile'));
+const Billing       = lazy(() => import('./pages/Billing'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Analysis      = lazy(() => import('./pages/Analysis'));
+const Roadmap       = lazy(() => import('./pages/Roadmap'));
+const Rankings      = lazy(() => import('./pages/Rankings'));
+const Generating       = lazy(() => import('./pages/Generating'));
+const TestInstructions = lazy(() => import('./pages/TestInstructions'));
+const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
+const Welcome          = lazy(() => import('./pages/Welcome'));
+const Intro            = lazy(() => import('./pages/Intro'));
+const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
+const Admin         = lazy(() => import('./pages/admin/index'));
+
+const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
+const Register       = lazy(() => import('./pages/Auth').then(m => ({ default: m.Register })));
+const ForgotPassword = lazy(() => import('./pages/Auth').then(m => ({ default: m.ForgotPassword })));
+const ResetPassword  = lazy(() => import('./pages/Auth').then(m => ({ default: m.ResetPassword })));
+
+function Splash() {
+  return (
+    <div className="route-splash">
+      <div className="route-splash-mark">Pariksha<span>Pro</span></div>
+      <div className="route-splash-spinner" />
+    </div>
+  );
+}
+
+import { hasOnboarded } from './onboarding';
+
+// The pre-login intro is for a fresh INSTALL, so it is native-only: someone
+// opening the website to sign in should never be walked through slides first.
+const seenIntro = () => {
+  if (!(IS_NATIVE || forceMobile)) return true;
+  try { return localStorage.getItem('pp_intro_seen') === '1'; } catch { return true; }
+};
+
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  if (loading) return <Splash />;
+  if (!user) return <Navigate to={seenIntro() ? '/login' : '/intro'} replace />;
+  // A brand-new account lands on /welcome once. Never from inside a live exam,
+  // and never from /welcome itself, which would loop.
+  // Not for anyone who has already used the product. `pp_onboarded` does not
+  // exist for existing accounts the day this ships, and sending a student who has
+  // taken tests a screen about a first-run flow is exactly wrong. And never from
+  // inside a flow that is spending their test credit.
+  const inFlow = ['/welcome', '/exam', '/generating', '/test-instructions'].includes(pathname);
+  if (!hasOnboarded() && !inFlow && !(user.total_tests > 0)) {
+    return <Navigate to="/welcome" replace />;
+  }
+  return children;
+}
+
+function AdminRoute({ children }) {
+  const { user } = useAuth();
+  if (!user || !['admin', 'superadmin'].includes(user.role)) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
+function ResultsPage() {
+  const { id } = useParams();
+  return <Results attemptId={id} />;
+}
+
+function AIAnalysisPage() {
+  const { id } = useParams();
+  return <AIAnalysis attemptId={id} />;
+}
+
+// Inside the shell and behind the auth guard — the shape almost every route wants.
+const page = (el) => <ProtectedRoute><Shell>{el}</Shell></ProtectedRoute>;
+
+export default function AppRoutes() {
+  return (
+    <Suspense fallback={<Splash />}>
+      <Routes>
+        <Route path="/intro" element={<Intro />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+
+        {/* No shell: the exam owns the whole viewport and must show no way out. */}
+        <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />
+
+        <Route path="/dashboard" element={page(<Dashboard />)} />
+        <Route path="/schedule" element={page(<ScheduleExam />)} />
+        <Route path="/my-tests" element={page(<MyTests />)} />
+        <Route path="/results/:id" element={page(<ResultsPage />)} />
+        <Route path="/study" element={page(<Study />)} />
+        <Route path="/forum" element={page(<Forum />)} />
+        <Route path="/ai-tutor" element={page(<AITutor />)} />
+        <Route path="/profile" element={page(<Profile />)} />
+        <Route path="/notifications" element={page(<Notifications />)} />
+        <Route path="/analysis" element={page(<Analysis />)} />
+        <Route path="/roadmap" element={page(<Roadmap />)} />
+        <Route path="/roadmap/:exam" element={page(<Roadmap />)} />
+        <Route path="/rankings" element={page(<Rankings />)} />
+        <Route path="/results/:id/analysis" element={page(<AIAnalysisPage />)} />
+
+        {/* The generation flow owns the whole viewport — a tab bar under a
+            screen that is mid-way through spending the student's test credit
+            is an invitation to walk away from it. */}
+        {/* No shell: onboarding is full-screen, and its own back handling
+            must not compete with a tab bar. */}
+        <Route path="/welcome" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
+        <Route path="/generating" element={<ProtectedRoute><Generating /></ProtectedRoute>} />
+        <Route path="/test-instructions" element={<ProtectedRoute><TestInstructions /></ProtectedRoute>} />
+
+        {/* Contests are registered everywhere now. Removing the route was my
+            call and it was the wrong one — the founder had asked for a flag he
+            controls, not a deletion. The switch is `contests_enabled` in
+            app_settings (docs/contest-design.md §2): while it is off the API
+            returns an empty list, every contest id 404s, and the enrollment
+            payment path refuses, so nobody can be charged for something that
+            cannot yet be played. The entry point is hidden by the flag, not by
+            the build. */}
+        <Route path="/contests" element={page(<Contests />)} />
+        {/* Mentorship: same rule as contests — the route exists everywhere, the
+            entry points are hidden by the server flag `mentorship_enabled`
+            (docs/mentorship.md). With it off the list is empty and requests 403. */}
+        <Route path="/mentors" element={page(<Mentors />)} />
+        {/* Billing stays in the APK. Cutting it was my call and it was the wrong
+            one: without it there is no way to buy anything from the app at all,
+            which is worse than a page that currently says a plan cannot be
+            activated. */}
+        <Route path="/billing" element={page(<Billing />)} />
+        {/* Admin is the one thing still excluded from the APK, and for a
+            different reason: it was a static import, so every student was
+            downloading seven admin tabs and their chart library. */}
+        {!IS_NATIVE && (
+          <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
+        )}
+
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

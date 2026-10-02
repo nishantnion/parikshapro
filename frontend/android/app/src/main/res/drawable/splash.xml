@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the old splash.png set, which was drawn in the pre redesign amber
+     on a near black page. The app is light now, so the launch used to flash the
+     previous identity before the first frame painted.
+     A layer list rather than a bitmap: one file, every density, no generated
+     PNGs to keep in sync with the palette. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splashBackground" />
+    <item android:gravity="center">
+        <bitmap android:src="@drawable/ic_splash_logo" android:gravity="center" />
+    </item>
+</layer-list>

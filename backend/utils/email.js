@@ -9,7 +9,11 @@ const transporter = nodemailer.createTransport({
 });
 
 const sendMail = async ({ to, subject, html }) => {
-  if (!process.env.EMAIL_USER) {
+  // Both, not just the user. nodemailer 10 refuses to authenticate without a
+  // password where 8 would try and fail later, so a half-configured
+  // environment used to throw from inside the transport instead of skipping
+  // cleanly here.
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
     console.log(`[EMAIL SKIPPED - no config] To: ${to} | Subject: ${subject}`);
     return;
   }

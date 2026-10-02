@@ -4,6 +4,7 @@ const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt } = requir
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
+const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
 const { dailyCapFor } = require('./payments');
@@ -295,6 +296,10 @@ router.post('/:id/start', auth, async (req, res) => {
       // already present, skips the whole reserve block, and the student would
       // get a full paper for nothing.
       reservations = [];
+
+      // Paper ready: the generating screen tells the student they can leave while this runs (~30s),
+      // so this is what brings them back. Runs before the attempt row below exists; never throws.
+      await notifyExamReady({ user_id: user.id, scheduled_exam_id: scheduled.id, exam_name: config.name });
     }
 
     // Resume rather than restart. A double-click, or a retry after a slow

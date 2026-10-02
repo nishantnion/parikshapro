@@ -33,13 +33,21 @@ const seed = async () => {
     // Seed admin user
     const adminExists = await User.findOne({ where: { email: 'admin@parikshapro.in' } });
     if (!adminExists) {
-      const password_hash = await bcrypt.hash('Admin@123', 12);
+      // A fixed, published password for a superadmin is how a database ends up
+      // owned by whoever reads the README. Production must name its own; the
+      // well-known default exists only so local and QA seeds keep working.
+      const isProd = process.env.NODE_ENV === 'production';
+      const adminPassword = process.env.ADMIN_PASSWORD || (isProd ? null : 'Admin@123');
+      if (!adminPassword || adminPassword.length < 12) {
+        throw new Error('ADMIN_PASSWORD (12+ characters) must be set to seed the admin user in production.');
+      }
+      const password_hash = await bcrypt.hash(adminPassword, 12);
       await User.create({
         name: 'Admin', email: 'admin@parikshapro.in', password_hash,
         role: 'superadmin', is_verified: true, plan_type: 'elite',
         tests_remaining: 9999, referral_code: 'PPADMIN',
       });
-      console.log('✅ Admin user created: admin@parikshapro.in / Admin@123');
+      console.log('✅ Admin user created: admin@parikshapro.in');
     }
 
     // Seed sample contests
@@ -62,7 +70,7 @@ const seed = async () => {
     }
 
     console.log('\n🚀 Database seeded successfully!');
-    console.log('📧 Admin login: admin@parikshapro.in / Admin@123');
+    console.log('📧 Admin login: admin@parikshapro.in (password: ADMIN_PASSWORD, or the local default outside production)');
     process.exit(0);
   } catch (err) {
     console.error('❌ Seed failed:', err.message);

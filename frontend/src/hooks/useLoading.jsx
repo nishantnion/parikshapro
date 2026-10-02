@@ -20,7 +20,7 @@ export function LoadingProvider({ children }) {
           alignItems: 'center', justifyContent: 'center',
           gap: 20, zIndex: 9999,
         }}>
-          <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28, color: 'var(--accent)', letterSpacing: 3 }}>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, color: 'var(--accent)', letterSpacing: 3 }}>
             PARIKSHAPRO
           </div>
           <div style={{

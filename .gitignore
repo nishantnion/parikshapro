@@ -13,3 +13,6 @@ backend/tests/mail.log
 
 # Locally downloaded CI build artifacts (APKs)
 build-output/
+
+# Agent worktrees
+.claude/worktrees/

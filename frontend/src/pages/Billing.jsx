@@ -1,0 +1,257 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '../hooks/useAuth';
+import { useLoading } from '../hooks/useLoading';
+import { paymentAPI } from '../api';
+import toast from 'react-hot-toast';
+import { PLAN_COLORS } from './shared';
+
+// ── BILLING ───────────────────────────────────────────────────────────────────
+// Web-only — excluded from the native route table (docs/app-scope-mobile.md §1.2).
+export default function Billing() {
+  const { user, refreshUser } = useAuth();
+  const { show: showLoader, hide: hideLoader } = useLoading();
+  const [plans, setPlans] = useState({});
+  const [gstRate, setGstRate] = useState(0.18);
+  const [history, setHistory] = useState([]);
+  const [buying, setBuying] = useState(null);
+
+  useEffect(() => {
+    paymentAPI.plans().then(r => { setPlans(r.data.plans); setGstRate(r.data.gst_rate || 0.18); });
+    paymentAPI.history().then(r => setHistory(r.data.transactions)).catch(() => {});
+  }, []);
+
+  const withGst = (price) => Math.round(price * (1 + gstRate));
+
+  const buy = async (planId, plan) => {
+    setBuying(planId);
+    showLoader('Creating your order...');
+    try {
+      const orderRes = await paymentAPI.createOrder({ type: 'plan_purchase', plan_id: planId });
+      hideLoader();
+      if (orderRes.data.mock_mode) {
+        showLoader('Activating plan...');
+        await paymentAPI.mockComplete({ transaction_id: orderRes.data.transaction_id });
+        await refreshUser();
+        hideLoader();
+        toast.success(`✅ ${plan.name} activated! ${plan.tests} tests added.`);
+        paymentAPI.history().then(r => setHistory(r.data.transactions)).catch(() => {});
+      } else {
+        if (!window.Razorpay) {
+          toast.error('Payment gateway failed to load. Please refresh the page and try again.');
+          setBuying(null);
+          return;
+        }
+        const options = {
+          key: orderRes.data.key_id, amount: orderRes.data.amount, currency: 'INR',
+          name: 'ParikshaPro', description: plan.name, order_id: orderRes.data.order_id,
+          handler: async (response) => {
+            showLoader('Verifying payment...');
+            try {
+              await paymentAPI.verify({ ...response, transaction_id: orderRes.data.transaction_id });
+              await refreshUser();
+              paymentAPI.history().then(r => setHistory(r.data.transactions)).catch(() => {});
+              toast.success(`✅ ${plan.name} activated! ${plan.tests} tests added to your account.`);
+            } catch {
+              toast.error('Payment received but activation failed. Please contact support.');
+            } finally {
+              hideLoader();
+            }
+          },
+          modal: { ondismiss: () => { setBuying(null); toast('Payment cancelled.', { icon: 'ℹ️' }); } },
+          prefill: { name: user?.name, email: user?.email },
+          theme: { color: '#f7b731' },
+        };
+        new window.Razorpay(options).open();
+        return; // don't clear buying until modal closes
+      }
+    } catch (err) {
+      hideLoader();
+      const msg = err.response?.data?.error;
+      if (err.response?.status === 401) toast.error('Session expired. Please log in again.');
+      else if (err.response?.status === 400) toast.error(msg || 'Invalid request. Please try again.');
+      else toast.error(msg || 'Payment failed. Please try again.');
+    }
+    setBuying(null);
+  };
+
+  const PLAN_DISPLAY = [
+    {
+      id: 'starter', label: 'Starter Pack', basePrice: 9, validity: '30 days', popular: false,
+      highlight: '5 Mock Tests',
+      features: [
+        '5 full-length mock tests',
+        'Detailed score analysis',
+        'Topic-wise breakdown',
+        'Valid for 30 days',
+        'All exam categories',
+      ],
+    },
+    {
+      id: 'monthly', label: 'Monthly Pro', basePrice: 49, validity: '1 month', popular: true,
+      highlight: '20 Mock Tests',
+      features: [
+        '20 full-length mock tests',
+        'AI-powered exam generation',
+        'Detailed performance analytics',
+        'Leaderboard & rank comparison',
+        'Study notes access',
+        'Valid for 1 month',
+      ],
+    },
+    {
+      id: 'semester', label: 'Semester Pack', basePrice: 59, validity: '2 months',
+      highlight: '15 Mock Tests',
+      features: [
+        '15 full-length mock tests',
+        'AI-powered exam generation',
+        'Detailed performance analytics',
+        'Study notes access',
+        'Forum community access',
+        'Valid for 2 months',
+      ],
+    },
+    {
+      id: 'annual', label: 'Annual Pro', basePrice: 299, validity: '1 year',
+      highlight: '100 Mock Tests',
+      features: [
+        '100 full-length mock tests',
+        'AI-powered exam generation',
+        'Advanced analytics & insights',
+        'All study materials',
+        'Contest entries (5 free)',
+        'Priority support',
+        'Valid for 1 year',
+      ],
+    },
+    {
+      id: 'elite', label: 'All India Elite', basePrice: 499, validity: '1 year', elite: true,
+      highlight: 'Unlimited Tests',
+      features: [
+        'Unlimited mock tests',
+        'AI tutor (unlimited sessions)',
+        'Live All India mock contests',
+        'Full analytics dashboard',
+        'All study materials & notes',
+        'Unlimited contest entries',
+        '1-on-1 doubt support',
+        'Valid for 1 year',
+      ],
+    },
+  ];
+
+  const PLAN_RANK = { free: 0, starter: 1, monthly: 2, semester: 3, annual: 4, elite: 5 };
+  const currentRank = PLAN_RANK[user?.plan_type] ?? 0;
+
+  const getPlanAction = (p) => {
+    const rank = PLAN_RANK[p.id] ?? 0;
+    if (user?.plan_type === p.id) return 'current';
+    if (rank < currentRank) return 'downgrade';
+    return 'upgrade';
+  };
+
+  return (
+    <div className="page-container">
+      <div className="mb-24"><div className="page-title">BILLING & PLANS</div><div className="page-sub">GST included • Razorpay secure • All UPI/cards accepted</div></div>
+
+      <div className="card mb-24" style={{ borderColor: PLAN_COLORS[user?.plan_type] || 'var(--accent)' }}>
+        <div className="flex-between">
+          <div>
+            <div className="bold text-lg">Current Plan: <span style={{ color: PLAN_COLORS[user?.plan_type] || 'var(--accent)' }}>{user?.plan_type?.toUpperCase()}</span></div>
+            <div className="text-muted text-sm mt-4">{user?.tests_remaining} tests remaining{user?.plan_expiry ? ` • Expires ${new Date(user.plan_expiry).toLocaleDateString('en-IN')}` : ''}</div>
+          </div>
+          <span className="badge badge-green">● Active</span>
+        </div>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 20, marginBottom: 24 }}>
+        {PLAN_DISPLAY.map(p => {
+          const finalPrice = withGst(p.basePrice);
+          const action = getPlanAction(p);
+          const color = PLAN_COLORS[p.id] || 'var(--accent)';
+          const isCurrent = action === 'current';
+          return (
+          <div key={p.id} className="card" style={{
+            borderColor: isCurrent ? color : p.elite ? 'var(--accent3)' : 'var(--border)',
+            position: 'relative',
+            display: 'flex', flexDirection: 'column',
+            background: isCurrent ? `${color}0d` : undefined,
+          }}>
+            {/* Badge */}
+            {p.popular && currentRank === 0 && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: 'var(--accent)', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>⭐ POPULAR</div>}
+            {action === 'upgrade' && currentRank > 0 && PLAN_RANK[p.id] === currentRank + 1 && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: '#00d4aa', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>⬆ NEXT STEP</div>}
+            {p.elite && action === 'upgrade' && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: PLAN_COLORS.elite, color: '#fff', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>👑 BEST VALUE</div>}
+
+            {/* Header */}
+            <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>{p.label}</div>
+
+            {/* Price */}
+            <div style={{ fontSize: 28, fontWeight: 700, color, lineHeight: 1, margin: '8px 0 2px' }}>₹{p.basePrice}</div>
+            <div className="text-muted" style={{ fontSize: 11, marginBottom: 4 }}>+ 18% GST = ₹{finalPrice}</div>
+
+            {/* Highlight */}
+            <div style={{ background: `${color}22`, color, fontWeight: 800, fontSize: 13, borderRadius: 6, padding: '5px 10px', marginBottom: 12, display: 'inline-block', alignSelf: 'flex-start' }}>
+              {p.highlight} • {p.validity}
+            </div>
+
+            {/* Features */}
+            <div style={{ flex: 1, marginBottom: 16 }}>
+              {p.features.map((f, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}>
+                  <span style={{ color, fontWeight: 700, flexShrink: 0 }}>✓</span>
+                  <span>{f}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* CTA */}
+            {isCurrent ? (
+              <button className="btn btn-secondary btn-sm btn-full" disabled>✅ Current Plan</button>
+            ) : action === 'downgrade' ? (
+              <button className="btn btn-secondary btn-sm btn-full" disabled style={{ opacity: 0.4, cursor: 'not-allowed' }}>Not Available</button>
+            ) : (
+              <button
+                className="btn btn-primary btn-sm btn-full"
+                style={{ background: color, color: p.elite ? '#fff' : '#000', fontWeight: 800, border: 'none' }}
+                onClick={() => buy(p.id, plans[p.id] || {})}
+                disabled={buying === p.id}
+              >
+                {buying === p.id ? '⏳ Processing...' : `Buy Now — ₹${finalPrice}`}
+              </button>
+            )}
+          </div>
+          );
+        })}
+      </div>
+
+      <div className="card mb-24">
+        <div className="bold mb-12">💳 Payment Methods</div>
+        <div className="flex gap-8 wrap">
+          {['UPI', 'GPay', 'PhonePe', 'Credit Card', 'Debit Card', 'Net Banking', 'Wallets'].map(m => <span key={m} className="badge badge-blue">{m}</span>)}
+        </div>
+        <div className="text-muted text-sm mt-8">Powered by Razorpay • 100% Secure • GST Invoice provided</div>
+      </div>
+
+      {history.length > 0 && (
+        <div className="card">
+          <div className="bold mb-16">📋 Transaction History</div>
+          <div className="table-container">
+            <table className="table">
+              <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th><th>Invoice</th></tr></thead>
+              <tbody>
+                {history.map(t => (
+                  <tr key={t.id}>
+                    <td className="text-sm">{new Date(t.created_at).toLocaleDateString('en-IN')}</td>
+                    <td className="text-sm">{t.metadata?.description || t.type}</td>
+                    <td className="text-sm text-accent">₹{t.amount_with_gst || t.amount}</td>
+                    <td><span className={`badge ${t.status === 'success' ? 'badge-green' : t.status === 'pending' ? 'badge-gold' : 'badge-red'}`}>{t.status}</span></td>
+                    <td><button className="btn btn-ghost btn-sm" onClick={() => paymentAPI.invoice(t.id).then(r => toast.success(`Invoice: ${r.data.invoice.number}`))}>📄</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

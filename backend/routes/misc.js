@@ -10,7 +10,10 @@ const {
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
+const { contestsEnabled, mentorshipEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
+const { canonicalRegion } = require('../utils/regions');
+const { clearRankingCache } = require('./rankings');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -29,8 +32,31 @@ userRouter.get('/profile', auth, async (req, res) => {
 
 userRouter.put('/profile', auth, async (req, res) => {
   try {
-    const { name, preferred_language, target_exams } = req.body;
-    await req.user.update({ name, preferred_language, target_exams });
+    const { name, preferred_language, target_exams, state, rank_hidden } = req.body;
+    const patch = {};
+    // Same three fields as before, but only the ones that were actually sent.
+    if (name !== undefined) {
+      // Register enforces a trimmed 2-100 character string; this route enforced
+      // nothing, so the name could be changed to anything after signing up.
+      const clean = typeof name === 'string' ? name.trim() : '';
+      if (clean.length < 2 || clean.length > 100) return res.status(400).json({ error: 'Name must be 2 to 100 characters.' });
+      patch.name = clean;
+    }
+    if (preferred_language !== undefined) patch.preferred_language = preferred_language;
+    if (target_exams !== undefined) patch.target_exams = target_exams;
+    // Rankings. `state` must be on the allow-list (utils/regions.js) or null/'' to clear it.
+    if (state !== undefined) {
+      if (state === null || state === '') patch.state = null;
+      else if (canonicalRegion(state)) patch.state = canonicalRegion(state);
+      else return res.status(400).json({ error: 'Choose a state or union territory from the list.' });
+    }
+    if (rank_hidden !== undefined) {
+      if (typeof rank_hidden !== 'boolean') return res.status(400).json({ error: 'rank_hidden must be true or false.' });
+      patch.rank_hidden = rank_hidden;
+    }
+    await req.user.update(patch);
+    // Leaving a list or switching state must show up now, not when the 60s cache expires.
+    if ('state' in patch || 'rank_hidden' in patch) clearRankingCache();
     res.json({ user: req.user });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
@@ -50,7 +76,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     });
     const avgScore = attempts.length ? Math.round(attempts.reduce((a, t) => a + t.percentage, 0) / attempts.length) : 0;
     const notifications = await Notification.findAll({ where: { user_id: user.id, is_read: false }, limit: 5, order: [['created_at', 'DESC']] });
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length });
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled() });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -172,6 +198,9 @@ const contestRouter = require('express').Router();
 
 contestRouter.get('/', optionalAuth, async (req, res) => {
   try {
+    // docs/contest-design.md §2. An empty list rather than an error, so the
+    // screen renders its "nothing on right now" state instead of looking broken.
+    if (!(await contestsEnabled())) return res.json({ contests: [] });
     const contests = await Contest.findAll({
       where: { status: { [Op.in]: ['upcoming', 'registration_open', 'live', 'completed'] } },
       order: [['scheduled_at', 'ASC']], limit: 20,
@@ -188,6 +217,7 @@ contestRouter.get('/', optionalAuth, async (req, res) => {
 
 contestRouter.get('/:id', optionalAuth, async (req, res) => {
   try {
+    if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
     const contest = await Contest.findByPk(req.params.id);
     if (!contest) return res.status(404).json({ error: 'Not found' });
     const count = await ContestEnrollment.count({ where: { contest_id: contest.id } });
@@ -197,15 +227,22 @@ contestRouter.get('/:id', optionalAuth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-contestRouter.get('/:id/leaderboard', async (req, res) => {
+// Needs a signed-in student. This used to be public and returned full names plus
+// avatar URLs, so the moment contests_enabled flipped, the whole list of
+// participants — many of them school children — was readable by anyone on the
+// internet. It now follows the same rules as the rankings leaderboard: masked
+// names, no avatars, and anyone who hid themselves is left out entirely.
+contestRouter.get('/:id/leaderboard', auth, async (req, res) => {
   try {
+    if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
+    const { maskName } = require('./rankings');
     const enrollments = await ContestEnrollment.findAll({
       where: { contest_id: req.params.id, score: { [Op.ne]: null } },
-      include: [{ model: User, attributes: ['name', 'avatar_url'] }],
+      include: [{ model: User, attributes: ['name', 'rank_hidden'], where: { rank_hidden: false } }],
       order: [['score', 'DESC']], limit: 100,
     });
     const leaderboard = enrollments.map((e, i) => ({
-      rank: i + 1, name: e.User?.name, score: e.score, attempt_id: e.attempt_id,
+      rank: i + 1, name: maskName(e.User?.name), score: e.score,
     }));
     res.json({ leaderboard });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
