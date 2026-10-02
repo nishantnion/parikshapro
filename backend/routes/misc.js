@@ -10,7 +10,7 @@ const {
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
-const { contestsEnabled } = require('../utils/settings');
+const { contestsEnabled, mentorshipEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache } = require('./rankings');
@@ -70,7 +70,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     });
     const avgScore = attempts.length ? Math.round(attempts.reduce((a, t) => a + t.percentage, 0) / attempts.length) : 0;
     const notifications = await Notification.findAll({ where: { user_id: user.id, is_read: false }, limit: 5, order: [['created_at', 'DESC']] });
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled() });
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled() });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

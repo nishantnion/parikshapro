@@ -132,6 +132,7 @@ const authRoutes = require('./routes/auth');
 const examRoutes = require('./routes/exams');
 const paymentRoutes = require('./routes/payments');
 const { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter } = require('./routes/misc');
+const { mentorRouter, mentorAdminRouter } = require('./routes/mentors');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/exams', examRoutes);
@@ -143,6 +144,8 @@ app.use('/api/study', studyRouter);
 app.use('/api/tutor', tutorRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/rankings', require('./routes/rankings').router);
+app.use('/api/mentors', mentorRouter);
+app.use('/api/admin', mentorAdminRouter);
 
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
 // Also the keep-alive target for the uptime pinger, so keep it cheap (no DB hit).

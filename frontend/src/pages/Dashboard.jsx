@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare, Trophy } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare, Trophy, UsersRound } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -367,6 +367,18 @@ export default function Dashboard() {
                     <span className="hm-start-text">
                       <span className="hm-start-title">Contests</span>
                       <span className="hm-start-sub">Compete against other aspirants on the same paper.</span>
+                    </span>
+                    <ChevronRight size={18} className="hm-start-chev" />
+                  </button>
+                </li>
+              )}
+              {data?.mentorship_enabled && (
+                <li>
+                  <button type="button" className="hm-start-row" onClick={() => navigate('/mentors')}>
+                    <span className="hm-start-icon"><UsersRound size={20} strokeWidth={1.8} /></span>
+                    <span className="hm-start-text">
+                      <span className="hm-start-title">Mentors</span>
+                      <span className="hm-start-sub">Send a short request to someone who has cleared your exam.</span>
                     </span>
                     <ChevronRight size={18} className="hm-start-chev" />
                   </button>

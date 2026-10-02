@@ -281,6 +281,50 @@ const ForumVote = sequelize.define('ForumVote', {
   vote: { type: DataTypes.ENUM('up', 'down'), allowNull: false },
 }, { tableName: 'forum_votes' });
 
+// ── MENTOR ────────────────────────────────────────────────────────────────────
+// A real person the founder has agreed to list. Every field is written by the
+// founder via /api/admin/mentors; nothing here is generated or seeded.
+// `experience` is free text the admin is responsible for (e.g. "AIR 412 JEE
+// 2021") — the platform does not verify it. Production runs DB_SYNC=none, so the
+// DDL lives in docs/migrations/2026-10-mentorship.sql. Guide: docs/mentorship.md.
+const Mentor = sequelize.define('Mentor', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  name: { type: DataTypes.STRING(100), allowNull: false },
+  headline: { type: DataTypes.STRING(160), defaultValue: '' },
+  bio: { type: DataTypes.TEXT },
+  exams: { type: DataTypes.JSON, defaultValue: [] },
+  languages: { type: DataTypes.JSON, defaultValue: [] },
+  experience: { type: DataTypes.STRING(200), defaultValue: '' },
+  is_active: { type: DataTypes.BOOLEAN, defaultValue: true },
+  photo_url: { type: DataTypes.STRING(500), defaultValue: null },
+}, { tableName: 'mentors' });
+
+// ── MENTOR REQUEST ────────────────────────────────────────────────────────────
+// A message from a student to the founder about one mentor. No payment, no
+// session — the founder arranges anything off-platform. `admin_note` is private
+// to admins and is never returned to a student.
+//
+// `pending_key` is the DB-level guard against a double-tap: it holds
+// "<user_id>:<mentor_id>" while the request is pending and NULL afterwards, and
+// is UNIQUE, so a second pending request for the same pair cannot exist even
+// under a race (MySQL/TiDB have no partial unique index; NULLs never collide).
+const MentorRequest = sequelize.define('MentorRequest', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  user_id: { type: DataTypes.UUID, allowNull: false },
+  mentor_id: { type: DataTypes.UUID, allowNull: false },
+  message: { type: DataTypes.TEXT, allowNull: false },
+  status: { type: DataTypes.ENUM('pending', 'accepted', 'declined', 'completed'), allowNull: false, defaultValue: 'pending' },
+  admin_note: { type: DataTypes.TEXT, defaultValue: null },
+  pending_key: { type: DataTypes.STRING(80), defaultValue: null },
+}, {
+  tableName: 'mentor_requests',
+  indexes: [
+    { unique: true, name: 'uq_mentor_requests_pending', fields: ['pending_key'] },
+    { name: 'ix_mentor_requests_user', fields: ['user_id'] },
+    { name: 'ix_mentor_requests_status', fields: ['status'] },
+  ],
+});
+
 // ── ASSOCIATIONS ──────────────────────────────────────────────────────────────
 User.hasMany(ScheduledExam, { foreignKey: 'user_id' });
 ScheduledExam.belongsTo(User, { foreignKey: 'user_id' });
@@ -307,11 +351,15 @@ User.hasMany(UserBadge, { foreignKey: 'user_id' });
 User.hasMany(Subscription, { foreignKey: 'user_id' });
 User.hasMany(DeviceToken, { foreignKey: 'user_id' });
 DeviceToken.belongsTo(User, { foreignKey: 'user_id' });
+// constraints:false — no DB foreign keys, matching docs/migrations/2026-10-mentorship.sql.
+MentorRequest.belongsTo(User, { foreignKey: 'user_id', constraints: false });
+MentorRequest.belongsTo(Mentor, { foreignKey: 'mentor_id', constraints: false });
 
 module.exports = {
   sequelize, User, ExamCategory, ScheduledExam, GeneratedExam,
   ExamAttempt, Contest, ContestEnrollment, Subscription, Transaction,
   Referral, StudyNote, ForumPost, ForumReply, Notification, UserBadge, ForumVote, QuestionCache,
   AppSetting,
-  DeviceToken
+  DeviceToken,
+  Mentor, MentorRequest
 };

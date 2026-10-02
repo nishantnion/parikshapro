@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Settings, GraduationCap, Bell, CreditCard, UserRound, LifeBuoy,
-  ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy,
+  ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy, UsersRound,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
@@ -71,6 +71,11 @@ export default function Profile() {
   };
 
   useEffect(() => { load(); }, []);
+
+  // The Mentors row only exists while the server flag is on. Fails closed: if
+  // this call fails the row simply is not shown.
+  const [mentorship, setMentorship] = useState(false);
+  useEffect(() => { userAPI.dashboard().then(r => setMentorship(!!r.data.mentorship_enabled)).catch(() => {}); }, []);
 
   useEffect(() => {
     setForm(f => ({
@@ -256,6 +261,7 @@ export default function Profile() {
 
           <Row icon={Bell} label="Notifications" onClick={() => navigate('/notifications')} />
           <Row icon={CreditCard} label="Plan & billing" onClick={() => navigate('/billing')} />
+          {mentorship && <Row icon={UsersRound} label="Mentors" onClick={() => navigate('/mentors')} />}
 
           <Row icon={UserRound} label="Account" expandable expanded={open === 'account'} onClick={() => toggle('account')} />
           {open === 'account' && (

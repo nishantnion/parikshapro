@@ -33,6 +33,7 @@ const ScheduleExam  = lazy(() => import('./pages/ScheduleExam'));
 const MyTests       = lazy(() => import('./pages/MyTests'));
 const Results       = lazy(() => import('./pages/Results'));
 const Contests      = lazy(() => import('./pages/Contests'));
+const Mentors       = lazy(() => import('./pages/Mentors'));
 const Study         = lazy(() => import('./pages/Study'));
 const Forum         = lazy(() => import('./pages/Forum'));
 const AITutor       = lazy(() => import('./pages/AITutor'));
@@ -155,6 +156,10 @@ export default function AppRoutes() {
             cannot yet be played. The entry point is hidden by the flag, not by
             the build. */}
         <Route path="/contests" element={page(<Contests />)} />
+        {/* Mentorship: same rule as contests — the route exists everywhere, the
+            entry points are hidden by the server flag `mentorship_enabled`
+            (docs/mentorship.md). With it off the list is empty and requests 403. */}
+        <Route path="/mentors" element={page(<Mentors />)} />
         {/* Billing stays in the APK. Cutting it was my call and it was the wrong
             one: without it there is no way to buy anything from the app at all,
             which is worse than a page that currently says a plan cannot be

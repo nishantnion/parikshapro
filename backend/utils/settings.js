@@ -34,8 +34,13 @@ const getSetting = async (key, fallback) => {
 
 const contestsEnabled = async () => (await getSetting('contests_enabled', 'false')) === 'true';
 
+// Same switch, same fail-closed rule, for mentorship (docs/mentorship.md). Off
+// until the founder has added at least one real mentor and flips it:
+//   INSERT INTO app_settings (`key`, `value`) VALUES ('mentorship_enabled', 'true');
+const mentorshipEnabled = async () => (await getSetting('mentorship_enabled', 'false')) === 'true';
+
 // Lets a write path drop its own cached value so an admin toggle is immediate
 // for the process that made it, rather than waiting out the TTL.
 const invalidateSetting = (key) => cache.delete(key);
 
-module.exports = { getSetting, contestsEnabled, invalidateSetting };
+module.exports = { getSetting, contestsEnabled, mentorshipEnabled, invalidateSetting };
