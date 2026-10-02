@@ -1,6 +1,11 @@
 # Olympiad launch gate
 
-What must be true before `olympiad_enabled` is switched on (`UPDATE app_settings SET value = 'true' WHERE \`key\` = 'olympiad_enabled'`).
+What must be true before `olympiad_enabled` is switched on:
+
+```sql
+UPDATE app_settings SET value = 'true' WHERE `key` = 'olympiad_enabled';   -- takes effect within 60s
+```
+
 The backend ships with the flag off; nothing below is done by merging the backend PR. Design: [olympiad-design.md](olympiad-design.md).
 
 ## Must be true
