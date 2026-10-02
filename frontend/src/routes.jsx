@@ -47,6 +47,7 @@ const Generating       = lazy(() => import('./pages/Generating'));
 const TestInstructions = lazy(() => import('./pages/TestInstructions'));
 const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
 const Welcome          = lazy(() => import('./pages/Welcome'));
+const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'));
 const Intro            = lazy(() => import('./pages/Intro'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
@@ -85,7 +86,7 @@ function ProtectedRoute({ children }) {
   // exist for existing accounts the day this ships, and sending a student who has
   // taken tests a screen about a first-run flow is exactly wrong. And never from
   // inside a flow that is spending their test credit.
-  const inFlow = ['/welcome', '/exam', '/generating', '/test-instructions'].includes(pathname);
+  const inFlow = ['/welcome', '/exam', '/generating', '/test-instructions', '/verify-email'].includes(pathname);
   if (!hasOnboarded() && !inFlow && !(user.total_tests > 0)) {
     return <Navigate to="/welcome" replace />;
   }
@@ -145,6 +146,8 @@ export default function AppRoutes() {
         {/* No shell: onboarding is full-screen, and its own back handling
             must not compete with a tab bar. */}
         <Route path="/welcome" element={<ProtectedRoute><Welcome /></ProtectedRoute>} />
+        {/* Signed in but possibly unverified, so it needs the auth guard but no shell. */}
+        <Route path="/verify-email" element={<ProtectedRoute><VerifyEmail /></ProtectedRoute>} />
         <Route path="/generating" element={<ProtectedRoute><Generating /></ProtectedRoute>} />
         <Route path="/test-instructions" element={<ProtectedRoute><TestInstructions /></ProtectedRoute>} />
 

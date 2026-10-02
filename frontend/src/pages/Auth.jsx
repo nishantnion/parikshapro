@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
@@ -95,6 +95,8 @@ export function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
+  const [verifyEmail, setVerifyEmail] = useState('');
+  const [emailSent, setEmailSent] = useState(undefined);
   const [form, setForm] = useState({ name: '', email: '', password: '', target_exams: ['jee'], referral_code: '' });
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -116,7 +118,11 @@ export function Register() {
     setLoading(true);
     try {
       const data = await register(form);
-      toast.success('Account created! 🎉');
+      toast.success('Account created');
+      // The server normalises the address (case, Gmail dots, +tags) and that is the form it
+      // looks up when verifying, so take it from the response rather than from what was typed.
+      setVerifyEmail(data?.user?.email || form.email);
+      setEmailSent(data?.email_sent);
       setStep(2); // OTP verification step
     } catch (err) {
       toast.error(err.response?.data?.error || 'Registration failed');
@@ -124,7 +130,7 @@ export function Register() {
     setLoading(false);
   };
 
-  if (step === 2) return <OTPVerify email={form.email} onSuccess={() => navigate('/dashboard')} />;
+  if (step === 2) return <OTPVerify email={verifyEmail || form.email} initialSent={emailSent} onSuccess={() => navigate('/dashboard')} />;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
@@ -192,11 +198,25 @@ export function Register() {
 }
 
 // ── OTP VERIFICATION ──────────────────────────────────────────────────────────
-export function OTPVerify({ email, onSuccess }) {
+// `initialSent` is what /auth/register reported: true if the code mail went out, false if it
+// could not (no mail service, or it timed out), undefined when the caller does not know. When
+// it is false the screen says so up front instead of claiming "we sent a code" for a code that
+// was never sent.
+export function OTPVerify({ email, onSuccess, initialSent }) {
   const navigate = useNavigate();
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [notSent, setNotSent] = useState(initialSent === false);
+
+  // One tick a second while a cooldown runs. The server rate-limits resend per IP only; this
+  // just stops a student hammering it and getting a wall of identical mails.
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setTimeout(() => setCooldown(c => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   const verify = async () => {
     if (otp.length !== 6) { toast.error('Enter 6-digit OTP'); return; }
@@ -216,8 +236,13 @@ export function OTPVerify({ email, onSuccess }) {
     setResending(true);
     try {
       await authAPI.resendOTP({ email });
-      toast.success('OTP resent to your email');
-    } catch { toast.error('Failed to resend'); }
+      setNotSent(false);
+      setCooldown(30);
+      toast.success('Code sent. Check your inbox and spam folder.');
+    } catch (err) {
+      // The server now says when it could not send (503) instead of "OTP sent" either way.
+      toast.error(err.response?.data?.error || 'Could not send the code. Try again in a minute.');
+    }
     setResending(false);
   };
 
@@ -227,9 +252,14 @@ export function OTPVerify({ email, onSuccess }) {
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>📧</div>
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 8 }}>VERIFY EMAIL</div>
-          <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 24 }}>
-            We sent a 6-digit code to <strong style={{ color: 'var(--text)' }}>{email}</strong>
+          <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: notSent ? 12 : 24 }}>
+            {notSent ? 'Enter the 6-digit code for ' : 'We sent a 6-digit code to '}<strong style={{ color: 'var(--text)' }}>{email}</strong>
           </div>
+          {notSent && (
+            <div role="alert" style={{ marginBottom: 20, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, textAlign: 'left', background: 'var(--warn-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
+              We couldn&apos;t send the code just now. Tap <strong>Resend code</strong> below.
+            </div>
+          )}
           <input
             className="input"
             style={{ textAlign: 'center', fontSize: 28, letterSpacing: 8, fontFamily: "'JetBrains Mono'", fontWeight: 700, marginBottom: 20 }}
@@ -243,8 +273,8 @@ export function OTPVerify({ email, onSuccess }) {
           <button className="btn btn-primary btn-full btn-lg" onClick={verify} disabled={loading || otp.length !== 6}>
             {loading ? '⏳ Verifying...' : '✅ Verify Email'}
           </button>
-          <button className="btn btn-ghost btn-sm" style={{ marginTop: 16 }} onClick={resend} disabled={resending}>
-            {resending ? 'Resending...' : 'Resend OTP'}
+          <button className="btn btn-ghost btn-sm" style={{ marginTop: 16 }} onClick={resend} disabled={resending || cooldown > 0}>
+            {resending ? 'Sending...' : cooldown > 0 ? 'Resend code in ' + cooldown + 's' : 'Resend code'}
           </button>
           <div style={{ marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
             OTP valid for 10 minutes. Check spam folder too.

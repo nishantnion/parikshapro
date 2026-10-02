@@ -10,6 +10,7 @@ const {
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
+const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
 const { canonicalRegion } = require('../utils/regions');
@@ -572,6 +573,15 @@ adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
 // best-effort everywhere it is called from — notify() fires it unawaited and
 // swallows the error — so a missing env var or a bad service-account key looks
 // exactly like "nobody has notifications on". This tells them apart.
+// Why verification mails are or are not arriving. Sending is fire-and-forget everywhere
+// else, so a revoked Gmail app password looks exactly like "the code never came". Same
+// rules as /push/status: admin only, rate-limited (each call opens an SMTP connection),
+// booleans and the provider's own error text, never the credentials.
+adminRouter.get('/mail/status', diagnosticLimiter, adminAuth, async (req, res) => {
+  try { res.json(await mailStatus()); }
+  catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
 adminRouter.get('/push/status', diagnosticLimiter, adminAuth, async (req, res) => {
   try {
     const [diag, total, mine] = await Promise.all([

@@ -194,7 +194,18 @@ function NoticeCard({ icon: Icon, title, children, label }) {
 // The next test is the action the whole screen exists for, so it sits near the top
 // rather than below the fold. Out of tests with payments not live is plain text,
 // not a link to a page that cannot sell anything.
-function StartCard({ first, exam, testsLeft, open, onStart }) {
+function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify }) {
+  // Generation needs a verified email, and the server refuses (403) without one. Offer the
+  // step that unblocks it rather than a start button that ends in an error.
+  if (verified === false) {
+    return (
+      <section className="ui-card hm-first" aria-label="Verify your email">
+        <div className="hm-first-title">Verify your email to start</div>
+        <div className="hm-first-sub">We send a 6-digit code to your inbox. Tests unlock as soon as it is confirmed.</div>
+        <button type="button" className="ui-btn" onClick={onVerify}>Enter verification code</button>
+      </section>
+    );
+  }
   if (!open) {
     return (
       <NoticeCard icon={Lock} title="Mock tests aren't open on your account yet" label="Tests not open yet">
@@ -475,7 +486,7 @@ export default function Dashboard() {
                 overwrites the saved copy of the first, which loses the Resume card and
                 every local answer, with the credit already spent. */}
             {!hasSession && (
-              <StartCard first={!last} exam={target} testsLeft={testsLeft} open={open} onStart={() => navigate('/schedule')} />
+              <StartCard first={!last} exam={target} testsLeft={testsLeft} open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
             )}
 
             {/* Hidden while a test is in progress. A start-now test stays 'active' until it
