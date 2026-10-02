@@ -61,4 +61,14 @@ const diagnosticLimiter = rateLimit({
   message: { error: 'Too many diagnostic requests' },
 });
 
-module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey };
+// Olympiad (docs/olympiad-design.md). All keyed per user via limiterKey, applied per route.
+const mk = (max, message) => rateLimit({ windowMs: 60 * 1000, max, keyGenerator: limiterKey, message: { error: message } });
+// Admin batch generation spends real tokens; the daily caps in routes/olympiad.js are the
+// hard ceiling, this only stops a tight loop hammering the validator and the lock.
+const bankBuildLimiter = mk(Number(process.env.BANK_BUILD_RATE_LIMIT_MAX) || 3, 'Too many bank builds');
+const bankAdminLimiter = mk(60, 'Too many requests');
+// Spec is read when the picker renders class chips; flag is a write a student triggers by hand.
+const olympiadSpecLimiter = mk(30, 'Too many requests');
+const flagLimiter = mk(10, 'Too many reports, slow down');
+
+module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, olympiadSpecLimiter, flagLimiter };
