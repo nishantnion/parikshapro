@@ -289,3 +289,8 @@
   .rs-btn:active, .ai-cta:active, .me-btn:active, .rs-lang button:active { transform: none; }
   .me-row-chev { transition: none; }
 }
+
+/* The rank pill is a button now: same look, tappable, 44px, with a press state. */
+.rs-rank-link { min-height: var(--tap); cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
+.rs-rank-link:active { background: var(--dark-line); }
+.rs-hero-sub { text-align: center; }

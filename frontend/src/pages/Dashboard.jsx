@@ -1,13 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare, Trophy, UsersRound } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare, Trophy, UsersRound, Milestone } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
 import { EXAM_LABELS, openExamState } from './shared';
 import '../styles/screens-home.css';
-import { Milestone } from 'lucide-react';
 
 // Home (design-system-v2 section 2). Every element is bound to a field the
 // dashboard endpoint actually returns; what the mockup shows but the backend
@@ -51,16 +50,17 @@ const useOnline = () => {
 // This week = the last 7 days, taken from recent_attempts (the endpoint returns
 // at most 10). If all 10 fall inside the window the true count may be higher,
 // so it is shown as "10+" rather than as a number we cannot vouch for.
-// Accuracy = correct / attempted (correct + wrong) across those attempts.
+// The score is the average of the attempts' score percentages — the same number
+// the result screen, the rankings and the leaderboard use. This used to show
+// correct-of-attempted and call it "accuracy", so the same test read 100% here
+// and 89% everywhere else, on one screen.
 function weekStats(attempts) {
   const since = Date.now() - WEEK_MS;
   const wk = attempts.filter(a => a.submitted_at && new Date(a.submitted_at).getTime() >= since);
-  const correct = wk.reduce((n, a) => n + (a.correct_count || 0), 0);
-  const attempted = wk.reduce((n, a) => n + (a.correct_count || 0) + (a.wrong_count || 0), 0);
   return {
     count: wk.length,
     capped: attempts.length >= 10 && wk.length >= 10,
-    accuracy: attempted > 0 ? Math.round((correct / attempted) * 100) : null,
+    score: wk.length ? Math.round(wk.reduce((n, a) => n + (Number(a.percentage) || 0), 0) / wk.length) : null,
   };
 }
 
@@ -415,11 +415,11 @@ export default function Dashboard() {
                   <div className="hm-stat-label">Tests completed</div>
                 </div>
                 <div className="hm-stat">
-                  <div className="hm-stat-num">{week.accuracy === null ? '-' : `${week.accuracy}%`}</div>
-                  <div className="hm-stat-label">Accuracy</div>
+                  <div className="hm-stat-num">{week.score === null ? '-' : `${week.score}%`}</div>
+                  <div className="hm-stat-label">Average score</div>
                 </div>
               </div>
-              <div className="hm-prep-foot">Average of your last {attempts.length} test{attempts.length === 1 ? '' : 's'}: {pct(data.avg_score)}%</div>
+              <div className="hm-prep-foot">Across your last {attempts.length} test{attempts.length === 1 ? '' : 's'}: {pct(data.avg_score)}% average</div>
             </section>
 
             <section className="ui-card" aria-label="Recent performance">
@@ -488,6 +488,18 @@ export default function Dashboard() {
                     <ChevronRight size={18} className="hm-start-chev" />
                   </button>
                 </li>
+                {data?.mentorship_enabled && (
+                  <li>
+                    <button type="button" className="hm-start-row" onClick={() => navigate('/mentors')}>
+                      <span className="hm-start-icon"><UsersRound size={20} strokeWidth={1.8} /></span>
+                      <span className="hm-start-text">
+                        <span className="hm-start-title">Mentors</span>
+                        <span className="hm-start-sub">Ask for a session with someone who has done it</span>
+                      </span>
+                      <ChevronRight size={18} className="hm-start-chev" />
+                    </button>
+                  </li>
+                )}
                 {data?.contests_enabled && (
                   <li>
                     <button type="button" className="hm-start-row" onClick={() => navigate('/contests')}>

@@ -49,14 +49,14 @@ export default function Contests() {
     <div className="page-container">
       <div className="mb-24"><div className="page-title">🏆 WEEKLY CONTESTS</div><div className="page-sub">Every Sunday • Live Leaderboard • Win Prizes</div></div>
 
-      <div className="card mb-24" style={{ background: 'linear-gradient(135deg, #1a1208 0%, #0d1a14 100%)', borderColor: 'rgba(247,183,49,0.3)' }}>
+      <div className="card mb-24" style={{ background: 'var(--blue-soft)', borderColor: 'rgba(37,99,235,0.3)' }}>
         <div className="flex gap-24 wrap">
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent)' }}>PARIKSHAPRO GRAND CONTEST</div>
             <div className="text-muted">Every Sunday 10:00 AM IST • All India Competition</div>
             <div className="flex gap-12 mt-16 wrap">
               {[['🥇 Top 3', '1 Month Pro'], ['🏅 Top 10', '5 Free Tests'], ['⏱ Live Rank', 'Every 60s']].map(([label, val]) => (
-                <div key={label} style={{ background: 'rgba(247,183,49,0.08)', border: '1px solid rgba(247,183,49,0.2)', borderRadius: 8, padding: '8px 14px', fontSize: 13 }}>
+                <div key={label} style={{ background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 8, padding: '8px 14px', fontSize: 13 }}>
                   <strong style={{ display: 'block', color: 'var(--accent)' }}>{label}</strong>{val}
                 </div>
               ))}
@@ -74,7 +74,7 @@ export default function Contests() {
       {tab === 'upcoming' && (
         <div>
           {contests.map(c => (
-            <div key={c.id} className="card mb-12" style={{ borderColor: c.status === 'live' ? 'var(--red)' : c.status === 'registration_open' ? 'rgba(247,183,49,0.3)' : 'var(--border)' }}>
+            <div key={c.id} className="card mb-12" style={{ borderColor: c.status === 'live' ? 'var(--red)' : c.status === 'registration_open' ? 'rgba(37,99,235,0.3)' : 'var(--border)' }}>
               <div className="flex-between">
                 <div>
                   <div className="flex gap-8 mb-8">
@@ -108,7 +108,7 @@ export default function Contests() {
           <div className="bold mb-16">Live Leaderboard — Latest Contest</div>
           {leaderboard.length === 0 ? <div className="text-muted text-center" style={{ padding: 32 }}>No results yet</div> : leaderboard.slice(0, 20).map((l, i) => (
             <div key={i} className="flex gap-12" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-              <div style={{ width: 32, height: 32, borderRadius: '50%', background: i < 3 ? 'rgba(247,183,49,0.15)' : 'var(--surface2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, color: i < 3 ? 'var(--accent)' : 'var(--muted)', flexShrink: 0 }}>
+              <div style={{ width: 32, height: 32, borderRadius: '50%', background: i < 3 ? 'rgba(37,99,235,0.15)' : 'var(--surface2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 14, color: i < 3 ? 'var(--accent)' : 'var(--muted)', flexShrink: 0 }}>
                 {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
               </div>
               <div style={{ flex: 1 }}><div className="bold text-sm">{l.name}</div></div>

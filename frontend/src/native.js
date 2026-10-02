@@ -142,8 +142,8 @@ export async function initNative() {
       window.dispatchEvent(new CustomEvent('android-back-during-exam'));
       return;
     }
-    // Anything that owns the back gesture listens for this and calls
-    // preventDefault(): onboarding, open sheets, open modals. Without it, a
+    // A screen that owns the back gesture listens for this and calls
+    // preventDefault(). Today that is only /welcome and /intro. Without it, a
     // screen like /welcome cannot stop back from dropping a brand-new account
     // onto /login, because arriving from /register makes canGoBack true.
     const handled = !window.dispatchEvent(new CustomEvent('pp-android-back', { cancelable: true }));

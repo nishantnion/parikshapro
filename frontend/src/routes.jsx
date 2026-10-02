@@ -65,11 +65,7 @@ function Splash() {
   );
 }
 
-// Has this account been through first-run onboarding on this device? Local
-// only for now — see the note in pages/Welcome.jsx about the missing column.
-const seenOnboarding = () => {
-  try { return localStorage.getItem('pp_onboarded') === '1'; } catch { return true; }
-};
+import { hasOnboarded } from './onboarding';
 
 // The pre-login intro is for a fresh INSTALL, so it is native-only: someone
 // opening the website to sign in should never be walked through slides first.
@@ -85,7 +81,12 @@ function ProtectedRoute({ children }) {
   if (!user) return <Navigate to={seenIntro() ? '/login' : '/intro'} replace />;
   // A brand-new account lands on /welcome once. Never from inside a live exam,
   // and never from /welcome itself, which would loop.
-  if (!seenOnboarding() && pathname !== '/welcome' && pathname !== '/exam') {
+  // Not for anyone who has already used the product. `pp_onboarded` does not
+  // exist for existing accounts the day this ships, and sending a student who has
+  // taken tests a screen about a first-run flow is exactly wrong. And never from
+  // inside a flow that is spending their test credit.
+  const inFlow = ['/welcome', '/exam', '/generating', '/test-instructions'].includes(pathname);
+  if (!hasOnboarded() && !inFlow && !(user.total_tests > 0)) {
     return <Navigate to="/welcome" replace />;
   }
   return children;

@@ -79,7 +79,7 @@ export default function ExamRoom() {
   // or it sees the values from the very first render. Auto-submit used to post
   // an empty answers object for exactly this reason.
   const latest = useRef({});
-  latest.current = { answers, marked, tabSwitches, timeLeft, submitting, showSubmitModal };
+  latest.current = { answers, marked, tabSwitches, timeLeft, submitting, showSubmitModal, paletteOpen };
   const submitRef = useRef(null);
 
   // Anti-cheat: detect tab switches
@@ -166,7 +166,10 @@ export default function ExamRoom() {
   // Android hardware back. native.js dispatches this on /exam; without a
   // listener the button silently did nothing mid-exam.
   useEffect(() => {
-    const onBack = () => { if (!latest.current.submitting) setShowSubmitModal(true); };
+    const onBack = () => {
+      if (latest.current.paletteOpen) { setPaletteOpen(false); return; }
+      if (!latest.current.submitting) setShowSubmitModal(true);
+    };
     window.addEventListener('android-back-during-exam', onBack);
     return () => window.removeEventListener('android-back-during-exam', onBack);
   }, []);
@@ -187,7 +190,13 @@ export default function ExamRoom() {
     clearInterval(timerRef.current);
     setSubmitting(true);
     try {
-      if (frozenTimeTaken.current === null) frozenTimeTaken.current = Math.floor((Date.now() - startTime.current) / 1000);
+      // Clamped at the deadline. The ref only lives for one mount and "Submit
+      // later" unmounts by design, so a test that timed out offline and was
+      // reopened next morning used to record now - startedAt: a 14-hour test.
+      if (frozenTimeTaken.current === null) {
+        const end = Math.min(Date.now(), session?.deadline || Date.now());
+        frozenTimeTaken.current = Math.max(0, Math.floor((end - startTime.current) / 1000));
+      }
       const timeTaken = frozenTimeTaken.current;
       await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
       clearStore();
@@ -263,7 +272,7 @@ export default function ExamRoom() {
     setMarked(m => ({ ...m, [currentKey]: !m[currentKey] }));
   };
 
-  const goTo = (si, qi) => { setCurrentSection(si); setCurrentQ(qi); };
+  const goTo = (si, qi) => { setCurrentSection(si); setCurrentQ(qi); setPaletteOpen(false); };
 
   const getQStatus = (si, qi) => {
     const key = getKey(si, qi);
@@ -292,9 +301,9 @@ export default function ExamRoom() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, background: 'var(--bg)' }}>
       {/* Header */}
       <div className="exam-header">
-        <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 17, color: 'var(--accent)', letterSpacing: 1 }}>{examData.exam_title}</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{answeredCount}/{totalQ} answered</div>
+        <div className="exam-header-title">{examData.exam_title}</div>
+        <div className="exam-header-meta">
+          <div className="exam-header-count">{answeredCount}/{totalQ} answered</div>
           {tabSwitches > 0 && <span className="badge badge-red">⚠ {tabSwitches} violations</span>}
           <div className={timerClass}>{formatTime(timeLeft)}</div>
           <button className="btn btn-danger btn-sm" onClick={() => setShowSubmitModal(true)} disabled={submitting}>Submit Exam</button>
@@ -446,7 +455,7 @@ export default function ExamRoom() {
             </div>
             {submitFailed && (
               <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-                <strong>Couldn&apos;t reach the server.</strong> Your answers are saved on this phone and nothing is lost.
+                <strong>Couldn&apos;t submit right now.</strong> Your answers are saved on this phone and nothing is lost.
                 Check your connection and try again — or leave and come back, your test will be waiting on Home.
               </div>
             )}

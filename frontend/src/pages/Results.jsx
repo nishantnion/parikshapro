@@ -212,14 +212,25 @@ export default function Results({ attemptId }) {
         </div>
 
         <ScoreRing pct={pct} score={Math.round(attempt.score || 0)} max={attempt.max_score} />
-        {accuracy !== null && <div className="rs-accuracy">{accuracy}% accuracy</div>}
+        {/* The ring, Home and the leaderboard all use the score percentage, so this
+            must too. It used to print correct-of-attempted here and called it
+            "accuracy": the same test read 100% on this screen and 89% everywhere
+            else, which makes a student doubt both numbers. Accuracy over what was
+            attempted is still useful, so it stays — as a plainly worded second line. */}
+        <div className="rs-accuracy">{pct}% score</div>
+        {accuracy !== null && (
+          <div className="rs-hero-sub">{attempt.correct_count} of {attempt.answered_questions} attempted were correct</div>
+        )}
 
-        {/* Honest by design. See the note at the top of this file. */}
-        <div className="rs-rank">
+        {/* There is still no real-exam rank and this does not pretend there is one:
+            the pill leads to the ranking among ParikshaPro students, and says so,
+            which is a different and honest number. It replaces a pill that read
+            "Rank estimate unavailable" once rankings existed to link to. */}
+        <button type="button" className="rs-rank rs-rank-link" onClick={() => navigate('/rankings')}>
           <Users size={16} aria-hidden="true" />
-          Rank estimate unavailable
-        </div>
-        <div className="rs-rank-note">We don&apos;t have peer data, so we won&apos;t guess one.</div>
+          See your rank
+        </button>
+        <div className="rs-rank-note">Among ParikshaPro students. Not a real exam rank.</div>
 
         <div className="rs-tiles">
           <div className="rs-tile good"><div className="rs-tile-n">{attempt.correct_count || 0}</div><div className="rs-tile-l">Correct</div></div>

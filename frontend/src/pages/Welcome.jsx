@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, BookOpen, ChevronRight } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { markOnboarded } from '../onboarding';
 import '../styles/screens-welcome.css';
 
 // First-run onboarding. Copy is verbatim from docs/onboarding-copy.md §3 —
@@ -16,7 +18,11 @@ const EXAMS = ['JEE', 'NEET', 'UPSC', 'SSC', 'IBPS', 'GATE', 'CAT', 'CUET', 'NDA
 
 export default function Welcome() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [step, setStep] = useState(0);
+  // Whether generation is actually open for this account. Telling a student
+  // whose account IS open that tests are locked is worse than saying nothing.
+  const open = !!user?.test_mode;
 
   const finish = useCallback((to) => {
     // Local only, deliberately. `users` has no onboarding column yet, and
@@ -28,7 +34,7 @@ export default function Welcome() {
     // signs in on a second device. Fixing it needs `onboarded_at DATETIME NULL`
     // on users (docs/onboarding-copy.md §4), which is a deliberate migration —
     // production runs DB_SYNC=none. Ship it with the usage_counters one.
-    try { localStorage.setItem('pp_onboarded', '1'); } catch { /* private mode */ }
+    markOnboarded();
     navigate(to, { replace: true });
   }, [navigate]);
 
@@ -84,14 +90,13 @@ export default function Welcome() {
 
         {step === 2 && (
           <>
-            <h1 className="wl-h1">Mock tests aren&apos;t open on your account yet</h1>
+            <h1 className="wl-h1">{open ? 'You’re all set' : 'Mock tests aren’t open on your account yet'}</h1>
             <p className="wl-p">
-              We&apos;re switching on test generation account by account while we get the
-              question quality right. When yours is on, New Test starts working.
+              {open
+                ? 'Your account can generate mock tests. Start one whenever you are ready — and two things are always free:'
+                : 'We’re switching on test generation account by account while we get the question quality right. When yours is on, New Test starts working.'}
             </p>
-            <p className="wl-p">
-              Two things are already open and cost you nothing:
-            </p>
+            {!open && <p className="wl-p">Two things are already open and cost you nothing:</p>}
 
             <button type="button" className="wl-card" onClick={() => finish('/ai-tutor')}>
               <Sparkles size={22} className="wl-card-icon" />
