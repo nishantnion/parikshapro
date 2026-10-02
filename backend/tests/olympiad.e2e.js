@@ -337,6 +337,21 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     assert.ok(r.json.attempt.answers.every(a => /^[0-9a-f-]{36}$/.test(a.bankId)));
   });
 
+  await check('B18b analyze on an olympiad attempt is 400 before any LLM call (like translate)', async () => {
+    const before = llmCount();
+    const r = await api('POST', `/exams/attempts/${ctx.attempt1}/analyze`, { token: ctx.s1.token });
+    eq(r.status, 400); eq(r.json.error, 'AI analysis is not available for olympiad papers');
+    eq(llmCount(), before, 'no LLM call'); eq((await M.ExamAttempt.findByPk(ctx.attempt1)).ai_analysis, null);
+  });
+  await check("B18c results comparison is scoped to the attempt's class: class-8 attempts do not move class-7 national_avg", async () => {
+    const mk = (cls, pct) => M.ExamAttempt.create({ user_id: ctx.s2.id, generated_exam_id: ctx.attempt1, exam_category_id: 'sof_imo', class_level: cls, paper_variant: 'level1', status: 'submitted', percentage: pct, max_score: 60 });
+    for (let i = 0; i < 5; i++) await mk(8, 100);
+    const r = await api('GET', `/exams/attempts/${ctx.attempt1}/results`, { token: ctx.s1.token });
+    eq(r.status, 200); eq(r.json.analytics.national_avg, 52, 'only class-7 submitted attempts count (just this one so far)');
+    eq(r.json.analytics.better_than_percent, 0);
+    await M.ExamAttempt.destroy({ where: { class_level: 8 } });
+  });
+
   // Make the bank bigger than one paper so selection has a choice: approve every remaining draft.
   await check('B19 approve the remaining drafts (bank now bigger than one paper)', async () => {
     for (const section of Object.keys(SECTIONS)) for (const q of await listDrafts(section)) { eq((await approve(q)).status, 200); ctx.approved.push(q.id); }

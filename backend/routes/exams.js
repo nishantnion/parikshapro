@@ -591,10 +591,11 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
     const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
 
     // Get national average (simulated from all attempts for this exam)
-    const allAttempts = await ExamAttempt.findAll({
-      where: { exam_category_id: attempt.exam_category_id, status: 'submitted' },
-      attributes: ['percentage'],
-    });
+    // An olympiad attempt is only comparable with the same class (and paper variant).
+    const cohort = { exam_category_id: attempt.exam_category_id, status: 'submitted' };
+    if (attempt.class_level) cohort.class_level = attempt.class_level;
+    if (attempt.class_level && attempt.paper_variant) cohort.paper_variant = attempt.paper_variant;
+    const allAttempts = await ExamAttempt.findAll({ where: cohort, attributes: ['percentage'] });
     const nationalAvg = allAttempts.length
       ? Math.round(allAttempts.reduce((a, x) => a + x.percentage, 0) / allAttempts.length)
       : 55;
@@ -682,6 +683,9 @@ router.post('/attempts/:id/analyze', auth, async (req, res) => {
     const attempt = await ExamAttempt.findOne({ where: { id: req.params.id, user_id: req.user.id } });
     if (!attempt) return res.status(404).json({ error: 'Not found' });
     if (attempt.status !== 'submitted') return res.status(400).json({ error: 'Finish the exam first' });
+    // analyzePerformance is a paid LLM call; like /translate, no olympiad request path may reach one.
+    const gen = await GeneratedExam.findByPk(attempt.generated_exam_id, { attributes: ['id', 'source'] });
+    if (gen && gen.source === 'bank') return res.status(400).json({ error: 'AI analysis is not available for olympiad papers' });
 
     // The analysis is stored on the attempt and was never read back, so every
     // visit to the AI Analysis tab paid for a fresh one. There is deliberately
