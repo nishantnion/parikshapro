@@ -171,6 +171,10 @@ const runWithLimit = async (items, limit, fn) => {
 
 // ── GENERATE EXAM PAPER ───────────────────────────────────────────────────────
 
+// A section may carry its own `marking` (NDA: Maths and GAT are scored differently); the
+// exam-level scheme is the default for the rest.
+const markOf = (section, markingScheme) => section.marking || markingScheme;
+
 const generateExamPaper = async ({ examName, sections, difficulty, markingScheme, weakTopics = [], language = 'en' }) => {
   const totalQ = sections.reduce((a, s) => a + s.count, 0);
 
@@ -180,6 +184,7 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
     'exam', examName, difficulty, language,
     sections.map(s => `${s.name}-${s.count}`).join('_'),
     markingScheme.correct, markingScheme.wrong,
+    sections.map(s => s.marking ? `${s.marking.correct}/${s.marking.wrong}` : '-').join('_'),
   ]);
 
   const cached = await getCached(cacheKey);
@@ -201,6 +206,7 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
     for (let p = 0; p < parts; p++) {
       chunks.push({
         section: s.name,
+        marking: markOf(s, markingScheme),
         count: Math.min(QUESTIONS_PER_CHUNK, s.count - p * QUESTIONS_PER_CHUNK),
         part: p + 1,
         parts,
@@ -208,10 +214,10 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
     }
   }
 
-  const chunkPrompt = ({ section, count, part, parts }) => `Generate EXACTLY ${count} ${examName} exam questions for the section "${section}".
+  const chunkPrompt = ({ section, marking, count, part, parts }) => `Generate EXACTLY ${count} ${examName} exam questions for the section "${section}".
 
 - Difficulty: ${difficulty}
-- Marking scheme: +${markingScheme.correct} correct, ${markingScheme.wrong} wrong
+- Marking scheme: +${marking.correct} correct, ${marking.wrong} wrong
 - Language: ${bilingual ? 'Bilingual Hindi+English' : 'English only'}
 ${parts > 1 ? `- This is part ${part} of ${parts} for this section. Cover DIFFERENT topics from the other parts — no repeated or near-duplicate questions.` : ''}
 ${weakTopics.length ? `- Focus more on weak topics: ${weakTopics.join(', ')}` : ''}
@@ -267,8 +273,8 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
       ...q,
       id: nextId++,
       type: q.type || 'MCQ',
-      marks: markingScheme.correct,
-      negative: markingScheme.wrong,
+      marks: markOf(s, markingScheme).correct,
+      negative: markOf(s, markingScheme).wrong,
     })),
   }));
 
@@ -278,7 +284,7 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
 
   const data = {
     exam_title: `${examName} Mock Test`,
-    total_marks: produced * markingScheme.correct,
+    total_marks: builtSections.reduce((a, s) => a + s.questions.reduce((b, q) => b + q.marks, 0), 0),
     duration_minutes: 0, // the caller recomputes this from the exam config
     sections: builtSections,
   };
