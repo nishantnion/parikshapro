@@ -10,7 +10,7 @@ export default function Study() {
   // this). It only fills the fields; generating notes is still the student's tap.
   const [params] = useSearchParams();
   const [topic, setTopic] = useState(() => (params.get('topic') || '').slice(0, 200));
-  const [examId, setExamId] = useState(() => (params.get('exam') in EXAM_LABELS ? params.get('exam') : 'jee'));
+  const [examId, setExamId] = useState(() => (Object.prototype.hasOwnProperty.call(EXAM_LABELS, params.get('exam')) ? params.get('exam') : 'jee'));
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(null);
   const [savedNotes, setSavedNotes] = useState([]);

@@ -47,7 +47,10 @@ export const load = (exam, all) => {
 // never offered as "next", because the card's action is study notes and a task
 // has none.
 export const roadmapSummary = (examId) => {
-  const r = ROADMAPS[examId];
+  // Own keys only. `ROADMAPS["constructor"]` is a function, and target_exams is a
+  // free-form list the profile route does not validate, so a prototype name would
+  // otherwise reach build() and throw while Home renders.
+  const r = Object.prototype.hasOwnProperty.call(ROADMAPS, examId) ? ROADMAPS[examId] : null;
   if (!r) return null;
   const model = build(r);
   const ticked = load(examId, model.all);
