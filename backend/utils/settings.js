@@ -34,8 +34,12 @@ const getSetting = async (key, fallback) => {
 
 const contestsEnabled = async () => (await getSetting('contests_enabled', 'false')) === 'true';
 
+// docs/olympiad-design.md. Fails closed like contests: a missing row, a cold DB
+// or any value other than the literal 'true' leaves olympiad OFF.
+const olympiadEnabled = async () => (await getSetting('olympiad_enabled', 'false')) === 'true';
+
 // Lets a write path drop its own cached value so an admin toggle is immediate
 // for the process that made it, rather than waiting out the TTL.
 const invalidateSetting = (key) => cache.delete(key);
 
-module.exports = { getSetting, contestsEnabled, invalidateSetting };
+module.exports = { getSetting, contestsEnabled, olympiadEnabled, invalidateSetting };
