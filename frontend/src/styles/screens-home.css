@@ -276,3 +276,50 @@
   margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line);
   font-size: var(--f-sub); color: var(--ink-3); line-height: 1.5;
 }
+
+/* ══ HOME v2 — docs/home-v2.md ══════════════════════════════════════════════ */
+
+/* A notice with no button: tests not open, or no tests left. */
+.hm-locked { display: flex; gap: var(--s3); align-items: flex-start; }
+.hm-locked-icon { flex-shrink: 0; width: 40px; height: 40px; border-radius: var(--rad); display: grid; place-items: center; background: var(--card-2); color: var(--ink-3); }
+.hm-locked-title { font-size: var(--f-body); font-weight: var(--w-semi); color: var(--ink); line-height: 1.35; }
+.hm-locked-sub { margin-top: 4px; font-size: var(--f-sub); color: var(--ink-3); line-height: 1.5; }
+
+/* First / next test: the action the screen exists for. */
+.hm-first { display: flex; flex-direction: column; gap: var(--s3); }
+.hm-first-title { font-size: var(--f-h2); font-weight: var(--w-bold); color: var(--ink); letter-spacing: -0.2px; }
+.hm-first-sub { margin-top: -6px; font-size: var(--f-sub); color: var(--ink-3); line-height: 1.5; }
+.hm-first-foot { text-align: center; font-size: var(--f-cap); color: var(--ink-3); }
+
+/* Your last test. The card body is one button; the topics below have their own. */
+.hm-last { padding: 0; overflow: hidden; }
+.hm-last-main { display: block; width: 100%; text-align: left; padding: var(--s4); border: none; background: none; font: inherit; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hm-last-main:active { background: var(--card-2); }
+.hm-last-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); }
+.hm-last-label { font-size: var(--f-cap); font-weight: var(--w-semi); color: var(--ink-3); text-transform: uppercase; letter-spacing: .4px; }
+.hm-last-name { margin-top: 2px; font-size: var(--f-body); font-weight: var(--w-semi); }
+.hm-last-when { font-size: var(--f-sub); color: var(--ink-3); }
+.hm-last-score { text-align: right; flex-shrink: 0; }
+.hm-last-pct { font-size: var(--f-display); font-weight: var(--w-bold); line-height: 1; letter-spacing: -0.6px; }
+.hm-last-bar { display: flex; height: 6px; border-radius: var(--rad-full); overflow: hidden; margin: var(--s3) 0 var(--s2); background: var(--card-2); }
+.hm-last-bar span { display: block; }
+.hm-last-meta { font-size: var(--f-sub); color: var(--ink-3); }
+
+.hm-wrong { border-top: 1px solid var(--line); padding: var(--s3) var(--s4) var(--s4); background: var(--card-2); }
+.hm-wrong-title { font-size: var(--f-cap); font-weight: var(--w-semi); color: var(--ink-3); text-transform: uppercase; letter-spacing: .4px; margin-bottom: var(--s2); }
+.hm-wrong-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 52px; }
+.hm-wrong-row + .hm-wrong-row { border-top: 1px solid var(--line); }
+.hm-wrong-text { min-width: 0; }
+.hm-wrong-topic { font-size: var(--f-body); font-weight: var(--w-semi); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-wrong-n { font-size: var(--f-sub); color: var(--bad-ink); }
+
+/* The roadmap card: the student's own exam and their own ticks. */
+.hm-road { display: flex; flex-direction: column; gap: var(--s3); }
+.hm-road-main { display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left; border: none; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; min-height: var(--tap); }
+.hm-road-bar { height: 6px; border-radius: var(--rad-full); background: var(--card-2); overflow: hidden; }
+.hm-road-bar span { display: block; height: 100%; border-radius: var(--rad-full); background: var(--blue); }
+.hm-road-next { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.hm-road-next-text { min-width: 0; }
+.hm-road-next-label { font-size: var(--f-cap); font-weight: var(--w-semi); color: var(--ink-3); text-transform: uppercase; letter-spacing: .4px; }
+.hm-road-next-topic { margin-top: 2px; font-size: var(--f-body); font-weight: var(--w-semi); color: var(--ink); line-height: 1.35; }
+.hm-road-fine { font-size: var(--f-cap); color: var(--ink-3); }

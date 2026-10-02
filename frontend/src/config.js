@@ -50,3 +50,23 @@ export function notificationDestination(type, metadata = {}) {
       return '/notifications';
   }
 }
+
+// Can this account generate a paper right now? Generation used to be allow-listed
+// per user (`users.test_mode`), and Home offered every new signup a "Take a mock
+// test" button that ended in a 403. The daily-quota change replaced that allow-list
+// with real limits (one paper a day free, a global ceiling, a verified email), so
+// every account can ask — and the server answers with a specific reason (429
+// daily cap, 503 ceiling, 403 unverified) that the generating screen already
+// explains. Kept as a function so every call site changes in one place if a gate
+// ever returns.
+export const canGenerate = () => true;
+
+// Payments return a 503 until Razorpay is live, and purchase UI is out of scope
+// for the APK. Anything that links to /billing has to check this first, or a
+// student is sent to a page that cannot sell them anything.
+export const PAYMENTS_LIVE = false;
+
+// A rank among 1 or 2 students is true and means nothing, so Home waits until
+// there is a small cohort to be ranked in. (Percentiles have their own, higher
+// bar of 20 on the backend.)
+export const MIN_RANK_COHORT = 3;

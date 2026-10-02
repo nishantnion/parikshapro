@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare, Trophy, UsersRound, Milestone } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
-import { EXAM_LABELS, openExamState } from './shared';
+import { EXAM_LABELS, TEST_MODE_CAP, openExamState } from './shared';
+import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
+import { roadmapSummary } from '../lib/roadmapModel';
 import '../styles/screens-home.css';
 
 // Home (design-system-v2 section 2). Every element is bound to a field the
@@ -154,6 +156,157 @@ function Delta({ value }) {
   );
 }
 
+const LAST_NOTE = 'pp_last_note_v1';
+const readLastNote = () => {
+  try { const v = JSON.parse(localStorage.getItem(LAST_NOTE) || 'null'); return v && v.topic ? v : null; } catch { return null; }
+};
+
+// A row that leads somewhere. One shape for every tool/link on Home.
+function LinkRow({ icon: Icon, title, sub, onClick }) {
+  return (
+    <button type="button" className="hm-start-row" onClick={onClick}>
+      <span className="hm-start-icon"><Icon size={20} strokeWidth={1.8} /></span>
+      <span className="hm-start-text">
+        <span className="hm-start-title">{title}</span>
+        {sub && <span className="hm-start-sub">{sub}</span>}
+      </span>
+      <ChevronRight size={18} className="hm-start-chev" />
+    </button>
+  );
+}
+
+// A plain notice card with no button. Used when the account cannot start a paper:
+// offering a start button that ends in an error is the opposite of helpful.
+function NoticeCard({ icon: Icon, title, children, label }) {
+  return (
+    <section className="ui-card" aria-label={label}>
+      <div className="hm-locked">
+        <span className="hm-locked-icon"><Icon size={20} strokeWidth={1.8} /></span>
+        <div>
+          <div className="hm-locked-title">{title}</div>
+          <div className="hm-locked-sub">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// The next test is the action the whole screen exists for, so it sits near the top
+// rather than below the fold. Out of tests with payments not live is plain text,
+// not a link to a page that cannot sell anything.
+function StartCard({ first, exam, testsLeft, open, onStart }) {
+  if (!open) {
+    return (
+      <NoticeCard icon={Lock} title="Mock tests aren't open on your account yet" label="Tests not open yet">
+        We&apos;re switching on test generation account by account while we get the question quality
+        right. Until then, the tutor and study notes below are open.
+      </NoticeCard>
+    );
+  }
+  if (testsLeft <= 0) {
+    return (
+      <NoticeCard icon={ClipboardList} title="You have used your free tests" label="No tests left">
+        {PAYMENTS_LIVE ? 'You can get more from the plans page.' : 'The tutor and study notes are still open.'}
+      </NoticeCard>
+    );
+  }
+  const name = exam ? examLabel(exam) : 'your exam';
+  return (
+    <section className="ui-card hm-first" aria-label={first ? 'Your first test' : 'Take another test'}>
+      <div className="hm-first-title">{first ? `Your first ${exam ? examLabel(exam) + ' ' : ''}test` : 'Take another test'}</div>
+      <div className="hm-first-sub">{TEST_MODE_CAP} questions, marked the way {name} marks, negative marks included.</div>
+      <button type="button" className="ui-btn" onClick={onStart}>
+        <Plus size={20} aria-hidden="true" /> {first ? 'Start a test' : 'Start another test'}
+      </button>
+      <div className="hm-first-foot">{testsLeft} free test{testsLeft === 1 ? '' : 's'} left</div>
+    </section>
+  );
+}
+
+// The last test, and the marks it cost — the thing the first intro slide promises.
+// `wrong` comes from the dashboard endpoint (answers already stored on the attempt),
+// never from the AI analysis, which spends a model call.
+function LastTestCard({ attempt, delta, wrong, onOpen, onNotes }) {
+  const right = attempt.correct_count || 0;
+  const bad = attempt.wrong_count || 0;
+  const skipped = Math.max(0, (attempt.total_questions || 0) - right - bad);
+  return (
+    <section className="ui-card hm-last" aria-label="Your last test">
+      <button type="button" className="hm-last-main" onClick={onOpen}>
+        <div className="hm-last-top">
+          <div>
+            <div className="hm-last-label">Your last test</div>
+            <div className="hm-last-name">{attempt.exam_name || examLabel(attempt.exam_category_id)}</div>
+            <div className="hm-last-when">{relative(attempt.submitted_at)}</div>
+          </div>
+          <div className="hm-last-score">
+            <div className="hm-last-pct">{pct(attempt.percentage)}%</div>
+            <Delta value={delta} />
+          </div>
+        </div>
+        <div className="hm-last-bar" aria-hidden="true">
+          <span style={{ flex: right, background: 'var(--good)' }} />
+          <span style={{ flex: bad, background: 'var(--bad)' }} />
+          <span style={{ flex: skipped, background: 'var(--line-strong)' }} />
+        </div>
+        <div className="hm-last-meta">{right} correct · {bad} wrong · {skipped} skipped</div>
+      </button>
+
+      {wrong.length > 0 && (
+        <div className="hm-wrong">
+          <div className="hm-wrong-title">You lost marks on</div>
+          {wrong.map(w => (
+            <div key={w.topic} className="hm-wrong-row">
+              <div className="hm-wrong-text">
+                <div className="hm-wrong-topic">{w.topic}</div>
+                <div className="hm-wrong-n">{w.wrong} wrong</div>
+              </div>
+              <button type="button" className="ui-btn-outline" onClick={() => onNotes(w.topic)}>Notes</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Personal because it is the student's own exam and their own ticks — all data
+// already in the app. With nothing ticked it says what is in the roadmap and where
+// to begin, never "0 of N", which reads as failure on day one.
+function RoadmapCard({ exam, onOpen, onNotes }) {
+  const sum = roadmapSummary(exam);
+  if (!sum || !sum.total) return null;
+  const started = sum.done > 0;
+  const pick = started ? sum.next : sum.first;
+  return (
+    <section className="ui-card hm-road" aria-label="Your roadmap">
+      <button type="button" className="hm-road-main" onClick={onOpen}>
+        <span className="hm-start-icon"><Milestone size={20} strokeWidth={1.8} /></span>
+        <span className="hm-start-text">
+          <span className="hm-start-title">{examLabel(exam)} roadmap</span>
+          <span className="hm-start-sub">
+            {started ? `${sum.done} of ${sum.total} ticked` : `${sum.total} topics in ${sum.stages} stages`}
+          </span>
+        </span>
+        <ChevronRight size={18} className="hm-start-chev" />
+      </button>
+      {started && (
+        <div className="hm-road-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (sum.done / sum.total) * 100)}%` }} /></div>
+      )}
+      {pick && (
+        <div className="hm-road-next">
+          <div className="hm-road-next-text">
+            <div className="hm-road-next-label">{started ? 'Next on your checklist' : 'Start with'}</div>
+            <div className="hm-road-next-topic">{pick.subject} · {pick.name}</div>
+          </div>
+          <button type="button" className="ui-btn-outline" onClick={() => onNotes(pick.notes)}>Notes</button>
+        </div>
+      )}
+      <div className="hm-road-fine">Order is our suggestion. Ticks are saved on this phone.</div>
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { user, refreshUser } = useAuth();
   const navigate = useNavigate();
@@ -224,6 +377,14 @@ export default function Dashboard() {
   const week = weekStats(attempts);
   const rows = perExam(attempts).slice(0, 5);
   const hasSession = !!(active?.attemptId && active?.examData);
+  const open = canGenerate(me);
+  const wrongTopics = Array.isArray(data?.last_wrong_topics) ? data.last_wrong_topics : [];
+  const last = attempts[0] || null;
+  const lastDelta = last ? (perExam(attempts).find(r => r.id === last.exam_category_id)?.delta ?? null) : null;
+  const lastNote = readLastNote();
+  const examsTested = new Set(attempts.map(a => a.exam_category_id)).size;
+  const rankRow = (ranks || []).find(x => x.all && x.all.total >= MIN_RANK_COHORT);
+  const goNotes = (topic) => navigate('/study?exam=' + encodeURIComponent(target || 'jee') + '&topic=' + encodeURIComponent(topic || ''));
 
   const showSkeleton = !data && !failed;
   const showBlocking = !data && failed;
@@ -255,18 +416,15 @@ export default function Dashboard() {
             </button>
           </div>
         )}
-        {/* Only when actually ranked. A rank among ParikshaPro students, and labelled so. */}
-        {(() => {
-          const r = (ranks || []).find(x => x.all);
-          return r ? (
-            <div className="hm-chip-row">
-              <button type="button" className="hm-chip" aria-label={`${examLabel(r.exam)}: rank ${r.all.rank} of ${r.all.total} ParikshaPro students. Open rankings.`} onClick={() => navigate('/rankings')}>
-                <Trophy size={16} aria-hidden="true" /> Rank {r.all.rank} of {r.all.total} on ParikshaPro · {examLabel(r.exam)}
-              </button>
-            </div>
-          ) : null;
-        })()}
-        <div className="hm-cheer">Keep going. One test at a time.</div>
+        {/* Only with a real cohort to be ranked in, and labelled as ParikshaPro students.
+            "Rank 1 of 1" is true and means nothing. */}
+        {rankRow && (
+          <div className="hm-chip-row">
+            <button type="button" className="hm-chip" aria-label={'Rank ' + rankRow.all.rank + ' of ' + rankRow.all.total + ' ParikshaPro students. Open rankings.'} onClick={() => navigate('/rankings')}>
+              <Trophy size={16} aria-hidden="true" /> Rank {rankRow.all.rank} of {rankRow.all.total} on ParikshaPro · {examLabel(rankRow.exam)}
+            </button>
+          </div>
+        )}
 
         {/* Local state, so it shows offline too, and only when a test truly is in progress. */}
         {hasSession && (
@@ -289,244 +447,119 @@ export default function Dashboard() {
         {showSkeleton && <HomeSkeleton />}
         {showBlocking && <StatePanel offline={!online} onRetry={load} />}
 
-        {data && pending.length > 0 && (
-          <section className="ui-card" aria-label="Scheduled tests">
-            <div className="ui-card-title">Scheduled</div>
-            {pending.slice(0, 3).map((s, i) => (
-              <div key={s.id || i} className={`hm-sched${i === 0 ? ' first' : ''}`}>
-                <div className="hm-row-main">
-                  <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
-                  <div className="hm-row-sub">{relative(s.scheduled_at)} · {s.difficulty}</div>
-                </div>
-                <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
-                  {starting === s.id ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing" /> : 'Start'}
-                </button>
-              </div>
-            ))}
-          </section>
-        )}
-
-        {/* A brand-new account has no attempts and nothing scheduled, so without
-            this the home screen is a greeting, one button and a lot of nothing.
-            It shows what the app can actually do — and only things that really
-            work for a free account today, each as a live entry point rather
-            than a description. It disappears the moment there is real activity
-            to show instead. */}
-        {data && attempts.length === 0 && (
-          <section className="ui-card" aria-label="Start here">
-            <div className="ui-card-title">Start here</div>
-
-            <ul className="hm-start">
-              <li>
-                <button type="button" className="hm-start-row" onClick={() => navigate('/schedule')}>
-                  <span className="hm-start-icon"><ClipboardList size={20} strokeWidth={1.8} /></span>
-                  <span className="hm-start-text">
-                    <span className="hm-start-title">Take a mock test</span>
-                    <span className="hm-start-sub">
-                      A fresh paper in about 30 seconds, scored the way your real exam scores it
-                      {testsLeft > 0 ? ` · ${testsLeft} free left` : ''}
-                    </span>
-                  </span>
-                  <ChevronRight size={18} className="hm-start-chev" />
-                </button>
-              </li>
-              <li>
-                <button type="button" className="hm-start-row" onClick={() => navigate('/ai-tutor')}>
-                  <span className="hm-start-icon"><Sparkles size={20} strokeWidth={1.8} /></span>
-                  <span className="hm-start-text">
-                    <span className="hm-start-title">Ask the AI tutor</span>
-                    <span className="hm-start-sub">Any doubt, any subject. Free, and it does not use a test.</span>
-                  </span>
-                  <ChevronRight size={18} className="hm-start-chev" />
-                </button>
-              </li>
-              <li>
-                <button type="button" className="hm-start-row" onClick={() => navigate('/study')}>
-                  <span className="hm-start-icon"><BookOpen size={20} strokeWidth={1.8} /></span>
-                  <span className="hm-start-text">
-                    <span className="hm-start-title">Study notes on any topic</span>
-                    <span className="hm-start-sub">Name a topic and get a summary, the formulas and practice questions.</span>
-                  </span>
-                  <ChevronRight size={18} className="hm-start-chev" />
-                </button>
-              </li>
-              <li>
-                <button type="button" className="hm-start-row" onClick={() => navigate('/roadmap')}>
-                  <span className="hm-start-icon"><Milestone size={20} strokeWidth={1.8} /></span>
-                  <span className="hm-start-text">
-                    <span className="hm-start-title">Exam roadmap</span>
-                    <span className="hm-start-sub">Subjects and topics to study, in order, as a checklist you tick off.</span>
-                  </span>
-                  <ChevronRight size={18} className="hm-start-chev" />
-                </button>
-              </li>
-              {data?.contests_enabled && (
-                <li>
-                  <button type="button" className="hm-start-row" onClick={() => navigate('/contests')}>
-                    <span className="hm-start-icon"><Trophy size={20} strokeWidth={1.8} /></span>
-                    <span className="hm-start-text">
-                      <span className="hm-start-title">Contests</span>
-                      <span className="hm-start-sub">Compete against other aspirants on the same paper.</span>
-                    </span>
-                    <ChevronRight size={18} className="hm-start-chev" />
-                  </button>
-                </li>
-              )}
-              {data?.mentorship_enabled && (
-                <li>
-                  <button type="button" className="hm-start-row" onClick={() => navigate('/mentors')}>
-                    <span className="hm-start-icon"><UsersRound size={20} strokeWidth={1.8} /></span>
-                    <span className="hm-start-text">
-                      <span className="hm-start-title">Mentors</span>
-                      <span className="hm-start-sub">Send a short request to someone who has cleared your exam.</span>
-                    </span>
-                    <ChevronRight size={18} className="hm-start-chev" />
-                  </button>
-                </li>
-              )}
-              <li>
-                <button type="button" className="hm-start-row" onClick={() => navigate('/forum')}>
-                  <span className="hm-start-icon"><MessagesSquare size={20} strokeWidth={1.8} /></span>
-                  <span className="hm-start-text">
-                    <span className="hm-start-title">Community</span>
-                    <span className="hm-start-sub">Ask other aspirants, or answer one.</span>
-                  </span>
-                  <ChevronRight size={18} className="hm-start-chev" />
-                </button>
-              </li>
-            </ul>
-
-            <div className="hm-start-foot">
-              Your scores, weak topics and progress appear here once you finish your first test.
-            </div>
-          </section>
-        )}
-
-        {data && attempts.length > 0 && (
+        {data && (
           <>
-            <section className="ui-card" aria-label="Your preparation">
-              <div className="hm-prep-head">
-                <div className="ui-card-title">Your preparation</div>
-                <div className="ui-sub">This week</div>
-              </div>
-              <div className="hm-stats">
-                <div className="hm-stat">
-                  <div className="hm-stat-num">{week.count}{week.capped ? '+' : ''}</div>
-                  <div className="hm-stat-label">Tests completed</div>
-                </div>
-                <div className="hm-stat">
-                  <div className="hm-stat-num">{week.score === null ? '-' : `${week.score}%`}</div>
-                  <div className="hm-stat-label">Average score</div>
-                </div>
-              </div>
-              <div className="hm-prep-foot">Across your last {attempts.length} test{attempts.length === 1 ? '' : 's'}: {pct(data.avg_score)}% average</div>
-            </section>
+            {/* HAS HISTORY: the last test and what it cost comes first. */}
+            {last && (
+              <LastTestCard
+                attempt={last}
+                delta={lastDelta}
+                wrong={wrongTopics}
+                onOpen={() => navigate('/results/' + last.id)}
+                onNotes={goNotes}
+              />
+            )}
 
-            <section className="ui-card" aria-label="Recent performance">
-              <div className="ui-card-title">Recent performance</div>
-              <ul className="hm-rows">
-                {rows.map(r => (
-                  <li key={r.id}>
-                    <button type="button" className="hm-row" onClick={() => navigate(`/results/${r.latest.id}`)}>
-                      <span className="hm-badge" aria-hidden="true">{examLabel(r.id).charAt(0)}</span>
-                      <span className="hm-row-main">
-                        <span className="hm-row-title">{examLabel(r.id)}</span>
-                        <span className="hm-row-sub">{relative(r.latest.submitted_at)}</span>
-                      </span>
-                      <span className="hm-row-pct">{pct(r.latest.percentage)}%</span>
-                      <Delta value={r.delta} />
+            {/* Nothing that starts a paper while one is in progress: a second paper
+                overwrites the saved copy of the first, which loses the Resume card and
+                every local answer, with the credit already spent. */}
+            {!hasSession && (
+              <StartCard first={!last} exam={target} testsLeft={testsLeft} open={open} onStart={() => navigate('/schedule')} />
+            )}
+
+            {pending.length > 0 && (
+              <section className="ui-card" aria-label="Scheduled tests">
+                <div className="ui-card-title">Scheduled</div>
+                {pending.slice(0, 3).map((s, i) => (
+                  <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
+                    <div className="hm-row-main">
+                      <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
+                      <div className="hm-row-sub">
+                        {hasSession ? 'Finish your current test first' : relative(s.scheduled_at) + ' · ' + s.difficulty}
+                      </div>
+                    </div>
+                    <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id || hasSession} onClick={() => startScheduled(s.id)}>
+                      {starting === s.id ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing" /> : 'Start'}
                     </button>
-                  </li>
+                  </div>
                 ))}
-              </ul>
-            </section>
+              </section>
+            )}
 
-            {/* Once a student has a test behind them, "Start here" is gone — and
-                it was the only place Tutor, Study Notes and Community were
-                reachable from in this shell. The redesign dropped the Learn tab,
-                so without this they simply vanished after the first test. */}
-            <section className="ui-card" aria-label="Learn and practise">
+            {target && (
+              <RoadmapCard exam={target} onOpen={() => navigate('/roadmap/' + target)} onNotes={goNotes} />
+            )}
+
+            {/* Only from a second test: with one attempt every number here repeats the
+                Last test card. */}
+            {attempts.length >= 2 && (
+              <section className="ui-card" aria-label="Your preparation">
+                <div className="hm-prep-head">
+                  <div className="ui-card-title">Your preparation</div>
+                  <div className="ui-sub">{week.count > 0 ? 'This week' : 'Last test ' + relative(last.submitted_at)}</div>
+                </div>
+                {week.count > 0 && (
+                  <div className="hm-stats">
+                    <div className="hm-stat">
+                      <div className="hm-stat-num">{week.count}{week.capped ? '+' : ''}</div>
+                      <div className="hm-stat-label">Tests completed</div>
+                    </div>
+                    <div className="hm-stat">
+                      <div className="hm-stat-num">{week.score === null ? '-' : week.score + '%'}</div>
+                      <div className="hm-stat-label">Average score</div>
+                    </div>
+                  </div>
+                )}
+                <div className="hm-prep-foot">Across your last {attempts.length} tests: {pct(data.avg_score)}% average</div>
+              </section>
+            )}
+
+            {/* Only when the student has tested in more than one exam. */}
+            {examsTested >= 2 && (
+              <section className="ui-card" aria-label="Recent performance">
+                <div className="ui-card-title">Recent performance</div>
+                <ul className="hm-rows">
+                  {rows.map(r => (
+                    <li key={r.id}>
+                      <button type="button" className="hm-row" onClick={() => navigate('/results/' + r.latest.id)}>
+                        <span className="hm-badge" aria-hidden="true">{examLabel(r.id).charAt(0)}</span>
+                        <span className="hm-row-main">
+                          <span className="hm-row-title">{examLabel(r.id)}</span>
+                          <span className="hm-row-sub">{relative(r.latest.submitted_at)}</span>
+                        </span>
+                        <span className="hm-row-pct">{pct(r.latest.percentage)}%</span>
+                        <Delta value={r.delta} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* Two tools, not six. Community, Mentors and Contests were rows here; the
+                forum has no posts and the other two are switched off, and every extra
+                row dilutes the ones that work. Each returns only when its feature is live. */}
+            <section className="ui-card" aria-label="Learn">
               <div className="ui-card-title">Learn</div>
               <ul className="hm-start">
+                <li><LinkRow icon={Sparkles} title="Ask the AI tutor" sub="Any doubt, any subject" onClick={() => navigate('/ai-tutor')} /></li>
                 <li>
-                  <button type="button" className="hm-start-row" onClick={() => navigate('/roadmap')}>
-                    <span className="hm-start-icon"><Milestone size={20} strokeWidth={1.8} /></span>
-                    <span className="hm-start-text">
-                      <span className="hm-start-title">Exam roadmap</span>
-                      <span className="hm-start-sub">What to study, in what order, with a checklist</span>
-                    </span>
-                    <ChevronRight size={18} className="hm-start-chev" />
-                  </button>
+                  <LinkRow
+                    icon={BookOpen}
+                    title="Study notes"
+                    sub={lastNote ? 'Last: ' + lastNote.topic : 'A summary, formulas and practice questions for any topic'}
+                    onClick={() => navigate('/study')}
+                  />
                 </li>
-                <li>
-                  <button type="button" className="hm-start-row" onClick={() => navigate('/ai-tutor')}>
-                    <span className="hm-start-icon"><Sparkles size={20} strokeWidth={1.8} /></span>
-                    <span className="hm-start-text">
-                      <span className="hm-start-title">Ask the AI tutor</span>
-                      <span className="hm-start-sub">Any doubt, any subject</span>
-                    </span>
-                    <ChevronRight size={18} className="hm-start-chev" />
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hm-start-row" onClick={() => navigate('/study')}>
-                    <span className="hm-start-icon"><BookOpen size={20} strokeWidth={1.8} /></span>
-                    <span className="hm-start-text">
-                      <span className="hm-start-title">Study notes</span>
-                      <span className="hm-start-sub">A summary, formulas and practice questions for any topic</span>
-                    </span>
-                    <ChevronRight size={18} className="hm-start-chev" />
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hm-start-row" onClick={() => navigate('/forum')}>
-                    <span className="hm-start-icon"><MessagesSquare size={20} strokeWidth={1.8} /></span>
-                    <span className="hm-start-text">
-                      <span className="hm-start-title">Community</span>
-                      <span className="hm-start-sub">Ask other aspirants, or answer one</span>
-                    </span>
-                    <ChevronRight size={18} className="hm-start-chev" />
-                  </button>
-                </li>
-                {data?.mentorship_enabled && (
-                  <li>
-                    <button type="button" className="hm-start-row" onClick={() => navigate('/mentors')}>
-                      <span className="hm-start-icon"><UsersRound size={20} strokeWidth={1.8} /></span>
-                      <span className="hm-start-text">
-                        <span className="hm-start-title">Mentors</span>
-                        <span className="hm-start-sub">Ask for a session with someone who has done it</span>
-                      </span>
-                      <ChevronRight size={18} className="hm-start-chev" />
-                    </button>
-                  </li>
+                {data.mentorship_enabled && (
+                  <li><LinkRow icon={UsersRound} title="Mentors" sub="Ask for a session with someone who has done it" onClick={() => navigate('/mentors')} /></li>
                 )}
-                {data?.contests_enabled && (
-                  <li>
-                    <button type="button" className="hm-start-row" onClick={() => navigate('/contests')}>
-                      <span className="hm-start-icon"><Trophy size={20} strokeWidth={1.8} /></span>
-                      <span className="hm-start-text">
-                        <span className="hm-start-title">Contests</span>
-                        <span className="hm-start-sub">Compete on the same paper</span>
-                      </span>
-                      <ChevronRight size={18} className="hm-start-chev" />
-                    </button>
-                  </li>
+                {data.contests_enabled && (
+                  <li><LinkRow icon={Trophy} title="Contests" sub="Compete on the same paper" onClick={() => navigate('/contests')} /></li>
                 )}
               </ul>
             </section>
           </>
-        )}
-
-        {/* With no tests left, a dead button is worse than a route to get more. */}
-        {testsLeft > 0 ? (
-          <button type="button" className="ui-btn" onClick={() => navigate('/schedule')}>
-            <Plus size={20} aria-hidden="true" /> Generate New Test
-          </button>
-        ) : (
-          <div className="hm-stack" style={{ gap: 8 }}>
-            <button type="button" className="ui-btn" onClick={() => navigate('/billing')}>Get more tests</button>
-            {data && <div className="ui-sub" style={{ textAlign: 'center' }}>You have no tests left right now.</div>}
-          </div>
         )}
       </div>
     </div>

@@ -26,7 +26,10 @@ export default function Study() {
     try {
       const r = await studyAPI.aiNote({ topic, exam_category_id: examId, language: 'en' });
       setNote(r.data.note);
-      toast.success('📚 Notes generated!');
+      // Home's "Last: <topic>" line under Study notes. Local to this phone, and a
+      // failed write (private mode) must never break generating a note.
+      try { localStorage.setItem('pp_last_note_v1', JSON.stringify({ topic: topic.trim().slice(0, 120), exam: examId, at: Date.now() })); } catch { /* storage unavailable */ }
+      toast.success('Notes generated');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not generate notes. Please try again.'); }
     setLoading(false);
   };
