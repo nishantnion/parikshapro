@@ -294,4 +294,66 @@ adminRouter.patch('/flags/:id', adminAuth, bankAdminLimiter, [
   } catch (err) { fail(res, 'flag-patch')(err); }
 });
 
+// ═══ STUDENT SIDE ═════════════════════════════════════════════════════════════
+
+// ── GET /exams/olympiad/spec ──────────────────────────────────────────────────
+// The single source of the picker's pattern line and of whether Start may be offered
+// (design §6.2). While olympiad_enabled is off this does not exist.
+studentRouter.get('/olympiad/spec', auth, olympiadSpecLimiter, [
+  query('series_id').isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Unknown series'),
+  query('class_level').isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12').toInt(),
+  query('variant').optional().isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Unknown variant'),
+], async (req, res) => {
+  try {
+    if (!(await olympiadEnabled())) return res.status(404).json({ error: 'Not found' });
+    if (invalid(req, res)) return;
+    const { series_id, class_level } = req.query;
+    const variant = req.query.variant || 'level1';
+    const series = SERIES[series_id];
+    if (!series) return res.status(400).json({ error: 'Unknown series' });
+    if (!series.variants.some(v => v.id === variant)) return res.status(400).json({ error: 'Unknown variant' });
+    const p = patternFor(series_id, class_level, variant);
+    if (!p) return res.status(400).json({ error: `${series_id} does not serve class ${class_level}` });
+    const a = await bankAvailability(p);
+    res.json({
+      series_id, class_level: p.class_level, variant, name: p.name, sections: p.sections,
+      total_questions: p.total_questions, total_marks: p.total_marks, duration_minutes: p.duration_minutes,
+      availability: { status: a.status, approved_questions: a.approved_questions, required: a.required },
+    });
+  } catch (err) { fail(res, 'spec')(err); }
+});
+
+// ── POST /exams/attempts/:id/flag ─────────────────────────────────────────────
+// Deliberately NOT behind olympiad_enabled: when the flag is flipped off because a bank
+// went bad, students looking at their results must still be able to say so.
+studentRouter.post('/attempts/:id/flag', auth, flagLimiter, [
+  param('id').isUUID().withMessage('Bad attempt id'),
+  body('bank_id').isUUID().withMessage('bank_id must be a question id'),
+  body('reason').isIn(['wrong_answer', 'ambiguous', 'typo', 'off_syllabus', 'other']).withMessage('Unknown reason'),
+  body('note').optional({ nullable: true }).isString().isLength({ max: 500 }).withMessage('note is at most 500 characters'),
+], async (req, res) => {
+  if (invalid(req, res)) return;
+  try {
+    const attempt = await ExamAttempt.findOne({ where: { id: req.params.id, user_id: req.user.id } });
+    if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
+    // A flag before submit is an answer-key probe: it would confirm or deny what the key says.
+    if (attempt.status !== 'submitted') return res.status(403).json({ error: 'Finish the exam before reporting a question' });
+    const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
+    let data = generated && generated.exam_data;
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch { data = null; } }
+    const inPaper = ((data && data.sections) || []).some(s => (s.questions || []).some(q => q.bank_id === req.body.bank_id));
+    if (!inPaper) return res.status(400).json({ error: 'That question is not part of this attempt' });
+
+    if (await QuestionFlag.findOne({ where: { bank_question_id: req.body.bank_id, user_id: req.user.id }, attributes: ['id'] })) return res.status(409).json({ error: 'Already flagged' });
+    try {
+      await QuestionFlag.create({ bank_question_id: req.body.bank_id, user_id: req.user.id, attempt_id: attempt.id, reason: req.body.reason, note: (req.body.note || '').trim() || null });
+    } catch (e) {
+      if (e.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ error: 'Already flagged' });   // two taps racing the check above
+      throw e;
+    }
+    await settleFlags(req.body.bank_id);
+    res.status(201).json({ flagged: true });
+  } catch (err) { fail(res, 'flag')(err); }
+});
+
 module.exports = { adminRouter, studentRouter, settleFlags, inflight, jobs };
