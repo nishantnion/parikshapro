@@ -10,7 +10,7 @@ const { Op, fn } = require('sequelize');
 const { body, query, param, validationResult } = require('express-validator');
 const { auth, adminAuth } = require('../middleware/auth');
 const { bankBuildLimiter, bankAdminLimiter, olympiadSpecLimiter, flagLimiter } = require('../middleware/limiters');
-const { QuestionBank, QuestionFlag, ExamAttempt, GeneratedExam, sequelize } = require('../models');
+const { QuestionBank, QuestionFlag, ExamAttempt, GeneratedExam } = require('../models');
 const { reserve, release, nextReset } = require('../utils/quota');
 const { generateOlympiadDrafts, verifyAnswers, hasVerifier } = require('../utils/ai');
 const { olympiadEnabled } = require('../utils/settings');
@@ -31,6 +31,7 @@ const BUILD_DAILY_CAP = Number(process.env.OLYMPIAD_BUILD_DAILY_CAP) || 10;     
 // build and student generation draw down ONE provider budget.
 const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
 const FLAG_SUSPEND_AT = Number(process.env.OLYMPIAD_FLAG_SUSPEND_AT) || 2;
+const FLAGS_PER_ATTEMPT = 3;      // a student reporting more than this from one paper is not reporting, it is sweeping
 
 const inflight = new Set();     // identical builds already running (per process; the app is one instance)
 const jobs = new Map();         // job_id -> status, newest 50, lost on restart (admin tool)
@@ -41,12 +42,12 @@ const newJob = () => { const id = require('crypto').randomUUID(); jobs.set(id, {
 // GET /admin/bank/jobs/:id. Gates 1-3 of design §10 run before anything is inserted.
 adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
   body('series_id').isString().isIn(Object.keys(SERIES)).withMessage('Unknown series'),
-  body('class_level').isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12').toInt(),
+  body('class_level').not().isArray().bail().isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12').toInt(),
   body('variant').optional().isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Bad variant'),
   body('section_name').isString().trim().isLength({ min: 1, max: 80 }).withMessage('section_name required'),
   body('topic').isString().trim().isLength({ min: 3, max: 120 }).matches(/^[\p{L}\p{N} ,.'&()/+:-]+$/u).withMessage('topic must be 3-120 plain characters'),
-  body('count').isInt({ min: 1, max: BUILD_MAX }).withMessage(`count must be 1-${BUILD_MAX}`).toInt(),
-  body('allow_unverified').optional().isBoolean().toBoolean(),
+  body('count').not().isArray().bail().isInt({ min: 1, max: BUILD_MAX }).withMessage(`count must be 1-${BUILD_MAX}`).toInt(),
+  body('allow_unverified').optional().isBoolean({ strict: true }).withMessage('allow_unverified must be true or false'),
 ], async (req, res) => {
   if (invalid(req, res)) return;
   const reserved = [];
@@ -61,7 +62,7 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
 
     // Gate 3 "should never be cut for cost" (design §10): without both providers there is
     // nothing independent to verify with, so refuse unless the admin says so explicitly.
-    const verify = !req.body.allow_unverified;
+    const verify = req.body.allow_unverified !== true;     // anything but a literal true keeps verification on
     if (verify && !hasVerifier()) return res.status(503).json({ error: 'Cross-model verification needs both GEMINI_API_KEY and ANTHROPIC_API_KEY. Pass allow_unverified:true to build drafts without it.', reason: 'verifier_unavailable' });
 
     const key = [series_id, class_level, variant, section_name, topic.toLowerCase()].join('|');
@@ -129,8 +130,10 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
             marks: secDef.marking.correct, negative: secDef.marking.wrong,        // from the section, never from the model
             review_status: 'draft', source_model: String(draft.model).slice(0, 50), verifier_ok: verify, content_hash: s.hash,
           }));
-          const made = await QuestionBank.bulkCreate(rows, { ignoreDuplicates: true });
-          out.inserted += made.length; if (verify) out.verified += made.length;
+          await QuestionBank.bulkCreate(rows, { ignoreDuplicates: true });
+          // bulkCreate's return length is the rows ATTEMPTED (ignoreDuplicates hides skipped ones), so count what is stored.
+          const stored = await QuestionBank.count({ where: { content_hash: { [Op.in]: keep.map(k => k.hash) } } });
+          out.inserted += stored; if (verify) out.verified += stored;
         }
       }
       jobs.set(job.id, { ...job, status: 'done', finished_at: new Date().toISOString(), result: out });
@@ -162,11 +165,11 @@ adminRouter.get('/bank/jobs/:id', adminAuth, bankAdminLimiter, async (req, res) 
 // reviewer's screen and is admin-only.
 adminRouter.get('/bank', adminAuth, bankAdminLimiter, [
   query('series_id').optional().isString().matches(/^[a-z0-9_]{1,30}$/),
-  query('class_level').optional().isInt({ min: 1, max: 12 }).toInt(),
+  query('class_level').optional().not().isArray().bail().isInt({ min: 1, max: 12 }).toInt(),
   query('section_name').optional().isString().isLength({ max: 80 }),
-  query('review_status').optional().isIn(['draft', 'approved', 'rejected', 'suspended', 'all']),
-  query('page').optional().isInt({ min: 1, max: 10000 }).toInt(),
-  query('limit').optional().isInt({ min: 1, max: 50 }).toInt(),
+  query('review_status').optional().isString().isIn(['draft', 'approved', 'rejected', 'suspended', 'all']),
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(),
+  query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 50 }).toInt(),
 ], async (req, res) => {
   if (invalid(req, res)) return;
   try {
@@ -183,7 +186,7 @@ adminRouter.get('/bank', adminAuth, bankAdminLimiter, [
 
 // ── GET /admin/bank/coverage — how close is a bank to assembling a paper ──────
 adminRouter.get('/bank/coverage', adminAuth, bankAdminLimiter, [
-  query('series_id').isString().isIn(Object.keys(SERIES)), query('class_level').isInt({ min: 1, max: 12 }).toInt(),
+  query('series_id').isString().isIn(Object.keys(SERIES)), query('class_level').not().isArray().bail().isInt({ min: 1, max: 12 }).toInt(),
   query('variant').optional().isString().matches(/^[a-z0-9_]{1,30}$/),
 ], async (req, res) => {
   if (invalid(req, res)) return;
@@ -199,8 +202,8 @@ adminRouter.get('/bank/coverage', adminAuth, bankAdminLimiter, [
 // ── PATCH /admin/bank/:id — approve / reject / suspend / edit ─────────────────
 const EDITABLE = ['question', 'options', 'correct', 'solution', 'topic'];
 adminRouter.patch('/bank/:id', adminAuth, bankAdminLimiter, [
-  param('id').isUUID().withMessage('Bad id'),
-  body('review_status').optional().isIn(['draft', 'approved', 'rejected', 'suspended']).withMessage('Bad review_status'),
+  param('id').isString().isUUID().withMessage('Bad id'),
+  body('review_status').optional().isString().isIn(['draft', 'approved', 'rejected', 'suspended']).withMessage('Bad review_status'),
   body('reject_reason').optional({ nullable: true }).isString().trim().isLength({ max: 255 }),
   body('question').optional().isString().isLength({ max: 1500 }),
   body('options').optional().isArray({ min: 4, max: 4 }),
@@ -256,9 +259,9 @@ adminRouter.patch('/bank/:id', adminAuth, bankAdminLimiter, [
 
 // ── Flags ─────────────────────────────────────────────────────────────────────
 adminRouter.get('/flags', adminAuth, bankAdminLimiter, [
-  query('status').optional().isIn(['open', 'upheld', 'dismissed', 'all']),
-  query('bank_question_id').optional().isUUID(),
-  query('page').optional().isInt({ min: 1, max: 10000 }).toInt(), query('limit').optional().isInt({ min: 1, max: 50 }).toInt(),
+  query('status').optional().isString().isIn(['open', 'upheld', 'dismissed', 'all']),
+  query('bank_question_id').optional().isString().isUUID(),
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(), query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 50 }).toInt(),
 ], async (req, res) => {
   if (invalid(req, res)) return;
   try {
@@ -284,7 +287,7 @@ const settleFlags = async (bankId) => {
 };
 
 adminRouter.patch('/flags/:id', adminAuth, bankAdminLimiter, [
-  param('id').isUUID(), body('status').isIn(['upheld', 'dismissed']).withMessage('status must be upheld or dismissed'),
+  param('id').isString().isUUID(), body('status').isString().isIn(['upheld', 'dismissed']).withMessage('status must be upheld or dismissed'),
 ], async (req, res) => {
   if (invalid(req, res)) return;
   try {
@@ -305,8 +308,8 @@ adminRouter.patch('/flags/:id', adminAuth, bankAdminLimiter, [
 // The single source of the picker's pattern line and of whether Start may be offered
 // (design §6.2). While olympiad_enabled is off this does not exist.
 studentRouter.get('/olympiad/spec', auth, olympiadSpecLimiter, [
-  query('series_id').isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Unknown series'),
-  query('class_level').isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12').toInt(),
+  query('series_id').isString().isIn(Object.keys(SERIES)).withMessage('Unknown series'),     // own keys only: 'constructor' / '__proto__' must 400
+  query('class_level').not().isArray().bail().isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12').toInt(),
   query('variant').optional().isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Unknown variant'),
 ], async (req, res) => {
   try {
@@ -332,9 +335,9 @@ studentRouter.get('/olympiad/spec', auth, olympiadSpecLimiter, [
 // Deliberately NOT behind olympiad_enabled: when the flag is flipped off because a bank
 // went bad, students looking at their results must still be able to say so.
 studentRouter.post('/attempts/:id/flag', auth, flagLimiter, [
-  param('id').isUUID().withMessage('Bad attempt id'),
-  body('bank_id').isUUID().withMessage('bank_id must be a question id'),
-  body('reason').isIn(['wrong_answer', 'ambiguous', 'typo', 'off_syllabus', 'other']).withMessage('Unknown reason'),
+  param('id').isString().isUUID().withMessage('Bad attempt id'),
+  body('bank_id').isString().isUUID().withMessage('bank_id must be a question id'),
+  body('reason').isString().isIn(['wrong_answer', 'ambiguous', 'typo', 'off_syllabus', 'other']).withMessage('Unknown reason'),
   body('note').optional({ nullable: true }).isString().isLength({ max: 500 }).withMessage('note is at most 500 characters'),
 ], async (req, res) => {
   if (invalid(req, res)) return;
