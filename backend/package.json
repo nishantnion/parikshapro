@@ -10,7 +10,8 @@
     "test": "node --test tests/",
     "qa:mail": "node tests/smtp-sink.js",
     "qa:seed": "node -r ./tests/sqlite-db.js config/seed.js",
-    "qa:server": "node -r ./tests/sqlite-db.js server.js"
+    "qa:server": "node -r ./tests/sqlite-db.js server.js",
+    "qa:olympiad": "node tests/olympiad.e2e.js"
   },
   "keywords": [],
   "author": "",
