@@ -128,6 +128,14 @@ export const contestAPI = {
   history: () => api.get('/contests/my/history'),
 };
 
+// Mentors — see docs/mentorship.md. The flag is server-side: while it is off,
+// list() is empty and request() answers 403.
+export const mentorAPI = {
+  list: (params) => api.get('/mentors', { params }),
+  mine: () => api.get('/mentors/requests/mine'),
+  request: (id, d) => api.post(`/mentors/${id}/request`, d),
+};
+
 // Forum
 export const forumAPI = {
   posts: (params) => api.get('/forum/posts', { params }),

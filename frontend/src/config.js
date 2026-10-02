@@ -23,7 +23,10 @@ export function notificationDestination(type, metadata = {}) {
       return /^[0-9a-f-]{36}$/i.test(id) ? `/results/${id}` : '/my-tests';
     }
     case 'system':
-      // Forum replies are sent as 'system' with the post id attached
+      // Forum replies are sent as 'system' with the post id attached; mentor
+      // request updates with mentor_request_id (audience:'admin' marks the
+      // founder's own "new request" alert, which has no student screen).
+      if (metadata.mentor_request_id && metadata.audience !== 'admin') return '/mentors';
       return metadata.post_id ? '/forum' : '/notifications';
     case 'exam_ready':
     case 'test_unfinished': {
