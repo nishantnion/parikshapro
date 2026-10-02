@@ -69,7 +69,15 @@ router.post('/register', [
     // Send welcome + OTP email in the background — a slow/unreachable SMTP
     // server must not fail signup or delete the account. resend-otp covers it.
     sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
-    sendMail({ to: email, ...emailTemplates.otp(name, otp) }).catch(e => console.error('[auth] otp email failed:', e.message));
+
+    // The code is the one mail the student is waiting on, so wait for it — briefly — and
+    // tell the client whether it went. Without that the verify screen says "we sent a code"
+    // whether or not one was ever sent. A slow SMTP server still must not fail signup, so
+    // this gives up after 6s and reports "not sent" rather than blocking.
+    const emailSent = await Promise.race([
+      sendMail({ to: email, ...emailTemplates.otp(name, otp) }).then(r => !!r?.sent).catch(e => { console.error('[auth] otp email failed:', e.message); return false; }),
+      new Promise(resolve => setTimeout(() => resolve(false), 6000)),
+    ]);
 
     // Notification
     await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
@@ -80,6 +88,7 @@ router.post('/register', [
     res.status(201).json({
       message: 'Account created. Please verify your email.',
       user: { id: user.id, name, email, plan_type: user.plan_type, tests_remaining: user.tests_remaining, referral_code: referralCodeNew, is_verified: false },
+      email_sent: emailSent,
       tokens: { access, refresh },
     });
   } catch (err) {
@@ -90,12 +99,25 @@ router.post('/register', [
 });
 
 // ── VERIFY OTP ────────────────────────────────────────────────────────────────
-router.post('/verify-email', async (req, res) => {
+// normalizeEmail() here is the fix for "the mail came, but verifying says User not found".
+// Register, login, resend-otp and forgot-password all normalise the address (lowercase, and
+// for Gmail strip dots and +tags), so that is how it is STORED: Nishant.Sisodiya@gmail.com
+// lives in the table as nishantsisodiya@gmail.com. This was the one email route that looked
+// the raw string up as typed, which found nobody for any address with a capital letter, a
+// dot in a Gmail name, or a +tag — most Gmail users — while the code itself had been sent to
+// the right place by the routes that did normalise.
+router.post('/verify-email', [
+  body('email').isEmail().normalizeEmail(),
+  body('otp').isString().trim().isLength({ min: 4, max: 10 }),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array(), error: 'Enter the 6-digit code from your email.' });
   try {
     const { email, otp } = req.body;
     const user = await User.findOne({ where: { email } });
     if (!user) return res.status(404).json({ error: 'User not found' });
-    if (user.otp !== otp) return res.status(400).json({ error: 'Invalid OTP' });
+    if (user.is_verified) return res.json({ message: 'Email already verified', is_verified: true });
+    if (!user.otp || user.otp !== otp) return res.status(400).json({ error: 'Invalid OTP' });
     if (new Date() > user.otp_expires) return res.status(400).json({ error: 'OTP expired' });
 
     await user.update({ is_verified: true, otp: null, otp_expires: null });
@@ -126,7 +148,18 @@ router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (re
     if (!user) return res.status(404).json({ error: 'User not found' });
     const otp = generateOTP();
     await user.update({ otp, otp_expires: new Date(Date.now() + 10 * 60 * 1000) });
-    await sendMail({ to: email, ...emailTemplates.otp(user.name, otp) });
+    let result;
+    try {
+      result = await sendMail({ to: email, ...emailTemplates.otp(user.name, otp) });
+    } catch (e) {
+      console.error('[auth] resend otp failed:', e.message);
+      result = { sent: false, reason: 'smtp_error' };
+    }
+    // 503, not a 200 that says "OTP sent". A student waiting on a code that was never
+    // going to arrive used to be told it was on its way.
+    if (!result?.sent) {
+      return res.status(503).json({ error: 'We could not send the email right now. Please try again in a minute.', reason: 'email_unavailable' });
+    }
     res.json({ message: 'OTP sent' });
   } catch (err) {
     (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));

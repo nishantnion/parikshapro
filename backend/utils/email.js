@@ -8,16 +8,58 @@ const transporter = nodemailer.createTransport({
   auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
 });
 
+const MAIL_CONFIGURED = () => !!(process.env.EMAIL_USER && process.env.EMAIL_PASS);
+
+// Resolves to `{ sent: boolean, reason? }` and never reports a send that did not happen.
+//
+// It used to return nothing, so a caller could not tell "delivered" from "skipped because
+// EMAIL_USER/EMAIL_PASS are not set", and /auth/resend-otp answered "OTP sent" either way.
+// A student waiting on a code that was never going to arrive had no way to know. Callers
+// that do not care (a welcome mail) can still ignore the result; callers that do (the
+// verification code) now can say so.
+//
+// Still throws on an SMTP failure, as before, so existing .catch() handlers keep working.
 const sendMail = async ({ to, subject, html }) => {
   // Both, not just the user. nodemailer 10 refuses to authenticate without a
   // password where 8 would try and fail later, so a half-configured
   // environment used to throw from inside the transport instead of skipping
   // cleanly here.
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.log(`[EMAIL SKIPPED - no config] To: ${to} | Subject: ${subject}`);
-    return;
+  if (!MAIL_CONFIGURED()) {
+    console.log(`[EMAIL SKIPPED - no config] To: ${to ? String(to).replace(/^(.).*(@.*)$/, '$1***$2') : '?'} | Subject: ${subject}`);
+    return { sent: false, reason: 'not_configured' };
   }
   await transporter.sendMail({ from: process.env.EMAIL_FROM, to, subject, html });
+  return { sent: true };
+};
+
+// Admin diagnostic: can this server actually log in to its mail account? SMTP auth
+// failures (a revoked Gmail app password, 2FA turned off) are silent in every other
+// path — the send is fire-and-forget — so without this the only symptom is "no code
+// arrives". Reports booleans and Google's own error text, never the credentials.
+const mailStatus = async () => {
+  const out = {
+    configured: MAIL_CONFIGURED(),
+    user_set: !!process.env.EMAIL_USER,
+    pass_set: !!process.env.EMAIL_PASS,
+    from_set: !!process.env.EMAIL_FROM,
+    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
+    port: emailPort,
+    smtp_login: 'skipped',
+  };
+  if (!out.configured) return out;
+  try {
+    await Promise.race([
+      transporter.verify(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timed out after 10s')), 10000)),
+    ]);
+    out.smtp_login = 'ok';
+  } catch (err) {
+    out.smtp_login = 'failed';
+    const msg = String(err.message || err);
+    // Never echo the account or the password back, even if a server reply quotes them.
+    out.error = [process.env.EMAIL_USER, process.env.EMAIL_PASS].filter(Boolean).reduce((m, v) => m.split(v).join('***'), msg).slice(0, 300);
+  }
+  return out;
 };
 
 const emailTemplates = {
@@ -138,4 +180,4 @@ const emailTemplates = {
   }),
 };
 
-module.exports = { sendMail, emailTemplates };
+module.exports = { sendMail, mailStatus, emailTemplates };

@@ -77,7 +77,7 @@ function classify(err) {
     return { kind: 'plan', tone: 'warn', title: 'No tests left', message: server || 'You have used every test on your plan.', action: { label: 'See plans', to: '/billing' } };
   }
   if (res?.status === 403 && reason === 'email_unverified') {
-    return { kind: 'unverified', tone: 'warn', title: 'Verify your email first', message: server || 'Confirm your email address before generating a test.', resend: true };
+    return { kind: 'unverified', tone: 'warn', title: 'Verify your email first', message: server || 'Confirm your email address before generating a test.', action: { label: 'Enter verification code', to: '/verify-email?back=/schedule' } };
   }
   if (res?.status === 403) {
     // The other 403 left is a legacy allow-list message; the daily quota replaced test_mode.
