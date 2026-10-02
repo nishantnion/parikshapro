@@ -424,6 +424,16 @@ export default function Dashboard() {
               <div className="ui-card-title">Learn</div>
               <ul className="hm-start">
                 <li>
+                  <button type="button" className="hm-start-row" onClick={() => navigate('/roadmap')}>
+                    <span className="hm-start-icon"><Milestone size={20} strokeWidth={1.8} /></span>
+                    <span className="hm-start-text">
+                      <span className="hm-start-title">Exam roadmap</span>
+                      <span className="hm-start-sub">What to study, in what order, with a checklist</span>
+                    </span>
+                    <ChevronRight size={18} className="hm-start-chev" />
+                  </button>
+                </li>
+                <li>
                   <button type="button" className="hm-start-row" onClick={() => navigate('/ai-tutor')}>
                     <span className="hm-start-icon"><Sparkles size={20} strokeWidth={1.8} /></span>
                     <span className="hm-start-text">
