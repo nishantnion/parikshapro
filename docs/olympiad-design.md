@@ -464,7 +464,7 @@ The caching that does happen moves offline and changes unit:
    `series × class × variant` — for the recommended v1 that is `1 × 5 × 1 = 5` banks. Even the
    founder's full range is `4 series × 11 classes × 2 variants = 88` banks, and a bank is a
    durable asset built once, not a 6-hour cache line that must be re-earned daily.
-2. **Hard rule: a cold bank returns `503`, it does not fall back to live generation.** This is the
+2. **Hard rule: a cold bank returns `409` with `reason: 'bank_not_ready'`, it does not fall back to live generation.** This is the
    whole discipline. One "helpful" fallback line and every unpopular (series, class) combination
    silently becomes a paid, uncached generation — the exact failure mode this design exists to
    avoid. Any live AI call reachable from an olympiad request path is a blocking review finding.
@@ -713,7 +713,7 @@ Suspension is instant and reversible; that property is what makes a wrong key su
 7. **Confirmation line** reads from `/exams/olympiad/spec`: "SOF IMO Level 1 · Class 7 · 50Q ·
    60 min · no negative marking". Never compute this client-side.
 8. **Availability.** `availability.status !== 'ready'` renders "Coming soon" on the class chip and
-   disables Start. Never a spinner that ends in a 503.
+   disables Start. Never a spinner that ends in a 409.
 9. **Results screen** gains a small "Report this question" link per question, for `source: 'bank'`
    papers only, posting to §6.5 — plus a one-line visible promise that flagged questions are
    reviewed. A wrong key with a visible, fast correction path is a recoverable incident; a wrong
@@ -737,7 +737,7 @@ One PR per phase, each against `master`, each green in CI. `reviewer-logic` on a
 | 3 | `feat/olympiad-exam-configs` | `EXAM_CONFIGS` olympiad family + `/exams/categories` additive fields + `/exams/olympiad/spec`. **Backend and frontend in the same PR.** | Existing picker renders byte-identically; contract test asserts `marking_scheme` present and numeric on every category; `/spec` returns correct shapes for IMO classes 6–10 |
 | 4 | `feat/bank-build-job` | Admin build endpoint, prompt v2 with exemplars, Gates 1–3. Writes `review_status='draft'`. **No student-facing change.** | One bank (SOF IMO, class 7, level1) built: ≥200 drafts, Gate 1–3 rejection counts logged, actual token cost logged and compared to the ₹13–41 estimate in §8.3 |
 | 5 | `feat/bank-review-ui` | Admin list / approve / reject / edit | Founder clears a 200-question bank in one sitting; approve/reject is one keystroke; rejections carry a reason |
-| 6 | `feat/olympiad-papers` | `assembleFromBank`, `/schedule` accepts `class_level`/`paper_variant`, `/:id/start` routes olympiad to the assembler, **503 on a cold bank, never a fallback**. Picker step 2. **Both sides, one PR.** | A student takes a 50Q IMO class-7 mock end to end; `total_marks` = 60 not 50; `question_cache` gains **zero** rows; no AI request fires; scoring and resume verified against the `"<section>-<question>"` key |
+| 6 | `feat/olympiad-papers` | `assembleFromBank`, `/schedule` accepts `class_level`/`paper_variant`, `/:id/start` routes olympiad to the assembler, **409 `bank_not_ready` on a cold bank, never a fallback**. Picker step 2. **Both sides, one PR.** | A student takes a 50Q IMO class-7 mock end to end; `total_marks` = 60 not 50; `question_cache` gains **zero** rows; no AI request fires; scoring and resume verified against the `"<section>-<question>"` key |
 | 7 | `feat/question-flags` | Flag endpoint, results-screen link, auto-suspend at 2 distinct flags | Flagging a question twice removes it from the next assembled paper without a deploy |
 | 8 | `feat/question-types` | `INTEGER` and `MULTI` types end to end: bank, assembler, ExamRoom input, scoring, autosave validation | An IOQM-shaped 30Q integer paper and an NSEP-shaped 48+12 paper both score correctly; the `/progress` key/value validation accepts `"42"` and `"AC"` |
 | 9 | *(deferred — do not build)* | Parent accounts, child profiles, simplified exam room for classes 2–5 | Not started until classes 6–12 has paying users and a lawyer has answered §4 |
