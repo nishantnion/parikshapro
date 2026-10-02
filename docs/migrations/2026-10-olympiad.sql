@@ -72,13 +72,14 @@ CREATE TABLE IF NOT EXISTS question_flags (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ── 3. Additive columns on existing tables ────────────────────────────────────
--- Nullable or defaulted; online DDL on TiDB. Not idempotent: a second run fails
--- with "Duplicate column name", which is harmless.
-ALTER TABLE scheduled_exams ADD COLUMN class_level   TINYINT     NULL AFTER exam_category_id;
-ALTER TABLE scheduled_exams ADD COLUMN paper_variant VARCHAR(30) NULL AFTER difficulty;
-ALTER TABLE exam_attempts   ADD COLUMN class_level   TINYINT     NULL AFTER exam_category_id;
-ALTER TABLE exam_attempts   ADD COLUMN paper_variant VARCHAR(30) NULL AFTER difficulty;
-ALTER TABLE generated_exams ADD COLUMN source        VARCHAR(20) NOT NULL DEFAULT 'ai';  -- 'ai' | 'bank'
+-- Nullable or defaulted; online DDL on TiDB. Safe to re-run: ADD COLUMN IF NOT EXISTS is TiDB syntax
+-- (docs.pingcap.com/tidb/stable/sql-statement-add-column). Stock MySQL 8 does NOT accept it: on a local
+-- MySQL drop the "IF NOT EXISTS" and a second run then fails with "Duplicate column name", which is harmless.
+ALTER TABLE scheduled_exams ADD COLUMN IF NOT EXISTS class_level   TINYINT     NULL AFTER exam_category_id;
+ALTER TABLE scheduled_exams ADD COLUMN IF NOT EXISTS paper_variant VARCHAR(30) NULL AFTER difficulty;
+ALTER TABLE exam_attempts   ADD COLUMN IF NOT EXISTS class_level   TINYINT     NULL AFTER exam_category_id;
+ALTER TABLE exam_attempts   ADD COLUMN IF NOT EXISTS paper_variant VARCHAR(30) NULL AFTER difficulty;
+ALTER TABLE generated_exams ADD COLUMN IF NOT EXISTS source        VARCHAR(20) NOT NULL DEFAULT 'ai';  -- 'ai' | 'bank'
 
 -- ── 4. NOT applied by this change: users.class_level ──────────────────────────
 -- Design §5.3 lists it, but nothing in this backend reads or writes it, and
@@ -100,8 +101,11 @@ WHERE NOT EXISTS (SELECT 1 FROM app_settings WHERE `key` = 'olympiad_enabled');
 
 -- ── ROLLBACK ──────────────────────────────────────────────────────────────────
 -- Take the code back out first (or at least the models), then:
--- ALTER TABLE scheduled_exams DROP COLUMN class_level, DROP COLUMN paper_variant;
--- ALTER TABLE exam_attempts   DROP COLUMN class_level, DROP COLUMN paper_variant;
+-- One DROP COLUMN per ALTER: TiDB rejects dropping several columns in one statement.
+-- ALTER TABLE scheduled_exams DROP COLUMN class_level;
+-- ALTER TABLE scheduled_exams DROP COLUMN paper_variant;
+-- ALTER TABLE exam_attempts   DROP COLUMN class_level;
+-- ALTER TABLE exam_attempts   DROP COLUMN paper_variant;
 -- ALTER TABLE generated_exams DROP COLUMN source;
 -- DROP TABLE question_flags;
 -- DROP TABLE question_bank;
