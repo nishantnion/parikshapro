@@ -56,6 +56,9 @@ export const roadmapSummary = (examId) => {
   const ticked = load(examId, model.all);
   const total = model.all.size;
   const done = ticked.size;
+  // Task rows (previous papers, mocks) count toward progress but are not "topics",
+  // so the not-started copy counts only the syllabus.
+  const topics = model.subjects.filter(sb => !sb.tasks).reduce((n, sb) => n + sb.ids.length, 0);
 
   let next = null;
   let first = null;
@@ -70,5 +73,5 @@ export const roadmapSummary = (examId) => {
       }
     }
   }
-  return { total, done, stages: r.stages.length, next, first };
+  return { total, topics, done, stages: r.stages.length, next, first };
 };

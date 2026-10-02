@@ -285,7 +285,7 @@ function RoadmapCard({ exam, onOpen, onNotes }) {
         <span className="hm-start-text">
           <span className="hm-start-title">{examLabel(exam)} roadmap</span>
           <span className="hm-start-sub">
-            {started ? `${sum.done} of ${sum.total} ticked` : `${sum.total} topics in ${sum.stages} stages`}
+            {started ? `${sum.done} of ${sum.total} ticked` : `${sum.topics} topics in ${sum.stages} stages`}
           </span>
         </span>
         <ChevronRight size={18} className="hm-start-chev" />
@@ -300,6 +300,14 @@ function RoadmapCard({ exam, onOpen, onNotes }) {
             <div className="hm-road-next-topic">{pick.subject} · {pick.name}</div>
           </div>
           <button type="button" className="ui-btn-outline" onClick={() => onNotes(pick.notes)}>Notes</button>
+        </div>
+      )}
+      {started && !pick && (
+        <div className="hm-road-next">
+          <div className="hm-road-next-text">
+            <div className="hm-road-next-label">Syllabus ticked</div>
+            <div className="hm-road-next-topic">Practice papers and revision are what is left.</div>
+          </div>
         </div>
       )}
       <div className="hm-road-fine">Order is our suggestion. Ticks are saved on this phone.</div>
@@ -384,7 +392,10 @@ export default function Dashboard() {
   const lastNote = readLastNote();
   const examsTested = new Set(attempts.map(a => a.exam_category_id)).size;
   const rankRow = (ranks || []).find(x => x.all && x.all.total >= MIN_RANK_COHORT);
-  const goNotes = (topic) => navigate('/study?exam=' + encodeURIComponent(target || 'jee') + '&topic=' + encodeURIComponent(topic || ''));
+  // The exam is passed in: a topic the last test cost marks on belongs to THAT test's
+  // exam, which need not be the target (target JEE, last test NEET), and framing the
+  // notes for the wrong exam is worse than none.
+  const goNotes = (topic, exam) => navigate('/study?exam=' + encodeURIComponent(exam || target || 'jee') + '&topic=' + encodeURIComponent(topic || ''));
 
   const showSkeleton = !data && !failed;
   const showBlocking = !data && failed;
@@ -456,7 +467,7 @@ export default function Dashboard() {
                 delta={lastDelta}
                 wrong={wrongTopics}
                 onOpen={() => navigate('/results/' + last.id)}
-                onNotes={goNotes}
+                onNotes={(t) => goNotes(t, last.exam_category_id)}
               />
             )}
 
@@ -467,7 +478,10 @@ export default function Dashboard() {
               <StartCard first={!last} exam={target} testsLeft={testsLeft} open={open} onStart={() => navigate('/schedule')} />
             )}
 
-            {pending.length > 0 && (
+            {/* Hidden while a test is in progress. A start-now test stays 'active' until it
+                is submitted, so the very paper being taken would otherwise be listed here as a
+                second test telling the student to finish their current one. */}
+            {!hasSession && pending.length > 0 && (
               <section className="ui-card" aria-label="Scheduled tests">
                 <div className="ui-card-title">Scheduled</div>
                 {pending.slice(0, 3).map((s, i) => (
@@ -475,10 +489,10 @@ export default function Dashboard() {
                     <div className="hm-row-main">
                       <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
                       <div className="hm-row-sub">
-                        {hasSession ? 'Finish your current test first' : relative(s.scheduled_at) + ' · ' + s.difficulty}
+                        {relative(s.scheduled_at) + ' · ' + s.difficulty}
                       </div>
                     </div>
-                    <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id || hasSession} onClick={() => startScheduled(s.id)}>
+                    <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
                       {starting === s.id ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing" /> : 'Start'}
                     </button>
                   </div>
@@ -487,7 +501,7 @@ export default function Dashboard() {
             )}
 
             {target && (
-              <RoadmapCard exam={target} onOpen={() => navigate('/roadmap/' + target)} onNotes={goNotes} />
+              <RoadmapCard exam={target} onOpen={() => navigate('/roadmap/' + target)} onNotes={(t) => goNotes(t, target)} />
             )}
 
             {/* Only from a second test: with one attempt every number here repeats the

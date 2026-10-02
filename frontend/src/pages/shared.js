@@ -6,7 +6,7 @@ export const EXAM_LABELS = { jee: 'JEE Main', jee_adv: 'JEE Advanced', neet: 'NE
 // the frontend's own maps instead of reading undefined properties off the API object.
 export const EXAM_COLORS = { jee: '#f7b731', jee_adv: '#ff6b35', neet: '#00d4aa', upsc: '#a855f7', ibps: '#3b82f6', ssc: '#f7b731', gate: '#00d4aa', nda: '#ff4757', rrb: '#7070a0', cat: '#3b82f6', cuet: '#a855f7' };
 export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };
-// Backend forces every generated paper to this size while `test_mode` gates
+// Backend forces every generated paper to this size while the daily quota keeps
 // access (keeps AI spend predictable) — mirror it here so the question-count
 // picker never promises a bigger paper than what actually gets generated.
 export const TEST_MODE_CAP = 15;

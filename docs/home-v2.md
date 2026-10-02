@@ -72,7 +72,7 @@ When time is up, the card already switches to "Time is up · Submit". Leave it a
 | 6 | **Two tools**: Tutor · Study notes | as A | |
 
 Header for every state: greeting, name and bell (unchanged), plus the target chip (unchanged).
-**Show the rank chip only when `total >= 20`.** That is the same threshold the backend uses
+**Show the rank chip only once there is a small cohort (`MIN_RANK_COHORT`, 3 in `config.js`).** (The first draft said 20, the percentile bar; the founder wants ranking visible, and 3 is the point at which "Rank 2 of 3" stops being meaningless.) That is the same threshold the backend uses
 before it will compute a percentile (`rankings.js:23`). "Rank 1 of 1 on ParikshaPro" is true
 and means nothing. The full ranking stays reachable from Analysis and Results.
 

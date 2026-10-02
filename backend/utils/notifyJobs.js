@@ -163,7 +163,9 @@ const runUnfinishedNudge = () => serial(async () => {
   const ids = candidates.map(a => a.user_id);
   // /start refuses these two states, so a nudge to resume would open an error.
   const [users, prior] = await Promise.all([
-    User.findAll({ where: { id: ids, test_mode: true, tests_remaining: { [Op.gt]: 0 } }, attributes: ['id'] }),
+    // test_mode is no longer a gate (the daily quota replaced it), so requiring it left
+    // every new signup out of the nudge. Credits are still required: /start refuses a resume with none.
+    User.findAll({ where: { id: ids, tests_remaining: { [Op.gt]: 0 } }, attributes: ['id'] }),
     Notification.findAll({ where: { type: 'test_unfinished', user_id: ids }, attributes: ['metadata'] }),
   ]);
   const ok = new Set(users.map(u => u.id));
