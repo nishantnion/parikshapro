@@ -133,7 +133,10 @@ const examRoutes = require('./routes/exams');
 const paymentRoutes = require('./routes/payments');
 const { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter } = require('./routes/misc');
 
+const { adminRouter: olympiadAdmin, studentRouter: olympiadStudent } = require('./routes/olympiad');
+
 app.use('/api/auth', authRoutes);
+app.use('/api/exams', olympiadStudent); // /olympiad/spec and /attempts/:id/flag; mounted first, shares no path with examRoutes
 app.use('/api/exams', examRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/user', userRouter);
@@ -142,6 +145,7 @@ app.use('/api/forum', forumRouter);
 app.use('/api/study', studyRouter);
 app.use('/api/tutor', tutorRouter);
 app.use('/api/admin', adminRouter);
+app.use('/api/admin', olympiadAdmin); // question bank: build, review, flags
 
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
 // Also the keep-alive target for the uptime pinger, so keep it cheap (no DB hit).
