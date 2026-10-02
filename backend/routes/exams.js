@@ -324,7 +324,8 @@ router.post('/:id/start', auth, async (req, res) => {
         exam_name: generated.exam_data.exam_title,
         difficulty: scheduled.difficulty,
         started_at: new Date(),
-        max_score: generated.total_marks,
+        // exam_data holds the exact total; the GeneratedExam column is an INTEGER and rounds NDA's x.5
+        max_score: generated.exam_data?.total_marks ?? generated.total_marks,
         total_questions: generated.total_questions,
         status: 'in_progress',
       });
@@ -444,7 +445,8 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
       });
     });
 
-    score = Math.max(0, score);
+    // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
+    score = Math.round(Math.max(0, score) * 100) / 100;
     const percentage = Math.round((score / attempt.max_score) * 100);
 
     await attempt.update({
