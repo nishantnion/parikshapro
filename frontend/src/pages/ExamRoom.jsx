@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
+import { Bookmark, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react';
 import { setExamScreenGuard } from '../native';
 
 // An exam survives a reload. The paper, the deadline and the answers are kept
@@ -52,6 +53,7 @@ export default function ExamRoom() {
   const attemptId = session?.attemptId;
   const examData = session?.examData;
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState(session?.answers || {});
   const [marked, setMarked] = useState(session?.marked || {});
   const [currentSection, setCurrentSection] = useState(0);
@@ -60,6 +62,14 @@ export default function ExamRoom() {
     session ? Math.max(0, Math.round((session.deadline - Date.now()) / 1000)) : 0);
   const [tabSwitches, setTabSwitches] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  // Set when a submit could not reach the server. The answers are still in the
+  // local store, so this is "not sent yet", never "lost" — and the student is
+  // told so, because a bare error toast reads as the opposite.
+  const [submitFailed, setSubmitFailed] = useState(false);
+  // Frozen the first time a submit is attempted. It used to be computed when the
+  // request was SENT, so a submit that failed offline and was retried an hour
+  // later recorded a one-hour test.
+  const frozenTimeTaken = useRef(null);
   const [submitting, setSubmitting] = useState(false);
   const [antiCheatWarnings, setAntiCheatWarnings] = useState(0);
   const startTime = useRef(session?.startedAt || Date.now());
@@ -69,7 +79,7 @@ export default function ExamRoom() {
   // or it sees the values from the very first render. Auto-submit used to post
   // an empty answers object for exactly this reason.
   const latest = useRef({});
-  latest.current = { answers, marked, tabSwitches, timeLeft, submitting, showSubmitModal };
+  latest.current = { answers, marked, tabSwitches, timeLeft, submitting, showSubmitModal, paletteOpen };
   const submitRef = useRef(null);
 
   // Anti-cheat: detect tab switches
@@ -156,7 +166,10 @@ export default function ExamRoom() {
   // Android hardware back. native.js dispatches this on /exam; without a
   // listener the button silently did nothing mid-exam.
   useEffect(() => {
-    const onBack = () => { if (!latest.current.submitting) setShowSubmitModal(true); };
+    const onBack = () => {
+      if (latest.current.paletteOpen) { setPaletteOpen(false); return; }
+      if (!latest.current.submitting) setShowSubmitModal(true);
+    };
     window.addEventListener('android-back-during-exam', onBack);
     return () => window.removeEventListener('android-back-during-exam', onBack);
   }, []);
@@ -177,10 +190,18 @@ export default function ExamRoom() {
     clearInterval(timerRef.current);
     setSubmitting(true);
     try {
-      const timeTaken = Math.floor((Date.now() - startTime.current) / 1000);
+      // Clamped at the deadline. The ref only lives for one mount and "Submit
+      // later" unmounts by design, so a test that timed out offline and was
+      // reopened next morning used to record now - startedAt: a 14-hour test.
+      if (frozenTimeTaken.current === null) {
+        const end = Math.min(Date.now(), session?.deadline || Date.now());
+        frozenTimeTaken.current = Math.max(0, Math.floor((end - startTime.current) / 1000));
+      }
+      const timeTaken = frozenTimeTaken.current;
       await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
       clearStore();
-      toast.success('✅ Exam submitted!');
+      setSubmitFailed(false);
+      toast.success('Exam submitted');
       navigate(`/results/${attemptId}`, { replace: true });
     } catch (err) {
       const msg = err.response?.data?.error || err.message;
@@ -195,9 +216,12 @@ export default function ExamRoom() {
         navigate(status === 404 ? '/dashboard' : `/results/${attemptId}`, { replace: true });
         return;
       }
-      toast.error('Submission failed: ' + msg);
+      // Network failure, timeout or a 5xx: nothing the student did wrong and
+      // nothing lost. Keep the store (it is the only copy that matters until this
+      // goes through) and say so plainly, with a way to retry and a way out.
+      setSubmitFailed(true);
       setSubmitting(false);
-      if (auto) setShowSubmitModal(true);
+      setShowSubmitModal(true);
     }
   }, [attemptId, navigate]);
 
@@ -207,7 +231,7 @@ export default function ExamRoom() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16, padding: 24, textAlign: 'center' }}>
         <div style={{ fontSize: 48 }}>❌</div>
-        <div style={{ fontFamily: "'Bebas Neue'", fontSize: 28 }}>NO EXAM OPEN</div>
+        <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20 }}>NO EXAM OPEN</div>
         <div className="text-muted" style={{ maxWidth: 360 }}>
           Open a test from your dashboard — an exam you already started will pick up where you left off.
         </div>
@@ -248,7 +272,7 @@ export default function ExamRoom() {
     setMarked(m => ({ ...m, [currentKey]: !m[currentKey] }));
   };
 
-  const goTo = (si, qi) => { setCurrentSection(si); setCurrentQ(qi); };
+  const goTo = (si, qi) => { setCurrentSection(si); setCurrentQ(qi); setPaletteOpen(false); };
 
   const getQStatus = (si, qi) => {
     const key = getKey(si, qi);
@@ -277,9 +301,9 @@ export default function ExamRoom() {
     <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', minHeight: 0, background: 'var(--bg)' }}>
       {/* Header */}
       <div className="exam-header">
-        <div style={{ fontFamily: "'Bebas Neue'", fontSize: 18, color: 'var(--accent)', letterSpacing: 1 }}>{examData.exam_title}</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div style={{ fontSize: 13, color: 'var(--muted)' }}>{answeredCount}/{totalQ} answered</div>
+        <div className="exam-header-title">{examData.exam_title}</div>
+        <div className="exam-header-meta">
+          <div className="exam-header-count">{answeredCount}/{totalQ} answered</div>
           {tabSwitches > 0 && <span className="badge badge-red">⚠ {tabSwitches} violations</span>}
           <div className={timerClass}>{formatTime(timeLeft)}</div>
           <button className="btn btn-danger btn-sm" onClick={() => setShowSubmitModal(true)} disabled={submitting}>Submit Exam</button>
@@ -302,8 +326,12 @@ export default function ExamRoom() {
       {/* Class, not an inline grid — an inline style beats the mobile media
           query, which left the question column 135px wide on a phone. */}
       <div className="exam-body" style={{ flex: 1, minHeight: 0 }}>
-        {/* Question area */}
-        <div style={{ overflowY: 'auto', minHeight: 0, padding: 24 }}>
+        {/* Question column: the paper scrolls, the controls do not.
+            The action bar used to sit INSIDE this scroll container, so a long
+            comprehension question pushed Next, Prev and Mark below the fold and
+            the candidate had to scroll to find them mid-test. */}
+        <div className="exam-col">
+        <div className="exam-scroll">
           <div className="flex-between mb-16">
             <div style={{ fontSize: 13, color: 'var(--muted)' }}>
               Question <strong style={{ color: 'var(--text)' }}>{flatCurrent + 1}</strong>/{totalQ} • <span className="text-accent">{question?.topic || section?.name}</span>
@@ -329,25 +357,51 @@ export default function ExamRoom() {
             );
           })}
 
-          {/* Actions */}
-          <div className="flex gap-8 mt-20 flex-between">
-            <div className="flex gap-8">
-              <button className="btn btn-secondary btn-sm" onClick={clearAnswer} disabled={!answers[currentKey]}>Clear</button>
-              <button className="btn btn-sm" style={{ background: marked[currentKey] ? 'rgba(168,85,247,0.15)' : 'var(--surface2)', color: marked[currentKey] ? '#c084fc' : 'var(--muted)', border: `1px solid ${marked[currentKey] ? 'rgba(168,85,247,0.4)' : 'var(--border)'}` }} onClick={toggleMark}>
-                {marked[currentKey] ? '🔖 Marked' : '🔖 Mark for Review'}
-              </button>
-            </div>
-            <div className="flex gap-8">
-              <button className="btn btn-secondary btn-sm" onClick={goPrev} disabled={flatCurrent === 0}>← Prev</button>
-              <button className="btn btn-primary btn-sm" onClick={goNext} disabled={flatCurrent === totalQ - 1}>Next →</button>
-            </div>
+        </div>
+
+          {/* Pinned. Always reachable, whatever the question's length. */}
+          <div className="exam-actions">
+            <button type="button" className="exam-act" onClick={clearAnswer} disabled={!answers[currentKey]}>Clear</button>
+            <button
+              type="button"
+              className={`exam-act exam-act-mark${marked[currentKey] ? ' on' : ''}`}
+              aria-pressed={!!marked[currentKey]}
+              onClick={toggleMark}
+            >
+              <Bookmark size={16} fill={marked[currentKey] ? 'currentColor' : 'none'} aria-hidden="true" />
+              {marked[currentKey] ? 'Marked' : 'Mark'}
+            </button>
+            <button
+              type="button"
+              className="exam-act exam-palette-btn"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open question palette"
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+              {flatCurrent + 1}/{totalQ}
+            </button>
+            <div className="exam-actions-spacer" />
+            <button type="button" className="exam-act" onClick={goPrev} disabled={flatCurrent === 0} aria-label="Previous question">
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className="exam-act exam-act-next" onClick={goNext} disabled={flatCurrent === totalQ - 1}>
+              Next <ChevronRight size={18} aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        {/* Question palette */}
-        <div className="palette-panel">
+        {/* Question palette. Unchanged on desktop; on a phone the same panel is
+            a sheet, because a 240px column on a 360px screen leaves the paper
+            unreadable and stacking it under the question buries it. */}
+        {paletteOpen && <div className="exam-sheet-backdrop" onClick={() => setPaletteOpen(false)} />}
+        <div className={`palette-panel${paletteOpen ? ' open' : ''}`}>
           <div style={{ padding: '16px 12px' }}>
-            <div className="bold text-sm mb-12">Question Palette</div>
+            <div className="palette-head">
+              <div className="bold text-sm">Question Palette</div>
+              <button type="button" className="palette-close" onClick={() => setPaletteOpen(false)} aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
             {/* Legend */}
             <div style={{ marginBottom: 12 }}>
               {[['var(--green)', 'Answered'], ['var(--purple)', 'Marked'], ['var(--surface2)', 'Not Visited']].map(([bg, label]) => (
@@ -392,18 +446,31 @@ export default function ExamRoom() {
             <div className="modal-title">Submit Exam?</div>
             <div style={{ marginBottom: 20, lineHeight: 1.7 }}>
               <div className="flex gap-16 mb-12">
-                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Answered</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 32, color: 'var(--green)' }}>{answeredCount}</div></div>
-                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Skipped</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 32, color: 'var(--muted)' }}>{totalQ - answeredCount}</div></div>
-                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Marked</div><div style={{ fontFamily: "'Bebas Neue'", fontSize: 32, color: 'var(--purple)' }}>{markedCount}</div></div>
+                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Answered</div><div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 22, color: 'var(--green)' }}>{answeredCount}</div></div>
+                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Skipped</div><div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 22, color: 'var(--muted)' }}>{totalQ - answeredCount}</div></div>
+                <div className="stat-card card-sm" style={{ flex: 1, textAlign: 'center' }}><div className="stat-label">Marked</div><div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 22, color: 'var(--purple)' }}>{markedCount}</div></div>
               </div>
               {totalQ - answeredCount > 0 && <div style={{ background: 'rgba(255,71,87,0.08)', border: '1px solid rgba(255,71,87,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--red)' }}>⚠ You have {totalQ - answeredCount} unanswered questions. Once submitted, you cannot go back.</div>}
               {tabSwitches > 0 && <div style={{ marginTop: 10, background: 'rgba(255,140,0,0.08)', border: '1px solid rgba(255,140,0,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: '#ff8c00' }}>⚠ {tabSwitches} anti-cheat violation(s) recorded.</div>}
             </div>
+            {submitFailed && (
+              <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
+                <strong>Couldn&apos;t submit right now.</strong> Your answers are saved on this phone and nothing is lost.
+                Check your connection and try again — or leave and come back, your test will be waiting on Home.
+              </div>
+            )}
             <div className="flex gap-10">
               <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => handleSubmit(false)} disabled={submitting}>
-                {submitting ? '⏳ Submitting...' : '✅ Yes, Submit'}
+                {submitting ? 'Submitting...' : submitFailed ? 'Try again' : 'Yes, Submit'}
               </button>
-              <button className="btn btn-secondary" onClick={() => setShowSubmitModal(false)} disabled={submitting}>Continue Exam</button>
+              {submitFailed ? (
+                // The store is deliberately NOT cleared here. Home's Resume card
+                // reads it, and reopening a test past its deadline goes straight
+                // to the auto-submit path, which retries.
+                <button className="btn btn-secondary" onClick={() => navigate('/dashboard', { replace: true })} disabled={submitting}>Submit later</button>
+              ) : (
+                <button className="btn btn-secondary" onClick={() => setShowSubmitModal(false)} disabled={submitting}>Continue Exam</button>
+              )}
             </div>
           </div>
         </div>

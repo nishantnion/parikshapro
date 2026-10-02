@@ -4,6 +4,7 @@ const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt } = requir
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
+const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 
 // Smallest paper size, used for every generation while exam access is
@@ -235,6 +236,10 @@ router.post('/:id/start', auth, async (req, res) => {
       });
 
       await scheduled.update({ status: 'active', generated_at: new Date() });
+
+      // Paper ready: the generating screen tells the student they can leave while this runs (~30s),
+      // so this is what brings them back. Runs before the attempt row below exists; never throws.
+      await notifyExamReady({ user_id: user.id, scheduled_exam_id: scheduled.id, exam_name: config.name });
     }
 
     // Resume rather than restart. A double-click, or a retry after a slow

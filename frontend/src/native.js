@@ -142,14 +142,25 @@ export async function initNative() {
       window.dispatchEvent(new CustomEvent('android-back-during-exam'));
       return;
     }
+    // A screen that owns the back gesture listens for this and calls
+    // preventDefault(). Today that is only /welcome and /intro. Without it, a
+    // screen like /welcome cannot stop back from dropping a brand-new account
+    // onto /login, because arriving from /register makes canGoBack true.
+    const handled = !window.dispatchEvent(new CustomEvent('pp-android-back', { cancelable: true }));
+    if (handled) return;
+
     if (canGoBack) window.history.back();
     else App.exitApp();
   });
 
-  // The app is dark-themed, so the status bar needs light content on a dark bar
+  // The app surface is light, so the status bar needs dark content on a light
+  // bar. Capacitor names its styles after the BACKGROUND they are for, not the
+  // content: Style.Light is "dark text for light backgrounds". The old value
+  // was Style.Dark on #0a0a0f, correct for the dark app and wrong the moment
+  // the surface turned white.
   try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: '#0a0a0f' });
+    await StatusBar.setStyle({ style: Style.Light });
+    await StatusBar.setBackgroundColor({ color: '#F5F7FA' });
     // Keep the page below the status bar instead of painting under it
     await StatusBar.setOverlaysWebView({ overlay: false });
   } catch {

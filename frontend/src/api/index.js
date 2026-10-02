@@ -24,7 +24,13 @@ api.interceptors.response.use(
     if (err.response?.status === 429) {
       // A throttled background autosave must not interrupt a candidate
       // mid-question — the local copy already has their answers.
-      if (!/\/progress$/.test(err.config?.url || '')) {
+      // A screen that has its own 429 handling must not also get the generic
+      // toast on top of it. /start answers 429 for a daily quota — a normal,
+      // explainable state with its own full-screen message — and a throttled
+      // autosave must never interrupt a candidate mid-question.
+      const url = err.config?.url || '';
+      const handledLocally = /\/progress$/.test(url) || /\/start$/.test(url) || err.response?.data?.reason;
+      if (!handledLocally) {
         toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
       }
       return Promise.reject(err);
@@ -120,6 +126,21 @@ export const contestAPI = {
   get: id => api.get(`/contests/${id}`),
   leaderboard: id => api.get(`/contests/${id}/leaderboard`),
   history: () => api.get('/contests/my/history'),
+};
+
+// Rankings — a rank among ParikshaPro students only, never a real-exam rank.
+export const rankingsAPI = {
+  list: (params) => api.get('/rankings', { params }),
+  summary: () => api.get('/rankings/summary'),
+  states: () => api.get('/rankings/states'),
+};
+
+// Mentors — see docs/mentorship.md. The flag is server-side: while it is off,
+// list() is empty and request() answers 403.
+export const mentorAPI = {
+  list: (params) => api.get('/mentors', { params }),
+  mine: () => api.get('/mentors/requests/mine'),
+  request: (id, d) => api.post(`/mentors/${id}/request`, d),
 };
 
 // Forum

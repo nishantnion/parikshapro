@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 const { User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
+const { contestsEnabled } = require('../utils/settings');
 
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID === 'your_razorpay_key_id') {
@@ -168,6 +169,12 @@ router.post('/create-order', auth, async (req, res) => {
       description = plan.name;
       metadata = { plan_id };
     } else if (type === 'contest_enrollment') {
+      // The money path is the one that must never outlive the flag. While
+      // contests are off nobody can be charged for one, which matters because
+      // there is still no endpoint that serves a contest paper or records a
+      // score — a payment taken today would be a refund, not a sale.
+      if (!(await contestsEnabled())) return res.status(403).json({ error: 'Contests are not available right now' });
+
       // The contest was never looked up, so you could pay to enter a contest
       // that does not exist, and a contest with a custom enrollment_fee still
       // only charged the default 11.

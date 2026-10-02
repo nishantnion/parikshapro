@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Same value as the web app's dark background token, so the system bars
-         and the page are one colour. -->
-    <color name="appBackground">#0A0A0F</color>
+    <!-- The dark focus surface. The splash is deliberately dark while the app
+         itself is light, so launching reads as the app taking over rather than
+         a blank white page loading. -->
+    <color name="splashBackground">#0B1220</color>
 
-    <!-- Same value as the accent CSS custom property in
-         frontend/src/styles/global.css and the splash spinner colour in
-         capacitor.config.json — used to tint the small icon in the
-         notification shade.
+    <!-- The app surface. The system bars are painted to match it, so they do
+         not sit as a dark strip above a white screen. -->
+    <color name="appBackground">#F5F7FA</color>
 
-         Do not spell that property with its two leading dashes here. XML
-         forbids the sequence inside a comment, and aapt fails the whole
-         resource merge over it rather than warning. -->
-    <color name="notificationAccent">#F7B731</color>
+    <!-- Same value as the accent custom property in frontend/src/styles/tokens.css
+         and the splash spinner colour in capacitor.config.json. Tints the small
+         icon in the notification shade.
+
+         Do not spell that property with its two leading dashes here. XML forbids
+         the sequence inside a comment, and aapt fails the whole resource merge
+         over it rather than warning. -->
+    <color name="notificationAccent">#2563EB</color>
 </resources>
