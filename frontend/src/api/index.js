@@ -128,6 +128,13 @@ export const contestAPI = {
   history: () => api.get('/contests/my/history'),
 };
 
+// Rankings — a rank among ParikshaPro students only, never a real-exam rank.
+export const rankingsAPI = {
+  list: (params) => api.get('/rankings', { params }),
+  summary: () => api.get('/rankings/summary'),
+  states: () => api.get('/rankings/states'),
+};
+
 // Forum
 export const forumAPI = {
   posts: (params) => api.get('/forum/posts', { params }),

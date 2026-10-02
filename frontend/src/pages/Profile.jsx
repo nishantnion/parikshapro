@@ -2,14 +2,15 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Settings, GraduationCap, Bell, CreditCard, UserRound, LifeBuoy,
-  ChevronRight, Copy, LogOut, WifiOff, CircleAlert,
+  ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { userAPI, examAPI } from '../api';
+import { userAPI, examAPI, rankingsAPI } from '../api';
 import { EXAM_LABELS } from './shared';
 import { MULTI_LANGUAGE } from '../config';
 import toast from 'react-hot-toast';
 import '../styles/screens-result.css';
+import '../styles/screens-rankings.css';
 
 // ── ME (§13) ──────────────────────────────────────────────────────────────────
 //
@@ -37,7 +38,9 @@ export default function Profile() {
   const [status, setStatus] = useState('loading');  // loading | ready | error
   const [offlineFail, setOfflineFail] = useState(false);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
-  const [open, setOpen] = useState(null);           // 'exam' | 'account'
+  const [open, setOpen] = useState(null);           // 'exam' | 'rank' | 'account'
+  const [states, setStates] = useState([]);
+  const [rk, setRk] = useState({ state: user?.state || '', hidden: !!user?.rank_hidden });
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -77,6 +80,24 @@ export default function Profile() {
       preferred_language: user?.preferred_language || f.preferred_language,
     }));
   }, [user]);
+
+  useEffect(() => { setRk({ state: user?.state || '', hidden: !!user?.rank_hidden }); }, [user]);
+  // The allow-list comes from the server (single source), fetched when the panel opens.
+  useEffect(() => {
+    if (open === 'rank' && !states.length) rankingsAPI.states().then(r => setStates(r.data.states || [])).catch(() => {});
+  }, [open, states.length]);
+
+  const saveRank = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await userAPI.updateProfile({ state: rk.state || null, rank_hidden: rk.hidden });
+      await refreshUser();
+      toast.success('Saved');
+      setOpen(null);
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not save. Please try again.'); }
+    setSaving(false);
+  };
 
   useEffect(() => {
     const up = () => setOnline(true);
@@ -204,6 +225,30 @@ export default function Profile() {
                 </div>
               )}
               <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={save}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          )}
+
+          <Row icon={Trophy} label="Rankings" expandable expanded={open === 'rank'} onClick={() => toggle('rank')} />
+          {open === 'rank' && (
+            <div className="me-panel">
+              <div className="me-field">
+                <label htmlFor="me-state">State</label>
+                <select id="me-state" value={rk.state} onChange={e => setRk(k => ({ ...k, state: e.target.value }))}>
+                  <option value="">Not set</option>
+                  {/* Keep the saved value selectable while the list is still loading */}
+                  {!states.length && rk.state && <option value={rk.state}>{rk.state}</option>}
+                  {states.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+              <div className="rk-hint">Used only for your state ranking among ParikshaPro students.</div>
+              <label className="rk-toggle">
+                <input type="checkbox" checked={rk.hidden} onChange={e => setRk(k => ({ ...k, hidden: e.target.checked }))} />
+                <span>Hide me from leaderboards</span>
+              </label>
+              <div className="rk-hint">You still see your own rank. Others never see you in a list.</div>
+              <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={saveRank}>
                 {saving ? 'Saving…' : 'Save'}
               </button>
             </div>

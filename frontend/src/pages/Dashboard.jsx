@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, MessagesSquare, Trophy } from 'lucide-react';
+import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
@@ -161,6 +162,7 @@ export default function Dashboard() {
   const [starting, setStarting] = useState(null);
   const [active, setActive] = useState(readActiveExam);
   const [now, setNow] = useState(() => Date.now());
+  const ranks = useRankSummary();
 
   const load = useCallback(() => {
     return userAPI.dashboard()
@@ -252,6 +254,17 @@ export default function Dashboard() {
             </button>
           </div>
         )}
+        {/* Only when actually ranked. A rank among ParikshaPro students, and labelled so. */}
+        {(() => {
+          const r = (ranks || []).find(x => x.all);
+          return r ? (
+            <div className="hm-chip-row">
+              <button type="button" className="hm-chip" aria-label={`${examLabel(r.exam)}: rank ${r.all.rank} of ${r.all.total} ParikshaPro students. Open rankings.`} onClick={() => navigate('/rankings')}>
+                <Trophy size={16} aria-hidden="true" /> Rank {r.all.rank} of {r.all.total} on ParikshaPro · {examLabel(r.exam)}
+              </button>
+            </div>
+          ) : null;
+        })()}
         <div className="hm-cheer">Keep going. One test at a time.</div>
 
         {/* Local state, so it shows offline too, and only when a test truly is in progress. */}
