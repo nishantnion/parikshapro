@@ -17,7 +17,7 @@ export default function VerifyEmail() {
   const { search } = useLocation();
   const back = new URLSearchParams(search).get('back');
   // Same-origin paths only, so a crafted link cannot bounce a student off the app.
-  const target = back && /^\/[A-Za-z0-9/_-]*$/.test(back) ? back : '/dashboard';
+  const target = back && /^\/(?!\/)[A-Za-z0-9/_-]*$/.test(back) ? back : '/dashboard';
 
   useEffect(() => { if (user?.is_verified) navigate(target, { replace: true }); }, [user?.is_verified, navigate, target]);
 

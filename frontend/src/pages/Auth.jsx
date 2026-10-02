@@ -210,7 +210,7 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
   const [cooldown, setCooldown] = useState(0);
   const [notSent, setNotSent] = useState(initialSent === false);
 
-  // One tick a second while a cooldown runs. Resend is rate-limited server-side too; this
+  // One tick a second while a cooldown runs. The server rate-limits resend per IP only; this
   // just stops a student hammering it and getting a wall of identical mails.
   useEffect(() => {
     if (cooldown <= 0) return undefined;

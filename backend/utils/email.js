@@ -57,7 +57,7 @@ const mailStatus = async () => {
     out.smtp_login = 'failed';
     const msg = String(err.message || err);
     // Never echo the account or the password back, even if a server reply quotes them.
-    out.error = [process.env.EMAIL_USER, process.env.EMAIL_PASS].filter(Boolean).reduce((m, v) => m.split(v).join('***'), msg).slice(0, 300);
+    out.error = [process.env.EMAIL_USER, process.env.EMAIL_PASS].filter(Boolean).sort((a, b) => b.length - a.length).reduce((m, v) => m.split(v).join('***'), msg).slice(0, 300);
   }
   return out;
 };

@@ -30,9 +30,15 @@ const generateReferralCode = () => 'PP' + Math.random().toString(36).slice(2, 7)
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 // ── REGISTER ──────────────────────────────────────────────────────────────────
+// Every email field below is `.isString()` BEFORE `.isEmail()`, and that order is a
+// security control, not tidiness. express-validator validates an ARRAY element by element
+// and accepts ["victim@x.com", "attacker@evil.com"]; Sequelize turns an array in `where`
+// into `email IN (...)`, so the lookup finds the victim; and nodemailer happily mails an
+// array of recipients. Together that mailed a victim's password-reset link to the attacker
+// as well, which is a full account takeover from one unauthenticated request.
 router.post('/register', [
   body('name').trim().isLength({ min: 2, max: 100 }),
-  body('email').isEmail().normalizeEmail(),
+  body('email').isString().isEmail().normalizeEmail(),
   body('password').isLength({ min: 6 }),
 ], async (req, res) => {
   const errors = validationResult(req);
@@ -101,13 +107,13 @@ router.post('/register', [
 // ── VERIFY OTP ────────────────────────────────────────────────────────────────
 // normalizeEmail() here is the fix for "the mail came, but verifying says User not found".
 // Register, login, resend-otp and forgot-password all normalise the address (lowercase, and
-// for Gmail strip dots and +tags), so that is how it is STORED: Nishant.Sisodiya@gmail.com
-// lives in the table as nishantsisodiya@gmail.com. This was the one email route that looked
+// for Gmail strip dots and +tags), so that is how it is STORED: First.Last+tag@gmail.com
+// lives in the table as firstlast@gmail.com. This was the one email route that looked
 // the raw string up as typed, which found nobody for any address with a capital letter, a
 // dot in a Gmail name, or a +tag — most Gmail users — while the code itself had been sent to
 // the right place by the routes that did normalise.
 router.post('/verify-email', [
-  body('email').isEmail().normalizeEmail(),
+  body('email').isString().isEmail().normalizeEmail(),
   body('otp').isString().trim().isLength({ min: 4, max: 10 }),
 ], async (req, res) => {
   const errors = validationResult(req);
@@ -139,7 +145,7 @@ router.post('/verify-email', [
 });
 
 // ── RESEND OTP ────────────────────────────────────────────────────────────────
-router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
@@ -168,7 +174,7 @@ router.post('/resend-otp', [body('email').isEmail().normalizeEmail()], async (re
 
 // ── LOGIN ─────────────────────────────────────────────────────────────────────
 router.post('/login', [
-  body('email').isEmail().normalizeEmail(),
+  body('email').isString().isEmail().normalizeEmail(),
   body('password').notEmpty(),
 ], async (req, res) => {
   const errors = validationResult(req);
@@ -233,7 +239,7 @@ router.post('/logout', auth, async (req, res) => {
 });
 
 // ── FORGOT PASSWORD ───────────────────────────────────────────────────────────
-router.post('/forgot-password', [body('email').isEmail().normalizeEmail()], async (req, res) => {
+router.post('/forgot-password', [body('email').isString().isEmail().normalizeEmail()], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
