@@ -204,6 +204,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `FCM_PROJECT_ID` | Firebase project id (not secret) | same |
 | `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
 | `FCM_PRIVATE_KEY` | service-account private key — **secret**, from the Firebase service-account JSON (Project settings → Service accounts → Generate new private key), **not** `google-services.json`; newlines as literal `\n`, unescaped on read | same — any of these three unset means push silently no-ops, nothing else breaks |
+| `RANK_MIN_ATTEMPTS` | `1` — kam se kam itne submitted tests ke baad hi student rank hota hai | `1` (2 karne se ek lucky test se rank nahi banta) |
 
 ### Push notifications kaam kar rahe hain ya nahi — kaise dekhein
 
@@ -232,42 +233,27 @@ Private key aur client email kabhi response mein nahi aate. `token_exchange` aur
 `error` strings hain; `error` Google ka apna jawab hai, 300 chars par capped, aur
 agar usme kabhi credential material dikhe to use redact kar diya jaata hai.
 
-### Pending schema changes — ek hi `DB_SYNC=alter` mein nipta lo
+### Schema changes — `docs/migrations/` mein reviewed SQL, `DB_SYNC=alter` nahi
 
-Production `DB_SYNC=none` par chalta hai, to naye columns apne aap nahi bante.
-Abhi do cheezein queue mein hain. **Deploy se pehle** ek baar `DB_SYNC=alter`
-chala lo, logs mein `✅ Tables synced (alter)` dekho, phir wapas `none` kar do.
+Production `DB_SYNC=none` par chalta hai, to naye table / column apne aap nahi bante.
+`DB_SYNC=alter` live tables ko models ke hisaab se **rewrite** karta hai aur jo column
+use nahi pehchanta use badal ya hata sakta hai — isliye additive badlav ke liye ye
+galat tool hai. Har badlav ek SQL file hai, **code deploy karne se pehle** haath se chalao.
 
-| Kya | Kyun zaroori hai | Kahan se aaya |
-|---|---|---|
-| `usage_counters` table | Bina iske pehla `POST /exams/:id/start` hi 500 dega — har user ke liye, hamesha ke liye | AI quota (PR #8) |
-| `notifications.type` enum mein `exam_ready` aur `test_unfinished` | In do notifications ka insert fail hoga. `/start` phir bhi chalega (error catch hota hai), par "paper ready" push kabhi nahi jaayega | Push notification coverage |
+Poori list, order, aur "skip kiya to kya tootega" — [docs/migrations/README.md](docs/migrations/README.md).
 
-Enum wala sirf TiDB/MySQL par manually bhi ho sakta hai:
+Sabse zaroori: **`2026-10-quota.sql`**. Iske bina pehla `POST /exams/:id/start` hi
+har user ke liye 500 dega. Boot par server khud
+`[schema] Table for UsageCounter is missing` log karta hai.
 
-```sql
-ALTER TABLE notifications MODIFY COLUMN type
-  ENUM('exam_reminder','result_ready','contest_result','plan_expiry',
-       'referral_bonus','badge_earned','system','exam_ready','test_unfinished')
-  DEFAULT 'system';
-```
-
-Purani rows ko kuch nahi hota, backfill ki zaroorat nahi.
-
-**`app_settings` — contests ka switch.** Naya table, `key` primary key. Table banne ke baad:
+Switches (`app_settings`): contests aur mentorship dono default **band** hain, aur row na
+ho ya DB na mile to bhi **band** maane jaate hain — kabhi galti se live nahi hote.
+Chalu karna ek statement hai, redeploy nahi, ~60 second mein asar:
 
 ```sql
-INSERT INTO app_settings (`key`, `value`) VALUES ('contests_enabled', 'false');
--- jab contests live karne ho:
-UPDATE app_settings SET value = 'true' WHERE `key` = 'contests_enabled';
+UPDATE app_settings SET `value` = 'true' WHERE `key` = 'contests_enabled';
+UPDATE app_settings SET `value` = 'true' WHERE `key` = 'mentorship_enabled';
 ```
-
-Flag 60 second mein asar karta hai, redeploy nahi chahiye. Row na ho ya DB na
-mile to server **band** maanta hai — kabhi galti se contest live nahi hota.
-Band hone par: list khaali, har contest id 404, aur contest ki payment 403.
-
-Boot par server khud `[schema] Table for UsageCounter is missing` log karta hai,
-to galti turant dikh jaayegi.
 
 ## Troubleshooting
 
