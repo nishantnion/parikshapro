@@ -277,9 +277,21 @@ adminRouter.get('/flags', adminAuth, bankAdminLimiter, [
   } catch (err) { fail(res, 'flags')(err); }
 });
 
-// Recount open flags on a question and, if it has reached the threshold while live, suspend it.
+// A flag counts toward auto-suspend only if the flagger ANSWERED that question in the flagged attempt.
+// Anyone can still record a flag (the reviewer sees all of them), but a skipped question is not evidence
+// and two throwaway accounts must not be able to pull a live question out of circulation.
+const answeredBank = (answers, bankId) => { let a = answers; if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = null; } } return Array.isArray(a) && a.some(x => x && x.bankId === bankId && x.answered === true); };
+const countingFlags = async (bankId) => {
+  const fl = await QuestionFlag.findAll({ where: { bank_question_id: bankId, status: 'open', attempt_id: { [Op.ne]: null } }, attributes: ['attempt_id'], raw: true });
+  if (!fl.length) return 0;
+  const ats = await ExamAttempt.findAll({ where: { id: { [Op.in]: fl.map(f => f.attempt_id) } }, attributes: ['id', 'answers'] });
+  return ats.filter(a => answeredBank(a.answers, bankId)).length;
+};
+
+// Recount the COUNTING open flags (question_bank.flag_count means exactly that) and, if the question has
+// reached the threshold while live, suspend it.
 const settleFlags = async (bankId) => {
-  const open = await QuestionFlag.count({ where: { bank_question_id: bankId, status: 'open' } });
+  const open = await countingFlags(bankId);
   await QuestionBank.update({ flag_count: open }, { where: { id: bankId } });
   // Conditional UPDATE: only an approved row can be suspended, and two concurrent flags cannot both win it twice.
   if (open >= FLAG_SUSPEND_AT) { const [n] = await QuestionBank.update({ review_status: 'suspended' }, { where: { id: bankId, review_status: 'approved' } }); if (n) console.log(`[bank] auto-suspended ${bankId} at ${open} open flags`); }
@@ -296,7 +308,7 @@ adminRouter.patch('/flags/:id', adminAuth, bankAdminLimiter, [
     await flag.update({ status: req.body.status });
     // Upholding means the question really is bad: take it out of circulation now.
     if (req.body.status === 'upheld') await QuestionBank.update({ review_status: 'suspended' }, { where: { id: flag.bank_question_id, review_status: 'approved' } });
-    await QuestionBank.update({ flag_count: await QuestionFlag.count({ where: { bank_question_id: flag.bank_question_id, status: 'open' } }) }, { where: { id: flag.bank_question_id } });
+    await QuestionBank.update({ flag_count: await countingFlags(flag.bank_question_id) }, { where: { id: flag.bank_question_id } });
     console.log(`[bank] flag ${flag.id} ${req.body.status} by ${req.user.id}`);
     res.json({ flag });
   } catch (err) { fail(res, 'flag-patch')(err); }
@@ -353,6 +365,7 @@ studentRouter.post('/attempts/:id/flag', auth, flagLimiter, [
     if (!inPaper) return res.status(400).json({ error: 'That question is not part of this attempt' });
 
     if (await QuestionFlag.findOne({ where: { bank_question_id: req.body.bank_id, user_id: req.user.id }, attributes: ['id'] })) return res.status(409).json({ error: 'Already flagged' });
+    if (await QuestionFlag.count({ where: { attempt_id: attempt.id } }) >= FLAGS_PER_ATTEMPT) return res.status(429).json({ error: `You can report at most ${FLAGS_PER_ATTEMPT} questions per attempt`, reason: 'flag_cap' });
     try {
       await QuestionFlag.create({ bank_question_id: req.body.bank_id, user_id: req.user.id, attempt_id: attempt.id, reason: req.body.reason, note: (req.body.note || '').trim() || null });
     } catch (e) {

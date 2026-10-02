@@ -379,12 +379,14 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
   await check('B22 student 2 takes and submits a paper', async () => {
     const s = await schedule(ctx.s2); const r = await start(ctx.s2, s.json.scheduled_exam.id); eq(r.status, 200);
     ctx.attempt3 = r.json.attempt_id; ctx.sched3 = s.json.scheduled_exam.id;
-    eq((await api('POST', `/exams/attempts/${ctx.attempt3}/submit`, { token: ctx.s2.token, body: { answers: {} } })).status, 200);
+    const all = {}; (await paperOf(ctx.sched3)).sections.forEach((s, si) => s.questions.forEach((q, qi) => { all[`${si}-${qi}`] = 'A'; }));   // answered (right or wrong) is what lets a flag count
+    eq((await api('POST', `/exams/attempts/${ctx.attempt3}/submit`, { token: ctx.s2.token, body: { answers: all } })).status, 200);
   });
   await check('B23 flag endpoint: validation, ownership, 409 on repeat, 400 for a question not in the paper', async () => {
     const paper3 = await paperOf(ctx.sched3);
-    const inBoth = bankIdsOf(first).flat().filter(id => bankIdsOf(paper3).flat().includes(id));
-    assert.ok(inBoth.length > 0, 'papers share at least one question'); flagged = inBoth[0];
+    const a1 = (await M.ExamAttempt.findByPk(ctx.attempt1)).answers; ctx.answered1 = new Set((typeof a1 === 'string' ? JSON.parse(a1) : a1).filter(a => a.answered).map(a => a.bankId));
+    const inBoth = bankIdsOf(first).flat().filter(id => bankIdsOf(paper3).flat().includes(id) && ctx.answered1.has(id));
+    assert.ok(inBoth.length > 0, 'papers share at least one question both students answered'); flagged = inBoth[0];
     const notInPaper = bankIdsOf(first).flat().find(id => !bankIdsOf(paper3).flat().includes(id));
     eq((await api('POST', `/exams/attempts/${ctx.attempt1}/flag`, { token: ctx.s1.token, body: { bank_id: flagged, reason: 'nonsense' } })).status, 400);
     eq((await api('POST', `/exams/attempts/${ctx.attempt1}/flag`, { token: ctx.s1.token, body: { bank_id: 'not-a-uuid', reason: 'typo' } })).status, 400);
@@ -407,7 +409,7 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     const s = await schedule(ctx.s1); const r = await start(ctx.s1, s.json.scheduled_exam.id); eq(r.status, 200, JSON.stringify(r.json));
     const paper = await paperOf(s.json.scheduled_exam.id);
     assert.ok(!bankIdsOf(paper).flat().includes(flagged));
-    ctx.sched4 = s.json.scheduled_exam.id;
+    ctx.sched4 = s.json.scheduled_exam.id; ctx.attempt4 = r.json.attempt_id;
   });
   await check('B27 admin sees the flags per question, with the question and its key', async () => {
     const r = await api('GET', `/admin/flags?status=open&bank_question_id=${flagged}`, { token: ctx.admin.token });
@@ -425,12 +427,24 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq((await M.QuestionBank.findByPk(flagged)).review_status, 'approved');
   });
   await check('B29 upholding a flag suspends the question straight away', async () => {
-    const victim = bankIdsOf(first).flat().filter(id => id !== flagged)[5];
+    const victim = bankIdsOf(first).flat().filter(id => id !== flagged && ctx.answered1.has(id))[5];
     ctx.s1Flagged = new Set([flagged, victim]);
     eq((await api('POST', `/exams/attempts/${ctx.attempt1}/flag`, { token: ctx.s1.token, body: { bank_id: victim, reason: 'ambiguous' } })).status, 201);
     const f = (await api('GET', `/admin/flags?bank_question_id=${victim}`, { token: ctx.admin.token })).json.flags[0];
     eq((await api('PATCH', `/admin/flags/${f.id}`, { token: ctx.admin.token, body: { status: 'upheld' } })).status, 200);
     eq((await M.QuestionBank.findByPk(victim)).review_status, 'suspended');
+  });
+
+  await check('B29b flags on a question the flagger SKIPPED are recorded but never count: two such users do not suspend it', async () => {
+    const s = await schedule(ctx.s2), r = await start(ctx.s2, s.json.scheduled_exam.id); eq(r.status, 200, JSON.stringify(r.json));
+    eq((await api('POST', `/exams/attempts/${ctx.attempt4}/submit`, { token: ctx.s1.token, body: { answers: {} } })).status, 200);
+    eq((await api('POST', `/exams/attempts/${r.json.attempt_id}/submit`, { token: ctx.s2.token, body: { answers: {} } })).status, 200);
+    const p1 = bankIdsOf(await paperOf(ctx.sched4)).flat(), p2 = bankIdsOf(await paperOf(s.json.scheduled_exam.id)).flat();
+    const z = p1.find(id => p2.includes(id) && !ctx.s1Flagged.has(id)); assert.ok(z, 'a question both papers share');
+    eq((await api('POST', `/exams/attempts/${ctx.attempt4}/flag`, { token: ctx.s1.token, body: { bank_id: z, reason: 'wrong_answer' } })).status, 201);
+    eq((await api('POST', `/exams/attempts/${r.json.attempt_id}/flag`, { token: ctx.s2.token, body: { bank_id: z, reason: 'wrong_answer' } })).status, 201);
+    eq(await M.QuestionFlag.count({ where: { bank_question_id: z, status: 'open' } }), 2, 'both reports are on file for the reviewer');
+    const q = await M.QuestionBank.findByPk(z); eq(q.review_status, 'approved', 'but they did not suspend it'); eq(q.flag_count, 0);
   });
 
   await check('B30 review rules: reject needs a reason; edit of a live question pulls it back to draft; malformed edit/approve refused', async () => {
@@ -502,6 +516,12 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq((await api('GET', `/exams/attempts/${ctx.attempt1}/results`, { token: ctx.s1.token })).status, 200);
     const q = bankIdsOf(first).flat().find(id => !ctx.s1Flagged.has(id));
     eq((await api('POST', `/exams/attempts/${ctx.attempt1}/flag`, { token: ctx.s1.token, body: { bank_id: q, reason: 'typo' } })).status, 201);
+  });
+  await check('C3 at most 3 flags per attempt: the 4th is 429 flag_cap and writes nothing', async () => {
+    eq(await M.QuestionFlag.count({ where: { attempt_id: ctx.attempt1 } }), 3);
+    const q = bankIdsOf(first).flat().find(id => !ctx.s1Flagged.has(id) && id !== bankIdsOf(first).flat().find(x => !ctx.s1Flagged.has(x)));
+    const r = await api('POST', `/exams/attempts/${ctx.attempt1}/flag`, { token: ctx.s1.token, body: { bank_id: q, reason: 'typo' } });
+    eq(r.status, 429); eq(r.json.reason, 'flag_cap'); eq(await M.QuestionFlag.count({ where: { attempt_id: ctx.attempt1 } }), 3);
   });
   await stopServer();
 
