@@ -158,3 +158,17 @@ test('email routes refuse an object in place of an address', async () => {
     assert.strictEqual(res.status, 400, `${path} should reject an object, got ${res.status}`);
   }
 });
+
+// NDA's Maths and GAT papers carry different marks (+2.5/-0.83 and +4/-1.33, a third of the
+// question's marks); CUET is 50 compulsory questions per paper at +5/-1. The list the app
+// shows has to say so.
+test('categories report the official NDA and CUET marking', async () => {
+  const { categories } = await (await fetch(`${BASE}/api/exams/categories`)).json();
+  const nda = categories.find(c => c.id === 'nda');
+  assert.deepStrictEqual(nda.sections.map(s => [s.name, s.count, s.marking.correct, s.marking.wrong]),
+    [['Mathematics', 120, 2.5, -0.83], ['General Ability Test', 150, 4, -1.33]]);
+  const cuet = categories.find(c => c.id === 'cuet');
+  assert.deepStrictEqual(cuet.sections.map(s => s.count), [50, 50, 50]);
+  assert.deepStrictEqual(cuet.marking_scheme, { correct: 5, wrong: -1 });
+  assert.strictEqual(cuet.duration_minutes, 180);
+});

@@ -67,14 +67,17 @@ const EXAM_CONFIGS = {
   ssc: { name: 'SSC CGL', sections: [{ name: 'General Intelligence & Reasoning', count: 25 }, { name: 'General Awareness', count: 25 }, { name: 'Quantitative Aptitude', count: 25 }, { name: 'English Comprehension', count: 25 }], duration: 60, marking: { correct: 2, wrong: -0.5 } },
   // GATE CS — 65Q, 3 hours
   gate: { name: 'GATE CS', sections: [{ name: 'General Aptitude', count: 10 }, { name: 'Engineering Mathematics', count: 10 }, { name: 'Core CS', count: 45 }], duration: 180, marking: { correct: 1, wrong: -0.33 } },
-  // NDA — Maths 120Q 2.5h + GAT 150Q 2.5h (Paper 1 + 2)
-  nda: { name: 'NDA', sections: [{ name: 'Mathematics', count: 120 }, { name: 'General Ability Test', count: 150 }], duration: 300, marking: { correct: 2.5, wrong: -0.83 } },
+  // NDA — two separate UPSC papers, each 2.5h: Maths 120Q x 2.5 = 300 marks, GAT 150Q x 4 = 600 marks.
+  // Wrong answer costs one third of THAT question's marks (so -0.83 in Maths, -1.33 in GAT),
+  // which is why marking sits on the section here and not on the exam.
+  nda: { name: 'NDA', sections: [{ name: 'Mathematics', count: 120, marking: { correct: 2.5, wrong: -0.83 } }, { name: 'General Ability Test', count: 150, marking: { correct: 4, wrong: -1.33 } }], duration: 300, marking: { correct: 2.5, wrong: -0.83 } },
   // RRB NTPC CBT 1 — 100Q, 90 min
   rrb: { name: 'RRB NTPC', sections: [{ name: 'Mathematics', count: 30 }, { name: 'General Intelligence & Reasoning', count: 30 }, { name: 'General Awareness', count: 40 }], duration: 90, marking: { correct: 1, wrong: -0.33 } },
   // CAT — 66Q, 2 hours
   cat: { name: 'CAT', sections: [{ name: 'Verbal Ability & RC', count: 24 }, { name: 'Data Interpretation & LR', count: 20 }, { name: 'Quantitative Aptitude', count: 22 }], duration: 120, marking: { correct: 3, wrong: -1 } },
-  // CUET UG — 50Q per subject, 45 min per section
-  cuet: { name: 'CUET UG', sections: [{ name: 'Language', count: 40 }, { name: 'Domain Subject', count: 50 }, { name: 'General Test', count: 60 }], duration: 195, marking: { correct: 5, wrong: -1 } },
+  // CUET UG — each subject paper is 50 compulsory MCQs in 60 min, +5 / -1 (NTA, since 2025).
+  // This mock stacks the three kinds of paper (Language, Domain, General Test): 150Q, 180 min.
+  cuet: { name: 'CUET UG', sections: [{ name: 'Language', count: 50 }, { name: 'Domain Subject', count: 50 }, { name: 'General Test', count: 50 }], duration: 180, marking: { correct: 5, wrong: -1 } },
 };
 
 // ── GET CATEGORIES ────────────────────────────────────────────────────────────
@@ -321,7 +324,8 @@ router.post('/:id/start', auth, async (req, res) => {
         exam_name: generated.exam_data.exam_title,
         difficulty: scheduled.difficulty,
         started_at: new Date(),
-        max_score: generated.total_marks,
+        // exam_data holds the exact total; the GeneratedExam column is an INTEGER and rounds NDA's x.5
+        max_score: generated.exam_data?.total_marks ?? generated.total_marks,
         total_questions: generated.total_questions,
         status: 'in_progress',
       });
@@ -441,7 +445,8 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
       });
     });
 
-    score = Math.max(0, score);
+    // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
+    score = Math.round(Math.max(0, score) * 100) / 100;
     const percentage = Math.round((score / attempt.max_score) * 100);
 
     await attempt.update({
