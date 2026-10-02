@@ -138,3 +138,23 @@ test('push diagnostics refuse a forged token', async () => {
     assert.strictEqual(res.status, 401, `${method} ${path} should reject a forged token`);
   }
 });
+
+// A reset link must never be mailed to an address the caller chose. An ARRAY of emails
+// used to pass validation (each element is checked), find the victim through `IN (...)`,
+// and send the reset link to every recipient in it. Each route has to refuse a non-string
+// before it touches the database, which is why these run against the stub-db server.
+test('email routes refuse an array of addresses', async () => {
+  const body = JSON.stringify({ email: ['victim@example.com', 'attacker@evil.example'], password: 'Testing@123', name: 'Eve' });
+  for (const path of ['/api/auth/forgot-password', '/api/auth/resend-otp', '/api/auth/login', '/api/auth/register']) {
+    const res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    assert.strictEqual(res.status, 400, `${path} should reject an array, got ${res.status}`);
+  }
+});
+
+test('email routes refuse an object in place of an address', async () => {
+  const body = JSON.stringify({ email: { $ne: null }, password: 'x' });
+  for (const path of ['/api/auth/forgot-password', '/api/auth/login']) {
+    const res = await fetch(`${BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    assert.strictEqual(res.status, 400, `${path} should reject an object, got ${res.status}`);
+  }
+});
