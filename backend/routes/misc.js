@@ -12,6 +12,8 @@ const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { contestsEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
+const { canonicalRegion } = require('../utils/regions');
+const { clearRankingCache } = require('./rankings');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -30,8 +32,25 @@ userRouter.get('/profile', auth, async (req, res) => {
 
 userRouter.put('/profile', auth, async (req, res) => {
   try {
-    const { name, preferred_language, target_exams } = req.body;
-    await req.user.update({ name, preferred_language, target_exams });
+    const { name, preferred_language, target_exams, state, rank_hidden } = req.body;
+    const patch = {};
+    // Same three fields as before, but only the ones that were actually sent.
+    if (name !== undefined) patch.name = name;
+    if (preferred_language !== undefined) patch.preferred_language = preferred_language;
+    if (target_exams !== undefined) patch.target_exams = target_exams;
+    // Rankings. `state` must be on the allow-list (utils/regions.js) or null/'' to clear it.
+    if (state !== undefined) {
+      if (state === null || state === '') patch.state = null;
+      else if (canonicalRegion(state)) patch.state = canonicalRegion(state);
+      else return res.status(400).json({ error: 'Choose a state or union territory from the list.' });
+    }
+    if (rank_hidden !== undefined) {
+      if (typeof rank_hidden !== 'boolean') return res.status(400).json({ error: 'rank_hidden must be true or false.' });
+      patch.rank_hidden = rank_hidden;
+    }
+    await req.user.update(patch);
+    // Leaving a list or switching state must show up now, not when the 60s cache expires.
+    if ('state' in patch || 'rank_hidden' in patch) clearRankingCache();
     res.json({ user: req.user });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
