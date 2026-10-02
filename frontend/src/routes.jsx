@@ -40,6 +40,7 @@ const Profile       = lazy(() => import('./pages/Profile'));
 const Billing       = lazy(() => import('./pages/Billing'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Analysis      = lazy(() => import('./pages/Analysis'));
+const Roadmap       = lazy(() => import('./pages/Roadmap'));
 const Generating       = lazy(() => import('./pages/Generating'));
 const TestInstructions = lazy(() => import('./pages/TestInstructions'));
 const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
@@ -121,6 +122,8 @@ export default function AppRoutes() {
         <Route path="/profile" element={page(<Profile />)} />
         <Route path="/notifications" element={page(<Notifications />)} />
         <Route path="/analysis" element={page(<Analysis />)} />
+        <Route path="/roadmap" element={page(<Roadmap />)} />
+        <Route path="/roadmap/:exam" element={page(<Roadmap />)} />
         <Route path="/results/:id/analysis" element={page(<AIAnalysisPage />)} />
 
         {/* The generation flow owns the whole viewport — a tab bar under a
