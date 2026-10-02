@@ -121,9 +121,13 @@ const callClaude = async ({ system, userPrompt, maxTokens }) => {
 };
 
 // Gemini first (free tier), Claude as fallback when it fails or is unavailable
-const callAI = async ({ prompt, system, maxTokens, json = false }) => {
+// `trace`, when given, is filled with { provider: 'gemini' | 'claude' } so a caller can tell
+// which one actually answered (the olympiad verifier must be a DIFFERENT provider).
+const callAI = async ({ prompt, system, maxTokens, json = false, trace }) => {
   try {
-    return await callGemini(prompt, maxTokens, json);
+    const out = await callGemini(prompt, maxTokens, json);
+    if (trace) trace.provider = 'gemini';
+    return out;
   } catch (geminiErr) {
     // Falling back is ~2x the cost per token, and it used to happen silently
     // against a prepaid balance with nothing watching it — a provider outage
@@ -149,7 +153,9 @@ const callAI = async ({ prompt, system, maxTokens, json = false }) => {
       throw geminiErr;
     }
     console.warn(`[AI] Gemini (${GEMINI_MODEL}) failed, falling back to Claude (~₹${(paise / 100).toFixed(2)}, ₹${(budget.used / 100).toFixed(2)} of ₹${FALLBACK_DAILY_PAISE / 100} today):`, geminiErr.message);
-    return await callClaude({ system, userPrompt: prompt, maxTokens });
+    const out = await callClaude({ system, userPrompt: prompt, maxTokens });
+    if (trace) trace.provider = 'claude';
+    return out;
   }
 };
 
@@ -293,6 +299,77 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
   return data;
 };
 
+// ── OLYMPIAD BANK DRAFTS ──────────────────────────────────────────────────────
+// Offline, admin-triggered only (routes/olympiad.js). Never reachable from a
+// student request. One call per chunk of <=10 questions; the caller bounds the
+// number of chunks and has already reserved the quota for them. No retry here: a
+// failed chunk yields fewer drafts and the admin re-runs, so the number of
+// provider calls is exactly the number reserved. Design: docs/olympiad-design.md §9, §10.
+//
+// Everything goes in `prompt`: callGemini never sends `system` (design §9.1).
+const OLYMPIAD_MAX_TOKENS_PER_Q = 700; // olympiad solutions run longer than the 370 measured for ordinary MCQs
+
+const generateOlympiadDrafts = async ({ pattern, section, topic, count }) => {
+  const def = pattern.section_defs.find(s => s.name === section);
+  const prompt = `You are an expert olympiad paper setter. Write EXACTLY ${count} ORIGINAL multiple-choice questions for ${pattern.name}, section "${section}", focused on the topic "${topic}".
+
+SYLLABUS BOUNDARY: ${pattern.syllabus}
+SECTION STYLE: ${def.style}
+MARKING (for your information): +${def.marking.correct} for a correct answer, ${def.marking.wrong} for a wrong one.
+
+RULES
+- Text only. No question may need a diagram, figure, picture, mirror image or paper folding. If the natural question needs one, write a different question.
+- Exactly four options A, B, C, D with exactly one correct. Each wrong option must be the result of a specific plausible error (a sign slip, an off-by-one, the wrong formula), never a random number. The correct option must not be identifiable as the only "nice" value.
+- The solution must be a full step-by-step worked solution.
+- After writing each question, solve it again independently from scratch and put the letter you get in "answer_check". Do not copy "correct" into it without recomputing.
+- Cover different sub-topics across the questions; no near-duplicates.
+- The example below shows FORMAT and STYLE only. Do not reuse or paraphrase it.
+
+EXAMPLE: ${JSON.stringify(def.exemplar)}
+
+Return ONLY this JSON:
+{"questions":[{"question":"...","options":["A) ...","B) ...","C) ...","D) ..."],"correct":"A","topic":"<specific topic>","solution":"...","answer_check":"A"}]}`;
+  const trace = {};
+  const text = await callAI({ prompt, system: 'You are an expert olympiad paper setter. Return ONLY valid JSON.', maxTokens: count * OLYMPIAD_MAX_TOKENS_PER_Q + 800, json: true, trace });
+  const parsed = parseJSON(text);
+  const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+  if (!Array.isArray(questions)) throw new Error('draft chunk returned no questions array');
+  return { questions, provider: trace.provider, model: trace.provider === 'claude' ? CLAUDE_MODEL : GEMINI_MODEL, exemplar: def.exemplar.question };
+};
+
+// Gate 3: a DIFFERENT provider answers each question cold, without the key.
+// The generator was Gemini -> Claude Haiku answers (paid, so it is reserved
+// against the SAME daily rupee ceiling as the student fallback and shares it).
+// The generator was Claude -> Gemini answers (free tier).
+const hasVerifier = () => !!(process.env.GEMINI_API_KEY && process.env.ANTHROPIC_API_KEY);
+
+const verifyAnswers = async (questions, generatorProvider) => {
+  const prompt = `Solve each multiple-choice question independently. Work briefly (one or two sentences), then give the letter of the single correct option. You are NOT given any answer key.
+
+${JSON.stringify(questions.map((q, i) => ({ i, question: q.question, options: q.options })))}
+
+Return ONLY this JSON: {"answers":[{"i":0,"work":"...","answer":"B"}]}`;
+  const maxTokens = questions.length * 120 + 300;
+  const system = 'You are a careful mathematics olympiad solver. Return ONLY valid JSON.';
+  let text;
+  if (generatorProvider === 'claude') {
+    text = await callGemini(prompt, maxTokens, true);
+  } else {
+    if (!getClaude()) throw new Error('No Claude key');
+    const paise = Math.ceil(maxTokens * HAIKU_PAISE_PER_TOKEN);
+    const { reserve } = require('./quota');
+    const budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
+    if (!budget.ok) throw new Error('Claude daily rupee ceiling reached');
+    text = await callClaude({ system, userPrompt: prompt, maxTokens });
+  }
+  const parsed = parseJSON(text);
+  const list = Array.isArray(parsed) ? parsed : parsed.answers;
+  if (!Array.isArray(list)) throw new Error('verifier returned no answers array');
+  const byIndex = {};
+  for (const a of list) if (a && Number.isInteger(a.i)) byIndex[a.i] = String(a.answer || '').trim().toUpperCase().charAt(0);
+  return byIndex;
+};
+
 // ── TRANSLATE A PAPER TO HINDI ────────────────────────────────────────────────
 // Papers are generated in English once; Hindi is produced on demand and stored
 // back onto the paper, so it costs one translation per paper ever — far cheaper
@@ -422,4 +499,4 @@ const getAIDifficulty = async (recentScores) => {
   return 'Easy';
 };
 
-module.exports = { generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty };
+module.exports = { generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };

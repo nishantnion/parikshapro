@@ -1,6 +1,9 @@
 const router = require('express').Router();
 const { auth } = require('../middleware/auth');
-const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt } = require('../models');
+const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionBank } = require('../models');
+const { body, validationResult } = require('express-validator');
+const { olympiadEnabled } = require('../utils/settings');
+const { SERIES, patternFor, categoryEntries, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
@@ -84,30 +87,53 @@ const EXAM_CONFIGS = {
 // Field names here must match what the UI reads (total_questions /
 // duration_minutes / marking_scheme) — a mismatch renders blank cards.
 router.get('/categories', async (req, res) => {
-  res.json({
-    categories: Object.entries(EXAM_CONFIGS).map(([id, cfg]) => ({
-      id,
-      name: cfg.name,
-      sections: cfg.sections,
-      total_questions: cfg.sections.reduce((a, s) => a + s.count, 0),
-      duration_minutes: cfg.duration,
-      marking_scheme: cfg.marking,
-    })),
-  });
+  const competitive = Object.entries(EXAM_CONFIGS).map(([id, cfg]) => ({
+    id,
+    name: cfg.name,
+    family: 'competitive',
+    sections: cfg.sections,
+    total_questions: cfg.sections.reduce((a, s) => a + s.count, 0),
+    duration_minutes: cfg.duration,
+    marking_scheme: cfg.marking,
+  }));
+  // Olympiad series exist only while the flag is on (docs/olympiad-design.md §6.1).
+  res.json({ categories: (await olympiadEnabled()) ? [...competitive, ...categoryEntries()] : competitive });
 });
 
 // ── SCHEDULE EXAM ─────────────────────────────────────────────────────────────
-router.post('/schedule', auth, async (req, res) => {
+router.post('/schedule', auth, [
+  body('class_level').optional({ nullable: true }).isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12'),
+  body('paper_variant').optional({ nullable: true }).isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Bad paper_variant'),
+], async (req, res) => {
   try {
     const { exam_category_id, difficulty, num_questions, language, scheduled_at } = req.body;
     const user = req.user;
+    const ve = validationResult(req);
+    if (!ve.isEmpty()) return res.status(400).json({ error: ve.array()[0].msg });
 
     if (user.tests_remaining <= 0) {
       return res.status(402).json({ error: 'No tests remaining. Please upgrade your plan.' });
     }
 
-    const config = EXAM_CONFIGS[exam_category_id];
+    // With olympiad_enabled off, an olympiad series is indistinguishable from a category that does not exist.
+    const series = (Object.prototype.hasOwnProperty.call(SERIES, exam_category_id) && (await olympiadEnabled())) ? SERIES[exam_category_id] : null;
+    const config = series ? { name: series.name } : EXAM_CONFIGS[exam_category_id];
     if (!config) return res.status(400).json({ error: 'Invalid exam category' });
+
+    // Olympiad papers come from the reviewed bank (docs/olympiad-design.md §6.3): class and variant are
+    // parameters, the paper is the series' real size (exempt from the FREE/PAID_QUESTIONS cap, since it
+    // costs no AI call), and adaptive difficulty / Hindi do not apply.
+    let oly = null;
+    if (series) {
+      if (req.body.class_level === undefined || req.body.class_level === null || req.body.class_level === '') return res.status(400).json({ error: 'class_level is required for olympiad papers' });
+      const variant = req.body.paper_variant || 'level1';
+      if (!series.variants.some(v => v.id === variant)) return res.status(400).json({ error: 'Unknown paper_variant' });
+      if (difficulty === 'AI-Based') return res.status(400).json({ error: 'Adaptive difficulty does not apply to olympiad papers' });
+      if (language === 'hi') return res.status(400).json({ error: 'Hindi is not available for olympiad papers yet' });
+      const pattern = patternFor(exam_category_id, Number(req.body.class_level), variant);
+      if (!pattern) return res.status(400).json({ error: `${exam_category_id} does not serve class ${req.body.class_level}` });
+      oly = { class_level: pattern.class_level, paper_variant: variant, num_questions: pattern.total_questions };
+    }
 
     const scheduledDate = new Date(scheduled_at || Date.now());
     const expiresAt = new Date(scheduledDate.getTime() + 2 * 60 * 60 * 1000); // 2hr grace
@@ -115,10 +141,13 @@ router.post('/schedule', auth, async (req, res) => {
     const scheduled = await ScheduledExam.create({
       user_id: user.id,
       exam_category_id,
-      difficulty: difficulty || 'Medium',
+      // Olympiad difficulty is a property of the series/variant, not a slider: stored as Medium, ignored.
+      difficulty: oly ? 'Medium' : (difficulty || 'Medium'),
+      class_level: oly ? oly.class_level : null,
+      paper_variant: oly ? oly.paper_variant : null,
       // While test mode is the gate, every paper is the smallest size —
       // a full paper costs ~5x the tokens and there is no budget for it yet.
-      num_questions: questionsFor(user),
+      num_questions: oly ? oly.num_questions : questionsFor(user),
       language: language || 'en',
       scheduled_at: scheduledDate,
       expires_at: expiresAt,
@@ -149,8 +178,10 @@ router.post('/schedule', auth, async (req, res) => {
 // ── GET SCHEDULED EXAMS ───────────────────────────────────────────────────────
 router.get('/scheduled', auth, async (req, res) => {
   try {
+    const where = { user_id: req.user.id, status: { [Op.in]: ['pending', 'active'] } };
+    if (!(await olympiadEnabled())) where.exam_category_id = { [Op.notIn]: Object.keys(SERIES) };   // flag off: olympiad does not exist
     const exams = await ScheduledExam.findAll({
-      where: { user_id: req.user.id, status: { [Op.in]: ['pending', 'active'] } },
+      where,
       order: [['scheduled_at', 'ASC']],
     });
     res.json({ exams });
@@ -189,9 +220,15 @@ router.post('/:id/start', auth, async (req, res) => {
     // Quota applies to GENERATION only. Resuming an exam already paid for, or
     // reopening one whose paper exists, must never be refused — the student has
     // already spent the credit and may be mid-attempt.
-    const config = EXAM_CONFIGS[scheduled.exam_category_id];
-    if (!config) return res.status(400).json({ error: 'Unknown exam category' });
+    // Olympiad papers are assembled from the reviewed question bank and never reach generateExamPaper.
+    // With the flag off this is the kill switch: an olympiad exam is treated as a category that does
+    // not exist, resume included. (Submit and results still work for attempts already taken.)
+    const series = Object.prototype.hasOwnProperty.call(SERIES, scheduled.exam_category_id) ? SERIES[scheduled.exam_category_id] : null;
+    if (series && !(await olympiadEnabled())) return res.status(400).json({ error: 'Unknown exam category' });
+    const config = series ? null : EXAM_CONFIGS[scheduled.exam_category_id];
+    if (!series && !config) return res.status(400).json({ error: 'Unknown exam category' });
 
+    let assembled = null;
     if (!generated) {
       // Generation is the only thing in this product that costs real money per
       // request, and /auth/register hands out a working token before the email
@@ -206,6 +243,22 @@ router.post('/:id/start', auth, async (req, res) => {
         });
       }
 
+      // Olympiad: build the paper first. It is a pure DB read, so a bank that is too thin costs
+      // the student nothing — no daily-cap unit is taken for a paper they never get — and there is
+      // NO fallback: not enough APPROVED questions is a 409, never a live-generation top-up.
+      if (series) {
+        const pattern = patternFor(scheduled.exam_category_id, scheduled.class_level, scheduled.paper_variant || 'level1');
+        if (!pattern) return res.status(400).json({ error: 'Unknown exam category' });
+        try {
+          assembled = await assembleFromBank({ pattern, userId: user.id, seed: scheduled.id });
+        } catch (e) {
+          if (e instanceof NotEnoughQuestions) return res.status(409).json({ error: 'Not enough reviewed questions yet for this paper. Try another class, or check back soon.', reason: 'bank_not_ready' });
+          throw e;
+        }
+      }
+
+      // Per-user daily cap applies to olympiad too: one paper is one paper, and it shares the
+      // 'papers' counter with every other exam rather than getting a second allowance.
       const perUser = await reserve({ scope: user.id, metric: 'papers', cap: dailyCapFor(user) });
       if (!perUser.ok) {
         return res.status(429).json({
@@ -222,20 +275,48 @@ router.post('/:id/start', auth, async (req, res) => {
       // getAIDifficulty on an AI-Based paper. Reserving 1 here undercounted by
       // 3-5x, so the free tier would be exhausted around reservation 130 and a
       // ceiling of 400 would never once trip.
-      const aiCalls = config.sections.length + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
-      const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
-      if (!global.ok) {
-        await release({ scope: user.id, metric: 'papers', day: perUser.day });
-        return res.status(503).json({
-          error: 'Abhi bahut log test le rahe hain — thodi der mein try karo.',
-          reason: 'global_ceiling',
-          retry_at: nextReset(),
-        });
+      //
+      // Olympiad makes no AI call, so it must NOT draw on the global ceiling — it would eat the
+      // budget live generation needs, for a paper that costs nothing.
+      if (!series) {
+        const aiCalls = config.sections.length + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+        const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
+        if (!global.ok) {
+          await release({ scope: user.id, metric: 'papers', day: perUser.day });
+          return res.status(503).json({
+            error: 'Abhi bahut log test le rahe hain — thodi der mein try karo.',
+            reason: 'global_ceiling',
+            retry_at: nextReset(),
+          });
+        }
+        reservations.push({ scope: 'global', metric: 'ai_requests', amount: aiCalls, day: global.day });
       }
-      reservations.push({ scope: 'global', metric: 'ai_requests', amount: aiCalls, day: global.day });
     }
 
-    if (!generated) {
+    // Olympiad: write the assembled paper. Frozen from here on — the existing findOne guard above means a
+    // retry reuses this row, and answers are keyed "<section>-<question>" so it must never be re-assembled.
+    if (!generated && series) {
+      // A concurrent start for this exam may have created the paper while we were assembling.
+      generated = await GeneratedExam.findOne({ where: { scheduled_exam_id: scheduled.id } });
+      if (generated) {
+        for (const r of reservations) await release(r).catch(() => {});
+      } else {
+        const paper = assembled.exam_data;
+        generated = await GeneratedExam.create({
+          scheduled_exam_id: scheduled.id,
+          exam_data: paper,
+          total_marks: paper.total_marks,
+          total_questions: paper.sections.reduce((s, sec) => s + sec.questions.length, 0),
+          source: 'bank',
+        });
+        await scheduled.update({ status: 'active', generated_at: new Date() });
+        await QuestionBank.increment('times_served', { by: 1, where: { id: assembled.bank_ids } }).catch(() => {});
+      }
+      reservations = [];
+    }
+
+    // !series is the whole guarantee: nothing olympiad can ever reach generateExamPaper.
+    if (!generated && !series) {
       // Get AI difficulty if needed
       let difficulty = scheduled.difficulty;
       if (difficulty === 'AI-Based') {
@@ -323,6 +404,8 @@ router.post('/:id/start', auth, async (req, res) => {
         exam_category_id: scheduled.exam_category_id,
         exam_name: generated.exam_data.exam_title,
         difficulty: scheduled.difficulty,
+        class_level: scheduled.class_level,
+        paper_variant: scheduled.paper_variant,
         started_at: new Date(),
         // exam_data holds the exact total; the GeneratedExam column is an INTEGER and rounds NDA's x.5
         max_score: generated.exam_data?.total_marks ?? generated.total_marks,
@@ -441,6 +524,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
           questionId: q.id, userAnswer, correctAnswer: q.correct,
           isCorrect, answered: isAnswered, topic: q.topic,
           section: section.name, marks: q.marks,
+          bankId: q.bank_id, // olympiad papers only: what flagging and anti-repeat selection key on
         });
       });
     });
@@ -545,6 +629,8 @@ router.post('/attempts/:id/translate', auth, async (req, res) => {
 
     const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
     if (!generated) return res.status(404).json({ error: 'Exam not found' });
+    // translateToHindi is a paid LLM call; no olympiad request path may reach one (design §7, §13).
+    if (generated.source === 'bank') return res.status(400).json({ error: 'Hindi is not available for olympiad papers yet' });
 
     // Deep-copy before mutating. Sequelize diffs a JSON column by reference, so
     // editing generated.exam_data in place and passing the same object back to
