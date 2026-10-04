@@ -25,7 +25,8 @@ How to read it:
 
 - **official**: the numbers were read from the conducting body's own notification, bulletin, brochure or question paper.
   **secondary**: the official document could not be read and two or more reputable coaching or news sources agree. Every secondary exam carries
-  the caveat "Pattern confirmed from secondary sources. Check the official notification." Nothing unverified is in the app.
+  the caveat "Pattern confirmed from secondary sources. Check the official notification." No exam that is only unverified is in the app. "Official" describes the
+  pattern as a whole: a figure the notice does not print (a question count, a per-question mark derived from section marks) is still derived, and the caveat says so.
 - **Q / min**: questions and minutes of the whole mock. Papers that are really several sittings (UPSC Prelims, CDS, NDA, the state PSC prelims) are one
   stacked duration. **Marking** is the default \`+correct/wrong\` per question; where a section is scored differently it says so and the app carries the
   per-section values.
@@ -59,6 +60,8 @@ Merged rather than excluded: AIIMS MBBS and JIPMER MBBS entrance (use \`neet\`, 
   numerical questions cannot be scored here. \`wbjee\`, \`gate\` and \`csir_net_ls\` are simplified the same way; their caveats give the real maximum.
 - \`csir_net_ls\` gives exactly the 15, 35 and 25 questions the real paper counts (it offers 20, 50 and 75 and evaluates only the first answered), so the
   maximum is the real 200.
+- \`nda\` is official because the UPSC NDA and NA (I) 2026 notice was re-read: Mathematics 300 and General Ability Test 600 marks, 2.5 hours each, one third of the
+  question's marks as penalty. The 120 and 150 question counts are not in the notice (they come from past papers), and its link is the UPSC home page.
 - \`neet_pg\` is a single block of 180: the sectional 5 x 36 structure is reported by only one or two secondary sources.
 - \`afcat\` is included although its section split is approximate (sources disagree); the total, marking and duration are consistent everywhere.
 - Marks per question that IBPS, UPSC (CSAT), CDS, UPPSC and RPSC do not state are derived from section marks and rounded to two decimals; the caveats say so.

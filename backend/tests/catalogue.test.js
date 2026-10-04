@@ -74,6 +74,24 @@ test('examName resolves catalogue exams (reminders, study notes, tutor) and neve
   for (const bad of ['constructor', 'toString', '__proto__', 'nope', undefined, null]) assert.strictEqual(cat.examName(bad), undefined, String(bad));
 });
 
+test('JEE Advanced is Paper 1 as 48 single-answer questions at flat +4/-1, and says how that differs from the real paper', () => {
+  const e = EXAMS.jee_adv;
+  assert.deepStrictEqual(e.sections.map(s => [s.name, s.count, s.marking]), [['Physics', 16, undefined], ['Chemistry', 16, undefined], ['Mathematics', 16, undefined]]);
+  assert.strictEqual(totalQuestions(e), 48);
+  assert.deepStrictEqual(e.marking, { correct: 4, wrong: -1 });
+  assert.strictEqual(e.duration, 180);
+  assert.strictEqual(marksOf(e), 192);
+  assert.match(e.caveat, /192/); assert.match(e.caveat, /180/);
+  assert.match(e.caveat, /numerical/i); assert.match(e.caveat, /no negative/i); assert.match(e.caveat, /partial/i); assert.match(e.caveat, /Paper 2/);
+});
+
+test('NDA is official on the strength of the UPSC notice (300 / 600 marks, 2.5 h each, one-third penalty) and says where counts come from', () => {
+  const e = EXAMS.nda;
+  assert.strictEqual(e.verified, 'official'); assert.ok(/^https:\/\/upsc\.gov\.in/.test(e.source)); assert.strictEqual(e.last_cycle, 2026);
+  assert.strictEqual(marksOf(e), 120 * 2.5 + 150 * 4);                       // 300 + 600
+  assert.match(e.caveat, /past papers/);
+});
+
 test('2026 research values on the legacy exams', () => {
   assert.strictEqual(totalQuestions(EXAMS.jee), 75);                      // 25 a subject, was 90
   assert.strictEqual(marksOf(EXAMS.jee), 300);

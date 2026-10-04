@@ -2,8 +2,9 @@
 // config/seed.js and the docs/migrations SQL all read, so they cannot drift apart again.
 //
 // Source: the 2026 catalogue research, every figure checked against the conducting body's notification
-// ('official') or two or more reputable secondary sources ('secondary'). Nothing unverified is in here;
-// see EXCLUDED and docs/exam-catalogue.md. Regenerate the SQL with `node scripts/gen-catalogue-sql.js`.
+// ('official') or two or more reputable secondary sources ('secondary'). No exam that is only unverified is in here (see EXCLUDED
+// and docs/exam-catalogue.md), but 'official' describes the pattern as a whole: a figure the notice does not print (a question
+// count, a per-question mark derived from section marks) is still derived, and its caveat says so. Regenerate the SQL with `node scripts/gen-catalogue-sql.js`.
 //
 // Shape per exam, as EXAM_CONFIGS always had it: name, sections [{ name, count, marking? }], duration (minutes
 // for the whole sitting), marking { correct, wrong } (wrong is 0 or negative; the default for sections
@@ -55,7 +56,7 @@ const EXAMS = {
     caveat: 'Numerical-value questions (5 per subject) are shown as multiple choice here; the real paper marks them +4/-1 too.' },
   jee_adv: { name: 'JEE Advanced', group: 'engineering', duration: 180, marking: { correct: 4, wrong: -1 }, verified: 'official', last_cycle: 2026, source: 'https://jeeadv.ac.in/documents/p1_english.pdf',
     sections: [{ name: 'Physics', count: 16 }, { name: 'Chemistry', count: 16 }, { name: 'Mathematics', count: 16 }],
-    caveat: 'Question types change every year. Multiple-correct and numerical-answer questions are shown as single-answer multiple choice at +4/-1 here, so the maximum is 192 against the real 180 for Paper 1. Paper 2 is a separate 3-hour paper and is not included.' },
+    caveat: 'Question types change every year. Real Paper 1 has multiple-correct questions with partial marking and numerical-answer questions with no negative marking; here every question is single-answer multiple choice at +4/-1, so the maximum is 192 against the real 180. Paper 2 is a separate 3-hour paper and is not included.' },
   bitsat: { name: 'BITSAT', group: 'engineering', duration: 180, marking: { correct: 3, wrong: -1 }, verified: 'official', last_cycle: 2026, source: 'https://admissions.bits-pilani.ac.in/FD/downloads/BITSAT-2026_Brochure.pdf?22082026',
     sections: [{ name: 'Physics', count: 30 }, { name: 'Chemistry', count: 30 }, { name: 'English Proficiency', count: 10 }, { name: 'Logical Reasoning', count: 20 }, { name: 'Mathematics', count: 40 }],
     caveat: 'The 12 extra questions that unlock after answering all 130 are not included. Mathematics stream (Biology replaces it for some courses).' },
@@ -175,9 +176,9 @@ const EXAMS = {
   delhi_police_constable: { name: 'Delhi Police Constable', group: 'defence', duration: 90, marking: { correct: 1, wrong: -0.25 }, verified: 'official', last_cycle: 2025, source: 'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_DPCE_2025.pdf',
     sections: [{ name: 'General Knowledge / Current Affairs', count: 50 }, { name: 'Reasoning', count: 25 }, { name: 'Numerical Ability', count: 15 }, { name: 'Computer Fundamentals', count: 10 }],
     caveat: 'Based on the 2025 notice.' },
-  nda: { name: 'NDA', group: 'defence', duration: 300, marking: { correct: 2.5, wrong: -0.83 }, verified: 'official', last_cycle: null, source: null,
+  nda: { name: 'NDA', group: 'defence', duration: 300, marking: { correct: 2.5, wrong: -0.83 }, verified: 'official', last_cycle: 2026, source: 'https://upsc.gov.in/',
     sections: [{ name: 'Mathematics', count: 120, marking: { correct: 2.5, wrong: -0.83 } }, { name: 'General Ability Test', count: 150, marking: { correct: 4, wrong: -1.33 } }],
-    caveat: 'Two separate 2.5-hour UPSC papers shown as one 300-minute sitting. A wrong answer costs one third of that question\'s marks. Pattern carried over from the earlier config; not re-checked in the 2026 catalogue research.' },
+    caveat: 'Two separate 2.5-hour UPSC papers shown as one 300-minute sitting. A wrong answer costs one third of that question\'s marks. The notice gives 300 and 600 marks; the 120 and 150 question counts come from past papers.' },
 
   // ── Banking & Insurance ───────────────────────────────────────────────────
   ibps: { name: 'IBPS PO', group: 'banking', duration: 60, marking: { correct: 1, wrong: -0.25 }, verified: 'official', last_cycle: 2026, source: 'https://www.ibps.in/wp-content/uploads/Detailed-Notification_CRP-PO-XVI_Final_V1_30.06.2026.pdf',

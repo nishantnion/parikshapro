@@ -11,7 +11,8 @@ How to read it:
 
 - **official**: the numbers were read from the conducting body's own notification, bulletin, brochure or question paper.
   **secondary**: the official document could not be read and two or more reputable coaching or news sources agree. Every secondary exam carries
-  the caveat "Pattern confirmed from secondary sources. Check the official notification." Nothing unverified is in the app.
+  the caveat "Pattern confirmed from secondary sources. Check the official notification." No exam that is only unverified is in the app. "Official" describes the
+  pattern as a whole: a figure the notice does not print (a question count, a per-question mark derived from section marks) is still derived, and the caveat says so.
 - **Q / min**: questions and minutes of the whole mock. Papers that are really several sittings (UPSC Prelims, CDS, NDA, the state PSC prelims) are one
   stacked duration. **Marking** is the default `+correct/wrong` per question; where a section is scored differently it says so and the app carries the
   per-section values.
@@ -24,7 +25,7 @@ How to read it:
 | id | Exam | Q | Min | Marking | Verified | Last cycle | Source | Caveat |
 |---|---|---|---|---|---|---|---|---|
 | `jee` **legacy** | JEE Main | 75 | 180 | +4/-1 | official | 2026 | [link](https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2025/11/202511021649722475.pdf) | Numerical-value questions (5 per subject) are shown as multiple choice here; the real paper marks them +4/-1 too. |
-| `jee_adv` **legacy** | JEE Advanced | 48 | 180 | +4/-1 | official | 2026 | [link](https://jeeadv.ac.in/documents/p1_english.pdf) | Question types change every year. Multiple-correct and numerical-answer questions are shown as single-answer multiple choice at +4/-1 here, so the maximum is 192 against the real 180 for Paper 1. Paper 2 is a separate 3-hour paper and is not included. |
+| `jee_adv` **legacy** | JEE Advanced | 48 | 180 | +4/-1 | official | 2026 | [link](https://jeeadv.ac.in/documents/p1_english.pdf) | Question types change every year. Real Paper 1 has multiple-correct questions with partial marking and numerical-answer questions with no negative marking; here every question is single-answer multiple choice at +4/-1, so the maximum is 192 against the real 180. Paper 2 is a separate 3-hour paper and is not included. |
 | `bitsat` | BITSAT | 130 | 180 | +3/-1 | official | 2026 | [link](https://admissions.bits-pilani.ac.in/FD/downloads/BITSAT-2026_Brochure.pdf?22082026) | The 12 extra questions that unlock after answering all 130 are not included. Mathematics stream (Biology replaces it for some courses). |
 | `wbjee` | WBJEE | 155 | 240 | +1/-0.25 | official | 2026 | [link](https://cdnbbsr.s3waas.gov.in/s3d2a27e83d429f0dcae6b937cf440aeb1/uploads/2026/03/202603101506582412.pdf) | Category 2 (2 marks, -0.5) and Category 3 (multiple-correct, no negative) questions are scored +1/-0.25 as single-answer questions here, so the maximum is 155 against the real 200. Mathematics is a separate 2-hour paper from Physics and Chemistry. |
 | `mht_cet` | MHT CET (PCM) | 150 | 180 | +1/0 (varies by section) | official | 2026 | [link](https://cetcell.mahacet.org/wp-content/uploads/2023/12/MHT-CET-2026-Information-Brochure-Updated-on-11.04.2026.pdf) | The real exam runs Physics and Chemistry in the first 90 minutes and Mathematics in the next 90, with no going back. Sections are not timed separately here. PCB group not included. |
@@ -82,7 +83,7 @@ How to read it:
 | `agniveer_vayu_xy` | Agniveervayu (Science + Other) | 100 | 85 | +1/-0.25 | official | 2026 | [link](https://iafrecruitment.edcil.co.in/agniveervayu/pdffiles/Advt%20Agniveervayu%2002%20of%2027.pdf) | The real exam gives 20 minutes per science and English section and 25 to Reasoning and General Awareness. Sections are not timed separately here. |
 | `agniveer_army_gd` | Army Agniveer GD | 50 | 60 | +2/-0.5 | secondary | 2026 | [link](https://www.pw.live/defence/exams/indian-army-agniveer-syllabus) | The negative marking value and the section counts come from secondary sources and may differ. Pattern confirmed from secondary sources. Check the official notification. |
 | `delhi_police_constable` | Delhi Police Constable | 100 | 90 | +1/-0.25 | official | 2025 | [link](https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_DPCE_2025.pdf) | Based on the 2025 notice. |
-| `nda` **legacy** | NDA | 270 | 300 | +2.5/-0.83 (varies by section) | official | n/a | n/a | Two separate 2.5-hour UPSC papers shown as one 300-minute sitting. A wrong answer costs one third of that question's marks. Pattern carried over from the earlier config; not re-checked in the 2026 catalogue research. |
+| `nda` **legacy** | NDA | 270 | 300 | +2.5/-0.83 (varies by section) | official | 2026 | [link](https://upsc.gov.in/) | Two separate 2.5-hour UPSC papers shown as one 300-minute sitting. A wrong answer costs one third of that question's marks. The notice gives 300 and 600 marks; the 120 and 150 question counts come from past papers. |
 
 ## Banking & Insurance (11)
 
@@ -198,6 +199,8 @@ Merged rather than excluded: AIIMS MBBS and JIPMER MBBS entrance (use `neet`, th
   numerical questions cannot be scored here. `wbjee`, `gate` and `csir_net_ls` are simplified the same way; their caveats give the real maximum.
 - `csir_net_ls` gives exactly the 15, 35 and 25 questions the real paper counts (it offers 20, 50 and 75 and evaluates only the first answered), so the
   maximum is the real 200.
+- `nda` is official because the UPSC NDA and NA (I) 2026 notice was re-read: Mathematics 300 and General Ability Test 600 marks, 2.5 hours each, one third of the
+  question's marks as penalty. The 120 and 150 question counts are not in the notice (they come from past papers), and its link is the UPSC home page.
 - `neet_pg` is a single block of 180: the sectional 5 x 36 structure is reported by only one or two secondary sources.
 - `afcat` is included although its section split is approximate (sources disagree); the total, marking and duration are consistent everywhere.
 - Marks per question that IBPS, UPSC (CSAT), CDS, UPPSC and RPSC do not state are derived from section marks and rounded to two decimals; the caveats say so.
