@@ -4,7 +4,8 @@ import { userAPI } from '../api';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { ChevronRight, Sparkles, Trophy } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
-import { EXAM_LABELS } from './shared';
+import { examLabel } from './shared';
+import { useCatalogue } from '../lib/catalogue';
 import '../styles/screens-analysis.css';
 import { Milestone } from 'lucide-react';
 import '../styles/screens-rankings.css';
@@ -37,6 +38,7 @@ function Skeleton() {
 
 export default function Analysis() {
   const navigate = useNavigate();
+  useCatalogue();
   const [stats, setStats] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | error
   const ranks = useRankSummary();
@@ -97,7 +99,7 @@ export default function Analysis() {
   const exams = Object.entries(byExam)
     .map(([id, list]) => ({
       id,
-      label: EXAM_LABELS[id] || id.toUpperCase(),
+      label: examLabel(id),
       pct: Math.round(list.reduce((a, b) => a + b, 0) / list.length),
       count: list.length,
     }))
@@ -173,7 +175,7 @@ export default function Analysis() {
                 {ranked.length === 0 && <span className="an-link-sub">See where you stand among ParikshaPro students</span>}
                 {ranked.map(r => (
                   <span key={r.exam} className="an-link-sub">
-                    {r.exam_name || EXAM_LABELS[r.exam] || r.exam}: rank {r.all.rank} of {r.all.total}
+                    {r.exam_name || examLabel(r.exam)}: rank {r.all.rank} of {r.all.total}
                     {r.state ? `, rank ${r.state.rank} of ${r.state.total} in your state` : ''}
                   </span>
                 ))}

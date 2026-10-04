@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Check, Info, X, WifiOff, TriangleAlert, CalendarClock } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Info, WifiOff, TriangleAlert, CalendarClock } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE } from '../config';
-import { EXAM_COLORS, TEST_MODE_CAP } from './shared';
+import { TEST_MODE_CAP, examBadgeStyle, examInitials, num2 } from './shared';
+import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
+import ExamSheet from '../components/ExamSheet';
 import '../styles/screens-create.css';
 
 // Create a test — design-system-v2 §3.
@@ -26,6 +28,11 @@ import '../styles/screens-create.css';
 // Difficulty is real: it is a ScheduledExam ENUM and goes into the generation
 // prompt. The mockup's "Moderate" is the enum's "Medium"; the label is the
 // mockup's, the value is the column's.
+//
+// The exam list is the server's catalogue (lib/catalogue.js), picked in a searchable,
+// grouped sheet. School Olympiads appear in it only while the backend flag is on; picking
+// one swaps the difficulty control for class chips and a Level control, and every figure
+// on the confirmation line comes from GET /exams/olympiad/spec, never from this file.
 const DIFFICULTIES = [
   { value: 'Easy', label: 'Easy' },
   { value: 'Medium', label: 'Moderate' },
@@ -35,6 +42,14 @@ const DIFFICULTIES = [
   // deleting something that works.
   { value: 'AI-Based', label: 'Adaptive' },
 ];
+
+const LAST_EXAM = 'pp_last_exam_v1';          // the last exam picked, whatever group or search found it
+const OLY_CLASS = 'pp_olympiad_class_v1';     // the last olympiad class picked
+const OLY_FIRST = '@olympiad';                 // from Home's School Olympiads row: the first series the server lists
+const OLY_NOTE = 'Practice papers, not affiliated with SOF/the olympiad body.';
+
+const readLS = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const writeLS = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* storage unavailable */ } };
 
 const SUBJECT_COLOURS = [
   [/phys/i, 'var(--subj-physics)'],
@@ -53,27 +68,24 @@ const localMin = () => {
   return d.toISOString().slice(0, 16);
 };
 
-const initials = (name = '') => name.replace(/[^A-Za-z ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
-
-// EXAM_COLORS is the pre-redesign palette and half of it is yellow/teal, where
-// white text is unreadable. Pick the badge's text colour from the fill instead
-// of assuming white.
-const onColour = (hex) => {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
-  if (!m) return '#FFFFFF';
-  const [r, g, b] = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16) / 255)
-    .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? '#0F172A' : '#FFFFFF';
-};
-
 function ScheduleForm() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { state: nav } = useLocation();     // "Retake similar test" arrives with the exam it came from
 
-  const [categories, setCategories] = useState(null);   // null = not loaded yet
-  const [catError, setCatError] = useState(null);       // 'offline' | 'failed'
-  const [examId, setExamId] = useState(() => user?.target_exams?.[0] || 'jee');
-  const [difficulty, setDifficulty] = useState('Medium');
+  const catalogue = useCatalogue();
+  const { categories } = catalogue;
+  const [examId, setExamId] = useState(() => nav?.exam_category_id || (nav?.olympiad ? OLY_FIRST : null) || readLS(LAST_EXAM) || user?.target_exams?.[0] || 'jee');
+
+  // The wanted exam is not in the list we hold, and the network has not answered yet. It may be an
+  // olympiad series (those are never cached), so it must NOT fall through to another exam and leave
+  // Generate enabled: that would put the student in a JEE paper they never chose. Wait for the fresh
+  // list; if that fails, say so.
+  const wantFresh = !catalogue.fresh && (examId === OLY_FIRST || !categories.some(e => e.id === examId));
+  const wantFailed = wantFresh && catalogue.failed;
+  const loading = catalogue.status === 'loading' || (wantFresh && !catalogue.failed);
+  const catFailed = catalogue.status === 'error' || wantFailed;
+  const [difficulty, setDifficulty] = useState(() => (DIFFICULTIES.some(d => d.value === nav?.difficulty) ? nav.difficulty : 'Medium'));
   const [lang, setLang] = useState('en');
   const [picker, setPicker] = useState(false);
   const [later, setLater] = useState(false);
@@ -82,59 +94,102 @@ function ScheduleForm() {
   const [scheduling, setScheduling] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine !== false);
 
-  // Free of synchronous setState so the mount effect can call it directly; the
-  // retry button resets the loading/error state itself first.
-  const fetchCategories = () => examAPI.categories()
-    .then(r => { setCategories(r.data.categories || []); setCatError(null); })
-    .catch(() => { setCategories([]); setCatError(navigator.onLine === false ? 'offline' : 'failed'); });
-
-  useEffect(() => { fetchCategories(); }, []);
-
-  const retryCategories = () => { setCategories(null); setCatError(null); fetchCategories(); };
+  // Olympiad choices. Held as picks and validated against the selected series below, so a
+  // remembered class the series does not serve is ignored rather than sent.
+  const [classPick, setClassPick] = useState(() => Number(nav?.class_level) || Number(readLS(OLY_CLASS)) || null);
+  const [variantPick, setVariantPick] = useState(nav?.paper_variant || null);
+  const [specs, setSpecs] = useState({});       // 'series|class|variant' -> { data } | { error }
+  const [specTry, setSpecTry] = useState(0);
 
   useEffect(() => {
-    const up = () => { setOnline(true); if (catError === 'offline') fetchCategories(); };
+    // Coming back online retries a list that never loaded, and an exam that only a fresh list can hold.
+    const up = () => { setOnline(true); if (catalogue.status === 'error' || wantFresh) retryCatalogue(); };
     const down = () => setOnline(false);
     window.addEventListener('online', up);
     window.addEventListener('offline', down);
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
-  }, [catError]);
+  }, [catalogue.status, wantFresh]);
 
-  // Derived, not synced through an effect: a stored target exam that the server
-  // no longer offers falls back to the first row instead of rendering a blank
-  // card, and nothing re-renders twice to get there.
+  // Derived, not synced through an effect: a stored exam that the server no longer offers
+  // (an olympiad series after the flag went off, or an id that was retired) falls back to
+  // the student's target exam, then to the first exam, instead of rendering a blank card.
   const exam = useMemo(() => {
-    const list = categories || [];
-    return list.find(e => e.id === examId) || list[0] || null;
-  }, [categories, examId]);
+    if (wantFresh) return null;
+    for (const id of [examId, ...(user?.target_exams || [])]) {
+      const hit = id === OLY_FIRST ? categories.find(e => e.family === 'olympiad') : categories.find(e => e.id === id);
+      if (hit) return hit;
+    }
+    return categories.find(e => e.family !== 'olympiad') || null;
+  }, [categories, examId, user, wantFresh]);
+
+  const isOly = exam?.family === 'olympiad';
+  const classes = isOly ? (exam.classes || []) : [];
+  const variants = isOly ? (exam.variants || []) : [];
+  const classLevel = isOly && classes.includes(classPick) ? classPick : null;
+  const variant = isOly ? (variants.find(v => v.id === variantPick)?.id || variants[0]?.id || 'level1') : null;
+  const variantLabel = variants.find(v => v.id === variant)?.label || '';
+
+  const specKey = isOly && classLevel ? `${exam.id}|${classLevel}|${variant}` : null;
+  useEffect(() => {
+    if (!specKey) return undefined;
+    let live = true;
+    const [series_id, class_level, v] = specKey.split('|');
+    examAPI.olympiadSpec({ series_id, class_level, variant: v })
+      .then(r => { if (live) setSpecs(s => ({ ...s, [specKey]: { data: r.data } })); })
+      .catch(err => {
+        const code = err.response?.status;
+        if (live) setSpecs(s => ({ ...s, [specKey]: { error: code === 404 ? 'gone' : code === 429 ? 'busy' : 'failed' } }));
+        // 404 means the olympiad flag went off since the list was fetched. Refresh the list so the
+        // series disappears from the picker instead of lingering.
+        if (code === 404) loadCatalogue(true);
+      });
+    return () => { live = false; };
+  }, [specKey, specTry]);
+
+  const specEntry = specKey ? specs[specKey] : null;
+  const spec = specEntry?.data || null;
+  const specState = !specKey ? 'none' : !specEntry ? 'loading' : specEntry.error ? specEntry.error : 'ok';
+  const ready = specState === 'ok' && spec?.availability?.status === 'ready';
+  const retrySpec = () => { setSpecs(s => { const n = { ...s }; delete n[specKey]; return n; }); setSpecTry(t => t + 1); };
+  // What the spec endpoint last said for another class, so its chip can say "Coming soon".
+  const classStatus = (c) => specs[`${exam.id}|${c}|${variant}`]?.data?.availability?.status;
 
   const testsLeft = user?.tests_remaining ?? 0;
-  const loading = categories === null;
-  const blocked = !online || loading || !exam || testsLeft <= 0;
+  const blocked = !online || loading || !exam || testsLeft <= 0 || (isOly && !ready);
 
   const toggleLater = () => {
     if (!later) setMinAt(localMin());
     setLater(v => !v);
   };
 
+  const pick = (id) => { setExamId(id); writeLS(LAST_EXAM, id); setPicker(false); };
+  const pickClass = (c) => { setClassPick(c); writeLS(OLY_CLASS, c); };
+
+  // The olympiad part of a schedule request, or nothing for every other exam.
+  const olyBody = () => (isOly ? { class_level: classLevel, paper_variant: variant } : {});
+
   const generate = () => {
     if (blocked) return;
+    writeLS(LAST_EXAM, exam.id);
     // The paper is created on the next screen, which owns the whole wait and
     // every one of its failure modes. Nothing is posted from here.
     navigate('/generating', {
       state: {
         examId: exam.id,
-        examName: exam.name,
-        difficulty,
-        language: lang,
-        sections: exam.sections || [],
-        durationMinutes: exam.duration_minutes,
+        examName: isOly ? spec.name : exam.name,
+        // Difficulty is a property of the olympiad level, not a slider; the server stores Medium and ignores it.
+        difficulty: isOly ? 'Medium' : difficulty,
+        difficultyLabel: isOly ? variantLabel : undefined,
+        language: isOly ? 'en' : lang,
+        sections: (isOly ? spec.sections : exam.sections) || [],
+        durationMinutes: isOly ? spec.duration_minutes : exam.duration_minutes,
+        ...olyBody(),
       },
     });
   };
 
   const scheduleLater = async () => {
-    if (!exam) return;
+    if (!exam || (isOly && !ready)) return;
     if (!scheduledAt) { toast.error('Pick a date and time'); return; }
     const when = new Date(scheduledAt);
     if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) { toast.error('Pick a time in the future'); return; }
@@ -142,12 +197,14 @@ function ScheduleForm() {
     try {
       await examAPI.schedule({
         exam_category_id: exam.id,
-        difficulty,
+        difficulty: isOly ? 'Medium' : difficulty,
         // Sent for completeness; the server sets the real size (see the note above).
         num_questions: TEST_MODE_CAP,
-        language: lang,
+        language: isOly ? 'en' : lang,
         scheduled_at: when.toISOString(),
+        ...olyBody(),
       });
+      writeLS(LAST_EXAM, exam.id);
       toast.success('Scheduled. We will remind you before it starts.');
       navigate('/dashboard');
     } catch (err) {
@@ -155,6 +212,16 @@ function ScheduleForm() {
     }
     setScheduling(false);
   };
+
+  // The student's own exams first, then the one they used last.
+  const pinned = (() => {
+    const mine = (Array.isArray(user?.target_exams) ? user.target_exams : []).slice(0, 3).map(id => ({ id, tag: 'Your exam' }));
+    const last = readLS(LAST_EXAM);
+    return last && !mine.some(p => p.id === last) ? [...mine, { id: last, tag: 'Last used' }] : mine;
+  })();
+
+  const negative = spec ? (spec.sections || []).some(s => Math.abs(Number(s.marking?.wrong) || 0) > 0) : false;
+  const secs = (isOly ? spec?.sections : exam?.sections) || [];
 
   return (
     <div className="cs-screen">
@@ -175,12 +242,15 @@ function ScheduleForm() {
           </div>
         )}
 
-        {catError === 'failed' && (
+        {catFailed && online && (
           <div className="cs-banner bad" role="alert">
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
-              Could not load the exam list.
-              <button type="button" className="cs-banner-retry" onClick={retryCategories}>Retry</button>
+              {wantFailed
+                ? (examId === OLY_FIRST ? 'School Olympiads are unavailable right now.' : 'The exam you picked could not be loaded.')
+                : 'Could not load the exam list.'}
+              <button type="button" className="cs-banner-retry" onClick={retryCatalogue}>Retry</button>
+              {wantFailed && <button type="button" className="cs-banner-retry" onClick={() => setPicker(true)}>Choose another exam</button>}
             </div>
           </div>
         )}
@@ -201,63 +271,146 @@ function ScheduleForm() {
           {loading ? (
             <div className="ct-skel ct-skel-shimmer" />
           ) : !exam ? (
-            <div className="cs-banner">
-              <Info size={18} />
-              <div className="cs-banner-body">No exams are available right now.</div>
-            </div>
+            !catFailed && (
+              <div className="cs-banner">
+                <Info size={18} />
+                <div className="cs-banner-body">No exams are available right now.</div>
+              </div>
+            )
           ) : (
-            <button type="button" className="ct-exam" onClick={() => setPicker(true)}>
-              <span className="ct-exam-badge" style={{ background: EXAM_COLORS[exam.id] || '#64748B', color: onColour(EXAM_COLORS[exam.id]) }}>
-                {initials(exam.name)}
-              </span>
-              <span className="ct-exam-main">
-                <span className="ct-exam-name">{exam.name}</span>
-                <span className="ct-exam-sub">{(exam.sections || []).length} sections · {exam.duration_minutes} min full paper</span>
-              </span>
-              <ChevronRight size={20} className="ct-exam-chev" />
-            </button>
+            <>
+              <button type="button" className="ct-exam" onClick={() => setPicker(true)}>
+                <span className="ct-exam-badge" style={examBadgeStyle(exam.id)}>{examInitials(exam.name)}</span>
+                <span className="ct-exam-main">
+                  <span className="ct-exam-name">{exam.name}</span>
+                  {isOly ? (
+                    <span className="ct-exam-sub wrap">Classes {classes[0]}&ndash;{classes[classes.length - 1]}{variants.length > 1 ? ` · ${variants.map(v => v.label).join(' / ')}` : ''}</span>
+                  ) : (
+                    <>
+                      <span className="ct-exam-sub wrap">Full exam: {exam.total_questions} questions &middot; {exam.duration_minutes} min</span>
+                      {markingLine(exam) && <span className="ct-exam-sub wrap">{markingLine(exam)}</span>}
+                    </>
+                  )}
+                </span>
+                <ChevronRight size={20} className="ct-exam-chev" />
+              </button>
+
+              {isOly && <div className="ct-note" role="note"><Info size={16} aria-hidden="true" /><div>{OLY_NOTE}</div></div>}
+
+              {!isOly && (exam.caveat || exam.verified === 'secondary') && (
+                <div className="ct-note" role="note">
+                  <Info size={16} aria-hidden="true" />
+                  <div>
+                    {exam.verified === 'secondary' && <span className="ct-tag">From secondary sources</span>}
+                    {exam.caveat && <div>{exam.caveat}</div>}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </section>
 
+        {/* ── Olympiad: class, then level, then what the spec says ─────────── */}
+        {isOly && (
+          <>
+            <section>
+              <div className="cs-label">Class</div>
+              <div className="ct-classes" role="group" aria-label="Class">
+                {classes.map(c => {
+                  const st = classStatus(c);
+                  const soon = st && st !== 'ready';
+                  return (
+                    <button key={c} type="button" className="ct-pill" aria-pressed={classLevel === c} onClick={() => pickClass(c)}>
+                      Class {c}{soon && <span className="ct-soon">Coming soon</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* One variant means nothing to choose; the spec line below already names the level. */}
+            {variants.length > 1 && (
+              <section>
+                <div className="cs-label">Level</div>
+                <div className="ct-seg" role="group" aria-label="Level">
+                  {variants.map(v => (
+                    <button key={v.id} type="button" aria-pressed={variant === v.id} onClick={() => setVariantPick(v.id)}>{v.label}</button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section aria-live="polite">
+              {specState === 'none' && <div className="ct-spec muted">Pick your class to see the paper.</div>}
+              {specState === 'loading' && <div className="ct-skel ct-skel-shimmer" style={{ height: 64 }} />}
+              {specState === 'ok' && (
+                <div className="ct-spec">
+                  <div className="ct-spec-line">
+                    {spec.name} &middot; {spec.total_questions} questions &middot; {spec.duration_minutes} min &middot; {num2(spec.total_marks)} marks &middot; {negative ? 'negative marking' : 'no negative marking'}
+                  </div>
+                  {!ready && <div className="ct-spec-soon">Coming soon. This paper is not open yet, so it cannot be started.</div>}
+                </div>
+              )}
+              {(specState === 'failed' || specState === 'busy') && (
+                <div className="cs-banner bad" role="alert">
+                  <TriangleAlert size={18} />
+                  <div className="cs-banner-body">
+                    {specState === 'busy' ? 'Too many requests. Wait a moment, then try again.' : 'Could not check this paper.'}
+                    <button type="button" className="cs-banner-retry" onClick={retrySpec}>Retry</button>
+                  </div>
+                </div>
+              )}
+              {specState === 'gone' && (
+                <div className="cs-banner">
+                  <Info size={18} />
+                  <div className="cs-banner-body">School Olympiad papers are not available right now. Pick another exam.</div>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+
         {/* ── Sections (read-only — see the note at the top of this file) ───── */}
-        {exam?.sections?.length > 0 && (
+        {secs.length > 0 && (
           <section>
             <div className="cs-label">Sections in this paper</div>
             <div className="ct-chips">
-              {exam.sections.map(s => (
+              {secs.map(s => (
                 <span key={s.name} className="ct-chip">
                   <span className="ct-chip-dot" style={{ background: subjectColour(s.name) }} />
-                  {s.name}
+                  {s.name}{isOly && s.count ? ` · ${s.count}` : ''}
                 </span>
               ))}
             </div>
           </section>
         )}
 
-        {/* ── Difficulty ───────────────────────────────────────────────────── */}
-        <section>
-          <div className="cs-label">Difficulty</div>
-          <div className="ct-pills">
-            {DIFFICULTIES.map(d => (
-              <button
-                key={d.value}
-                type="button"
-                className="ct-pill"
-                aria-pressed={difficulty === d.value}
-                onClick={() => setDifficulty(d.value)}
-              >
-                {d.label}
-              </button>
-            ))}
-          </div>
-          {difficulty === 'AI-Based' && (
-            <div className="cs-label" style={{ marginTop: 'var(--s2)', marginBottom: 0, color: 'var(--ink-3)', fontWeight: 'var(--w-reg)' }}>
-              Picked from your last five attempts in this exam.
+        {/* ── Difficulty (not for olympiad: Level above replaces it) ────────── */}
+        {!isOly && (
+          <section>
+            <div className="cs-label">Difficulty</div>
+            <div className="ct-pills">
+              {DIFFICULTIES.map(d => (
+                <button
+                  key={d.value}
+                  type="button"
+                  className="ct-pill"
+                  aria-pressed={difficulty === d.value}
+                  onClick={() => setDifficulty(d.value)}
+                >
+                  {d.label}
+                </button>
+              ))}
             </div>
-          )}
-        </section>
+            {difficulty === 'AI-Based' && (
+              <div className="cs-label" style={{ marginTop: 'var(--s2)', marginBottom: 0, color: 'var(--ink-3)', fontWeight: 'var(--w-reg)' }}>
+                Picked from your last five attempts in this exam.
+              </div>
+            )}
+          </section>
+        )}
 
-        {MULTI_LANGUAGE && (
+        {MULTI_LANGUAGE && !isOly && (
           <section>
             <div className="cs-label">Language</div>
             <div className="ct-pills">
@@ -273,15 +426,23 @@ function ScheduleForm() {
         {/* ── Info panel ───────────────────────────────────────────────────── */}
         <div className="ct-info">
           <Info size={18} />
-          <div>
-            <div className="ct-info-title">AI-generated</div>
-            <p>Fresh questions based on your selected exam &amp; difficulty.</p>
-            <p>
-              Every paper is {TEST_MODE_CAP} questions right now, drawn from the full syllabus for this exam.
-              You will see the exact paper before the timer starts.
-            </p>
-            <p>Estimated generation: ~30 sec</p>
-          </div>
+          {isOly ? (
+            <div>
+              <div className="ct-info-title">Reviewed questions</div>
+              <p>A fresh paper drawn from a reviewed olympiad question bank.</p>
+              <p>You will see the exact paper before the timer starts.</p>
+            </div>
+          ) : (
+            <div>
+              <div className="ct-info-title">AI-generated</div>
+              <p>Fresh questions based on your selected exam &amp; difficulty.</p>
+              <p>
+                Every paper is {TEST_MODE_CAP} questions right now, drawn from the full syllabus for this exam.
+                You will see the exact paper before the timer starts.
+              </p>
+              <p>Estimated generation: ~30 sec</p>
+            </div>
+          )}
         </div>
 
         {later && (
@@ -293,7 +454,7 @@ function ScheduleForm() {
               min={minAt}
               onChange={e => setScheduledAt(e.target.value)}
             />
-            <button type="button" className="cs-btn cs-btn-ghost" disabled={scheduling || !online} onClick={scheduleLater}>
+            <button type="button" className="cs-btn cs-btn-ghost" disabled={scheduling || !online || (isOly && !ready)} onClick={scheduleLater}>
               <CalendarClock size={18} />
               {scheduling ? 'Scheduling…' : 'Schedule it'}
             </button>
@@ -303,7 +464,7 @@ function ScheduleForm() {
 
       <footer className="cs-foot">
         <button type="button" className="cs-btn cs-btn-primary" disabled={blocked} onClick={generate}>
-          Generate Test <ChevronRight size={18} />
+          {isOly ? 'Start Paper' : 'Generate Test'} <ChevronRight size={18} />
         </button>
         <button type="button" className="cs-textbtn" onClick={toggleLater}>
           {later ? 'Cancel scheduling' : 'Schedule for later instead'}
@@ -311,34 +472,14 @@ function ScheduleForm() {
       </footer>
 
       {picker && (
-        <div className="ct-sheet-scrim" role="dialog" aria-modal="true" aria-label="Choose an exam" onClick={() => setPicker(false)}>
-          <div className="ct-sheet" onClick={e => e.stopPropagation()}>
-            <div className="ct-sheet-head">
-              <div className="ct-sheet-title">Choose an exam</div>
-              <button type="button" className="ct-sheet-close" aria-label="Close" onClick={() => setPicker(false)}>
-                <X size={22} />
-              </button>
-            </div>
-            <div className="ct-sheet-list">
-              {(categories || []).map(e => (
-                <button
-                  key={e.id}
-                  type="button"
-                  className="ct-sheet-row"
-                  aria-current={e.id === exam?.id ? 'true' : undefined}
-                  onClick={() => { setExamId(e.id); setPicker(false); }}
-                >
-                  <span className="ct-exam-badge" style={{ background: EXAM_COLORS[e.id] || '#64748B', color: onColour(EXAM_COLORS[e.id]) }}>{initials(e.name)}</span>
-                  <span className="ct-exam-main">
-                    <span className="ct-exam-name">{e.name}</span>
-                    <span className="ct-exam-sub">{(e.sections || []).map(s => s.name).join(' · ')}</span>
-                  </span>
-                  {e.id === exam?.id && <Check size={20} className="ct-sheet-tick" />}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <ExamSheet
+          catalogue={catalogue}
+          selectedId={exam?.id}
+          pinned={pinned}
+          olympiadNote={OLY_NOTE}
+          onPick={pick}
+          onClose={() => setPicker(false)}
+        />
       )}
     </div>
   );

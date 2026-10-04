@@ -4,7 +4,8 @@ import { ChevronRight, Plus, WifiOff, CircleAlert, RefreshCw, ClipboardList, Loa
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
-import { EXAM_LABELS } from './shared';
+import { examLabel, difficultyText } from './shared';
+import { useCatalogue } from '../lib/catalogue';
 import '../styles/screens-home.css';
 
 // Tests (design-system-v2 section 11).
@@ -15,8 +16,6 @@ import '../styles/screens-home.css';
 // exam instead, server-side through the endpoint's exam_id parameter.
 
 const PAGE_SIZE = 20;
-
-const examLabel = (id) => EXAM_LABELS[id] || (id ? String(id).toUpperCase() : 'Exam');
 
 const dayLabel = (iso) => {
   if (!iso) return '';
@@ -56,6 +55,7 @@ function ListSkeleton() {
 
 export default function MyTests() {
   const navigate = useNavigate();
+  useCatalogue();
   const { user } = useAuth();
   const online = useOnline();
   const [filter, setFilter] = useState('all');
@@ -165,7 +165,7 @@ export default function MyTests() {
                     <span className="tt-badge" aria-hidden="true">{examLabel(a.exam_category_id).charAt(0)}</span>
                     <span className="tt-row-main">
                       <span className="tt-row-title">
-                        {[dayLabel(a.submitted_at), examLabel(a.exam_category_id), a.difficulty].filter(Boolean).join(' · ')}
+                        {[dayLabel(a.submitted_at), examLabel(a.exam_category_id), difficultyText(a)].filter(Boolean).join(' · ')}
                       </span>
                       <span className="tt-row-sub">
                         {a.total_questions} question{a.total_questions === 1 ? '' : 's'} · {Math.round(Number(a.percentage) || 0)}%
