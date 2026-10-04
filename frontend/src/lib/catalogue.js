@@ -25,10 +25,12 @@ const readCache = () => {
 
 const cached = readCache();
 // status: 'loading' (nothing to show yet) | 'ready' | 'error' (nothing to show). A stale
-// cached list still has status 'ready'; `fresh` says whether the network has answered.
+// cached list still has status 'ready'; `fresh` says whether the network has answered, and
+// `failed` that the last attempt did not, so a screen waiting on an id that only a fresh
+// answer can contain (an olympiad series) can stop waiting and say so.
 let state = cached
-  ? { status: 'ready', fresh: false, categories: cached.categories, groups: cached.groups, at: 0 }
-  : { status: 'loading', fresh: false, categories: [], groups: [], at: 0 };
+  ? { status: 'ready', fresh: false, failed: false, categories: cached.categories, groups: cached.groups, at: 0 }
+  : { status: 'loading', fresh: false, failed: false, categories: [], groups: [], at: 0 };
 if (cached) learnExams(cached.categories);
 
 const subs = new Set();
@@ -39,12 +41,16 @@ let inflight = null;
 export const loadCatalogue = (force = false) => {
   if (inflight) return inflight;
   if (!force && state.fresh && Date.now() - state.at < FRESH_MS) return Promise.resolve(state);
+  set({ failed: false });
   inflight = examAPI.categories()
     .then(({ data }) => {
-      const categories = Array.isArray(data.categories) ? data.categories : [];
+      // A 200 with no usable list is a failure, never a reason to replace a good cached list.
+      // (The server always offers at least the legacy exams.)
+      if (!data || !Array.isArray(data.categories) || data.categories.length === 0) throw new Error('empty catalogue');
+      const categories = data.categories;
       const groups = Array.isArray(data.groups) ? data.groups : [];
       learnExams(categories);
-      set({ status: 'ready', fresh: true, categories, groups, at: Date.now() });
+      set({ status: 'ready', fresh: true, failed: false, categories, groups, at: Date.now() });
       try {
         const competitive = categories.filter(c => c.family !== 'olympiad');
         localStorage.setItem(KEY, JSON.stringify({ categories: competitive, groups }));
@@ -52,7 +58,7 @@ export const loadCatalogue = (force = false) => {
     })
     .catch(() => {
       // Keep whatever list we already had; only an empty screen becomes an error.
-      set(state.categories.length ? { fresh: false } : { status: 'error' });
+      set(state.categories.length ? { fresh: false, failed: true } : { status: 'error', failed: true });
     })
     .finally(() => { inflight = null; });
   return inflight;
@@ -60,25 +66,27 @@ export const loadCatalogue = (force = false) => {
 
 export const retryCatalogue = () => { if (!state.categories.length) set({ status: 'loading' }); return loadCatalogue(true); };
 
-// { status, fresh, categories, groups, competitive, olympiad, byId }
+// { status, fresh, failed, categories, groups, competitive, olympiad }
 export function useCatalogue() {
   const s = useSyncExternalStore(subscribe, () => state);
   useEffect(() => { loadCatalogue(); }, []);
   const olympiad = s.categories.filter(c => c.family === 'olympiad');
   const competitive = s.categories.filter(c => c.family !== 'olympiad');
-  return { ...s, competitive, olympiad, byId: (id) => s.categories.find(c => c.id === id) || null };
+  return { ...s, competitive, olympiad };
 }
 
-// "+4/−1", "+1, no negative marking", with "(varies by section)" when any section differs.
+// "+4/−1", "+1, no negative", with "(varies by section)" when a section is marked differently.
+// "No negative" is claimed only when neither the exam-level scheme nor any section that has its
+// own marking takes marks off, so MHT CET (+1/0, Maths +2/0) reads "no negative" and a paper with
+// one penalised section never does. Most competitive sections carry no marking of their own.
 export const markingLine = (e) => {
   const m = e && e.marking_scheme;
   if (!m || typeof m.correct !== 'number') return '';
-  const wrong = num2(Math.abs(Number(m.wrong) || 0));
-  // Most competitive sections carry no marking of their own (the exam-level scheme applies), so a
-  // section only counts as different when it has one that differs. "No negative" is claimed only
-  // when the exam-level scheme AND every section that has its own marking agree.
-  const varies = (e.sections || []).some(s => s && s.marking && (s.marking.correct !== m.correct || s.marking.wrong !== m.wrong));
-  const base = wrong ? `+${num2(m.correct)}/−${wrong}` : varies ? `+${num2(m.correct)}` : `+${num2(m.correct)}, no negative`;
+  const wrong = Math.abs(Number(m.wrong) || 0);
+  const own = (e.sections || []).filter(s => s && s.marking);
+  const varies = own.some(s => s.marking.correct !== m.correct || s.marking.wrong !== m.wrong);
+  const anyNeg = wrong > 0 || own.some(s => Math.abs(Number(s.marking.wrong) || 0) > 0);
+  const base = wrong ? `+${num2(m.correct)}/−${num2(wrong)}` : anyNeg ? `+${num2(m.correct)}` : `+${num2(m.correct)}, no negative`;
   return varies ? `${base} (varies by section)` : base;
 };
 
