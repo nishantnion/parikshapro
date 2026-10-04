@@ -2,6 +2,7 @@
 // web build, so importing this from main.jsx is safe for both targets.
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { notificationDestination } from './config';
+import { deepLinkToPath } from './lib/deepLink';
 // Both of these are already in the main bundle (useAuth.jsx and friends import
 // them statically), so there is no lazy-load win in dynamically importing them
 // here — plain imports, unlike the native-only plugins below.
@@ -151,6 +152,34 @@ export async function initNative() {
 
     if (canGoBack) window.history.back();
     else App.exitApp();
+  });
+
+  // Verified App Links: a https link to our site (an email button) opens here
+  // when the app is installed. deepLinkToPath is the allow-list — wrong host,
+  // wrong scheme or a route we do not have comes back null and nothing happens.
+  // A full navigation, same as a notification tap above, and for the same
+  // reasons: no access to the <Router> here, and a cold start has no route tree
+  // yet. A signed-out student lands on /login (ProtectedRoute does not
+  // remember the target).
+  const LAUNCH_KEY = 'pp_launch_url_handled';
+  const openLink = (url) => {
+    // Never yank a candidate out of a live exam (see the push tap above)
+    if (window.location.pathname === '/exam') return;
+    const path = deepLinkToPath(url);
+    if (path && path !== window.location.pathname + window.location.search) window.location.href = path;
+  };
+  // Link tapped while the app is already running (singleTask reuses it)
+  App.addListener('appUrlOpen', ({ url }) => openLink(url));
+  // Link that started the app. getLaunchUrl keeps returning it for the life of
+  // the process, and every full navigation above re-runs this function, so
+  // without the marker a later notification tap would bounce back to the link.
+  // Not awaited: a slow bridge call must not hold the splash screen up.
+  App.getLaunchUrl().then((launch) => {
+    if (!launch?.url || sessionStorage.getItem(LAUNCH_KEY) === launch.url) return;
+    sessionStorage.setItem(LAUNCH_KEY, launch.url);
+    openLink(launch.url);
+  }).catch(() => {
+    // Older APK without the plugin method, or storage blocked — the link just opens the app
   });
 
   // The app surface is light, so the status bar needs dark content on a light
