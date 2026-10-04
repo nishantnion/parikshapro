@@ -12,13 +12,20 @@
 // once it is live (docs/android-app-links.md).
 export const APP_LINK_HOSTS = ['parikshapro.vercel.app'];
 
-// First path segment of every screen a link may open. Public pages (/privacy,
-// /terms, /refund, /contact, /about, /pricing), /api, /admin and the payment
-// screens are absent on purpose: those stay in the browser.
-export const APP_LINK_ROUTES = [
-  'dashboard', 'results', 'my-tests', 'schedule', 'test-instructions',
-  'verify-email', 'notifications', 'rankings', 'roadmap', 'study', 'mentors', 'forum',
+// The screens a link may open, spelled the way the intent-filter in
+// AndroidManifest.xml spells them (the test reads the manifest and fails if the
+// two drift). Exact paths only, so "/dashboard-evil" is not "/dashboard".
+// Public pages (/privacy, /terms, /refund, /contact, /about, /pricing), /api,
+// /admin and the payment screens are absent on purpose: they stay in the browser.
+export const APP_LINK_EXACT = [
+  '/dashboard', '/schedule', '/my-tests', '/study', '/forum', '/notifications',
+  '/roadmap', '/rankings', '/verify-email', '/test-instructions', '/mentors',
 ];
+// Routes that take a parameter: "/results/<id>", "/results/<id>/analysis", "/roadmap/<exam>".
+export const APP_LINK_PREFIXES = ['/results/', '/roadmap/'];
+// A link the web serves (an email says ${FRONTEND_URL}/results) that the app
+// has no screen for: send it to the nearest one. There is no bare /results route.
+export const APP_LINK_ALIASES = { '/results': '/my-tests' };
 
 const SEGMENT = /^[A-Za-z0-9_-]+$/;       // ids are uuids, exam slugs are a-z0-9-
 const QUERY = /^\?[A-Za-z0-9_.~=&,+-]*$/; // test-instructions?exam=<uuid>
@@ -46,11 +53,14 @@ export function deepLinkToPath(raw) {
   // "//", which in a path that becomes location.href is a protocol-relative URL.
   const parts = u.pathname.replace(/\/$/, '').split('/').slice(1);
   if (parts.length === 0) return '/dashboard'; // the site root, e.g. "Start Preparing"
-  if (!APP_LINK_ROUTES.includes(parts[0])) return null;
   if (!parts.every((p) => SEGMENT.test(p))) return null;
+  const path = `/${parts.join('/')}`;
+  const ok = APP_LINK_EXACT.includes(path) || Object.hasOwn(APP_LINK_ALIASES, path) ||
+    (parts.length > 1 && APP_LINK_PREFIXES.includes(`/${parts[0]}/`));
+  if (!ok) return null;
 
   // A query is kept only when it is plainly benign; otherwise the screen
   // still opens, just without it.
   const search = QUERY.test(u.search) && u.search !== '?' ? u.search : '';
-  return `/${parts.join('/')}${search}`;
+  return `${APP_LINK_ALIASES[path] ?? path}${search}`;
 }
