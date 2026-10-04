@@ -261,7 +261,7 @@ const EXAMS = {
   iat: { name: 'IISER Aptitude Test (IAT)', group: 'university', duration: 180, marking: { correct: 4, wrong: -1 }, verified: 'secondary', last_cycle: 2026, source: 'https://news.careers360.com/iiser-iat-2026-registration-closes-on-april-13-at-iiseradmission-in-exam-date-june-7-iits-iacs-iisc-iiest-shibpur-pattern',
     sections: [{ name: 'Physics', count: 15 }, { name: 'Chemistry', count: 15 }, { name: 'Mathematics', count: 15 }, { name: 'Biology', count: 15 }],
     caveat: 'Pattern confirmed from secondary sources. Check the official notification.' },
-  cuet: { name: 'CUET UG', group: 'university', duration: 60, marking: { correct: 5, wrong: -1 }, verified: 'official', last_cycle: 2026, source: 'https://www.ctuap.ac.in/wp-content/uploads/2026/01/CUET-UG-2026-Information-Bulletin.pdf',
+  cuet: { name: 'CUET UG', group: 'university', duration: 180, marking: { correct: 5, wrong: -1 }, verified: 'official', last_cycle: 2026, source: 'https://www.ctuap.ac.in/wp-content/uploads/2026/01/CUET-UG-2026-Information-Bulletin.pdf',
     sections: [{ name: 'Language', count: 50 }, { name: 'Domain Subject', count: 50 }, { name: 'General Test', count: 50 }],
     caveat: 'Each real CUET paper is 50 questions in 60 minutes and you pick up to five papers; this mock stacks three (Language, Domain Subject, General Test) into 180 minutes.' },
   ipmat_indore: { name: 'IPMAT Indore', group: 'university', duration: 120, marking: { correct: 4, wrong: -1 }, verified: 'secondary', last_cycle: 2026, source: 'https://iimidr.ac.in/wp-content/uploads/2026/01/AdmissionProcedure_IPM-2026-31_-Domestic-Applicants.pdf',
