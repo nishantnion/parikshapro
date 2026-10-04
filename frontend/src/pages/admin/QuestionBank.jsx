@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { examAPI, bankAPI } from '../../api';
 import { FALLBACK_SERIES, apiError } from './bankUtil';
 import BankBuild from './BankBuild';
+import BankReview, { BankFlags } from './BankReview';
 import '../../styles/screens-bank.css';
 
 // Admin-only. Mounted lazily at /admin/question-bank behind AdminRoute (routes.jsx), so a student's
@@ -31,6 +32,9 @@ export default function QuestionBank() {
   const [tab, setTab] = useState('coverage');
   const [cls, setCls] = useState(null);          // class the Build and Review tabs work on
   const [section, setSection] = useState('');    // section chosen there ('' = every section, Review only)
+  const [revStatus, setRevStatus] = useState('draft');
+  const [flagCount, setFlagCount] = useState(null);
+  const dirty = useRef(false);                   // the bank changed since Coverage last loaded
   const [cov, setCov] = useState({});            // class -> { loading, error, data }
 
   const cur = series.find(s => s.id === seriesId) || series[0];
@@ -54,7 +58,12 @@ export default function QuestionBank() {
   // A class with no answer yet reads as loading; a refresh or a change of series clears the old answers first.
   const reset = () => { reqRef.current++; setCov({}); };
   const refresh = () => { setCov({}); loadCoverage(); };
-  const go = (t, c, s = '') => { setCls(c); setSection(s); setTab(t); };
+  const openTab = (t) => { if (t === 'coverage' && dirty.current) { dirty.current = false; loadCoverage(); } setTab(t); };
+  const go = (t, c, s = '', st = 'draft') => { setCls(c); setSection(s); setRevStatus(st); openTab(t); };
+  // Each review action changes the counts; Coverage reloads once when the admin goes back to it, not after every click.
+  const changed = () => { dirty.current = true; };
+  const loadFlagCount = useCallback(() => { bankAPI.flags({ status: 'open', page: 1, limit: 1 }).then(({ data }) => setFlagCount(data.total || 0)).catch(() => {}); }, []);
+  useEffect(() => { loadFlagCount(); }, [loadFlagCount]);
   const secs = cov[curClass]?.data?.sections.map(x => x.name) || [];
   const secsError = cov[curClass]?.error || (cov[curClass]?.notServed ? 'This series does not offer this class.' : '');
 
@@ -78,7 +87,7 @@ export default function QuestionBank() {
                   {series.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
-              {tab === 'build' && (
+              {(tab === 'build' || tab === 'review') && (
                 <div>
                   <label className="label" htmlFor="qb-class">Class</label>
                   <select id="qb-class" className="input select" value={curClass} onChange={e => { setCls(Number(e.target.value)); setSection(''); }}>
@@ -98,14 +107,18 @@ export default function QuestionBank() {
             {fallback && <div className="qb-note mb-16">The student app lists olympiad series only while the olympiad flag is on, so this screen is showing the built-in series list. Coverage and sections below still come from the server.</div>}
 
             <div className="qb-tabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'coverage'} className={`qb-tab ${tab === 'coverage' ? 'active' : ''}`} onClick={() => setTab('coverage')}>Coverage</button>
-              <button role="tab" aria-selected={tab === 'build'} className={`qb-tab ${tab === 'build' ? 'active' : ''}`} onClick={() => setTab('build')}>Build</button>
+              <button role="tab" aria-selected={tab === 'coverage'} className={`qb-tab ${tab === 'coverage' ? 'active' : ''}`} onClick={() => openTab('coverage')}>Coverage</button>
+              <button role="tab" aria-selected={tab === 'build'} className={`qb-tab ${tab === 'build' ? 'active' : ''}`} onClick={() => openTab('build')}>Build</button>
+              <button role="tab" aria-selected={tab === 'review'} className={`qb-tab ${tab === 'review' ? 'active' : ''}`} onClick={() => { setRevStatus('draft'); openTab('review'); }}>Review</button>
+              <button role="tab" aria-selected={tab === 'flags'} className={`qb-tab ${tab === 'flags' ? 'active' : ''}`} onClick={() => openTab('flags')}>Flags{flagCount > 0 && <span className="qb-tab-n">{flagCount}</span>}</button>
             </div>
 
             {tab === 'coverage' && <Coverage classes={cur.classes} cov={cov} onReload={refresh} onGo={go} />}
             {/* Kept mounted (hidden) so a running build's progress survives a change of tab. */}
             <BankBuild hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} sectionsError={secsError}
               section={secs.includes(section) ? section : ''} setSection={setSection} onBuilt={loadCoverage} onReview={(c, sec) => go('review', c, sec)} />
+            {tab === 'review' && <BankReview series={cur} cls={curClass} sections={secs} section={secs.includes(section) ? section : ''} setSection={setSection} initialStatus={revStatus} onChanged={changed} goFlags={() => openTab('flags')} />}
+            {tab === 'flags' && <BankFlags onChanged={() => { changed(); loadFlagCount(); }} goReview={(c, sec) => go('review', c, sec, 'suspended')} />}
           </>
         )}
       </div>
