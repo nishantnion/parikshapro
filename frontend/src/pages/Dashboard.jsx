@@ -5,7 +5,7 @@ import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
-import { examLabel, TEST_MODE_CAP, openExamState } from './shared';
+import { examLabel, difficultyText, TEST_MODE_CAP, openExamState } from './shared';
 import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
 import { roadmapSummary } from '../lib/roadmapModel';
@@ -501,7 +501,7 @@ export default function Dashboard() {
                     <div className="hm-row-main">
                       <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
                       <div className="hm-row-sub">
-                        {relative(s.scheduled_at) + ' · ' + s.difficulty}
+                        {relative(s.scheduled_at) + ' · ' + difficultyText(s)}
                       </div>
                     </div>
                     <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>

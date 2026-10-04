@@ -31,6 +31,10 @@ export const examBadgeStyle = (id) => {
 };
 // A marks figure for a student: at most two decimals, no float noise ("266.67999999" -> 266.68, "4.0" -> 4).
 export const num2 = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n) * 100) / 100 : n);
+// What goes where an exam's difficulty was shown. An olympiad paper has no difficulty (the server stores a
+// placeholder Medium), so it reads 'Class 7 · Level 1' from the row's own class_level and paper_variant.
+const levelLabel = (v) => (v ? String(v).replace(/^([a-z]+)(\d+)$/i, '$1 $2').replace(/^./, c => c.toUpperCase()) : '');
+export const difficultyText = (r) => (r && r.class_level != null ? ['Class ' + r.class_level, levelLabel(r.paper_variant)].filter(Boolean).join(' · ') : (r && r.difficulty) || '');
 export const examInitials = (name = '') => String(name).replace(/[^A-Za-z ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
 
 export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };

@@ -7,7 +7,7 @@ import {
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import ReportQuestion from '../components/ReportQuestion';
-import { num2 } from './shared';
+import { num2, difficultyText } from './shared';
 import { MULTI_LANGUAGE } from '../config';
 import '../styles/screens-result.css';
 
@@ -213,7 +213,7 @@ export default function Results({ attemptId }) {
           <PartyPopper size={28} className="rs-hero-glyph" aria-hidden="true" />
           <h1 className="rs-hero-title">Test complete</h1>
           <div className="rs-hero-sub">
-            {attempt.exam_name}{attempt.difficulty ? ` · ${attempt.difficulty}` : ''}
+            {attempt.exam_name}{difficultyText(attempt) ? ` · ${difficultyText(attempt)}` : ''}
           </div>
         </div>
 
