@@ -8,6 +8,7 @@ const {
   UserBadge, Referral, Subscription, Transaction, DeviceToken
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
+const { examName: catalogueName } = require('../config/examCatalogue');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { mailStatus } = require('../utils/email');
@@ -430,8 +431,7 @@ studyRouter.post('/ai-note', auth, async (req, res) => {
     const { topic, exam_category_id, language } = req.body;
     if (!topic) return res.status(400).json({ error: 'Topic required' });
 
-    const EXAM_NAMES = { jee: 'JEE Main', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC' };
-    const content = await generateStudyNote({ topic, examName: EXAM_NAMES[exam_category_id] || 'competitive exams', language: language || 'en' });
+    const content = await generateStudyNote({ topic, examName: catalogueName(exam_category_id) || 'competitive exams', language: language || 'en' });
 
     const note = await StudyNote.create({
       exam_category_id, topic,
@@ -454,8 +454,7 @@ tutorRouter.post('/chat', auth, async (req, res) => {
   try {
     const { messages } = req.body;
     if (!messages?.length) return res.status(400).json({ error: 'Messages required' });
-    const EXAM_NAMES = { jee: 'JEE Main', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS' };
-    const examName = EXAM_NAMES[(req.user.target_exams || [])[0]] || 'competitive exams';
+    const examName = catalogueName((req.user.target_exams || [])[0]) || 'competitive exams';
     const reply = await chatWithTutor({
       messages: messages.slice(-10),
       examName,

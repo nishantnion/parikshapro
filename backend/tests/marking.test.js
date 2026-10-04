@@ -49,3 +49,20 @@ test('without per-section marking every question uses the exam scheme', async ()
   assert.ok(paper.sections.every(s => s.questions.every(q => q.marks === 5 && q.negative === -1)));
   assert.strictEqual(paper.total_marks, 20);
 });
+
+// Fractional marks (CDS 0.83, UPPSC 1.33, RPSC 1.33) summed in floating point gave total_marks of 12.299999999999999 on a free
+// paper, which then reached max_score and the result screen. The total is rounded to 2 decimals, section by section.
+test('total_marks is rounded to two decimals for fractional-mark exams at free and paid size', async () => {
+  const { EXAMS, scaleSections } = require('../config/examCatalogue');
+  let unrounded = 0;
+  for (const id of ['cds_ima', 'cds_ota', 'rpsc_ras', 'uppsc_pcs', 'ibps']) for (const cap of [15, 25, 100]) {
+    const e = EXAMS[id], sections = scaleSections(e.sections, cap);
+    const paper = await generateExamPaper({ examName: e.name, difficulty: 'medium', markingScheme: e.marking, sections });
+    const expected = Math.round(sections.reduce((a, x) => a + x.count * (x.marking || e.marking).correct, 0) * 100) / 100;
+    assert.strictEqual(paper.total_marks, expected, `${id} at ${cap}`);
+    assert.strictEqual(paper.total_marks, Number(paper.total_marks.toFixed(2)), `${id} at ${cap}: no float noise`);
+    const raw = paper.sections.reduce((a, x) => a + x.questions.reduce((b, q) => b + q.marks, 0), 0);
+    if (raw !== Number(raw.toFixed(2))) unrounded++;
+  }
+  assert.ok(unrounded > 0, 'the sizes tried do hit float noise without rounding, so this test can fail');
+});

@@ -181,6 +181,11 @@ const runWithLimit = async (items, limit, fn) => {
 // exam-level scheme is the default for the rest.
 const markOf = (section, markingScheme) => section.marking || markingScheme;
 
+// Provider requests a section costs: one per chunk. /start reserves this many against the global daily AI ceiling.
+const round2 = (n) => Math.round(n * 100) / 100;
+const chunksFor = (count) => Math.ceil(count / QUESTIONS_PER_CHUNK);
+const chunkCalls = (sections) => sections.reduce((a, s) => a + chunksFor(s.count), 0);
+
 const generateExamPaper = async ({ examName, sections, difficulty, markingScheme, weakTopics = [], language = 'en' }) => {
   const totalQ = sections.reduce((a, s) => a + s.count, 0);
 
@@ -208,7 +213,7 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
   // single call is ~28k output tokens and takes minutes.
   const chunks = [];
   for (const s of sections) {
-    const parts = Math.ceil(s.count / QUESTIONS_PER_CHUNK);
+    const parts = chunksFor(s.count);
     for (let p = 0; p < parts; p++) {
       chunks.push({
         section: s.name,
@@ -290,7 +295,8 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
 
   const data = {
     exam_title: `${examName} Mock Test`,
-    total_marks: builtSections.reduce((a, s) => a + s.questions.reduce((b, q) => b + q.marks, 0), 0),
+    // Rounded section by section: 0.83 / 1.33 style marks sum to 12.299999999999999 in floating point, and this is max_score.
+    total_marks: round2(builtSections.reduce((a, s) => a + round2(s.questions.reduce((b, q) => b + q.marks, 0)), 0)),
     duration_minutes: 0, // the caller recomputes this from the exam config
     sections: builtSections,
   };
@@ -501,4 +507,4 @@ const getAIDifficulty = async (recentScores) => {
   return 'Easy';
 };
 
-module.exports = { generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };
+module.exports = { QUESTIONS_PER_CHUNK, chunkCalls, generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };

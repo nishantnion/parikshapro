@@ -4,7 +4,7 @@ const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionB
 const { body, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
-const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
+const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
@@ -55,49 +55,56 @@ const forCandidate = (examData) => ({
   })),
 });
 
-const EXAM_CONFIGS = {
-  // JEE Main — 90Q, 3 hours, +4/-1
-  jee: { name: 'JEE Main', sections: [{ name: 'Physics', count: 30 }, { name: 'Chemistry', count: 30 }, { name: 'Mathematics', count: 30 }], duration: 180, marking: { correct: 4, wrong: -1 } },
-  // JEE Advanced — Paper 1: 54Q, 3 hours, partial marking (+3 full, -1 wrong)
-  jee_adv: { name: 'JEE Advanced', sections: [{ name: 'Physics', count: 18 }, { name: 'Chemistry', count: 18 }, { name: 'Mathematics', count: 18 }], duration: 180, marking: { correct: 3, wrong: -1 } },
-  // NEET UG — 200Q (180 scored), 3h 20m, +4/-1
-  neet: { name: 'NEET UG', sections: [{ name: 'Physics', count: 45 }, { name: 'Chemistry', count: 45 }, { name: 'Botany', count: 45 }, { name: 'Zoology', count: 45 }], duration: 200, marking: { correct: 4, wrong: -1 } },
-  // UPSC CSE Prelims — GS Paper 1: 100Q 2h, CSAT: 80Q 2h (separate papers, combined here)
-  upsc: { name: 'UPSC CSE Prelims', sections: [{ name: 'General Studies', count: 100 }, { name: 'CSAT', count: 80 }], duration: 240, marking: { correct: 2, wrong: -0.67 } },
-  // IBPS PO Prelims — 100Q, 1 hour
-  ibps: { name: 'IBPS PO', sections: [{ name: 'English Language', count: 30 }, { name: 'Quantitative Aptitude', count: 35 }, { name: 'Reasoning Ability', count: 35 }], duration: 60, marking: { correct: 1, wrong: -0.25 } },
-  // SSC CGL Tier 1 — 100Q, 1 hour
-  ssc: { name: 'SSC CGL', sections: [{ name: 'General Intelligence & Reasoning', count: 25 }, { name: 'General Awareness', count: 25 }, { name: 'Quantitative Aptitude', count: 25 }, { name: 'English Comprehension', count: 25 }], duration: 60, marking: { correct: 2, wrong: -0.5 } },
-  // GATE CS — 65Q, 3 hours
-  gate: { name: 'GATE CS', sections: [{ name: 'General Aptitude', count: 10 }, { name: 'Engineering Mathematics', count: 10 }, { name: 'Core CS', count: 45 }], duration: 180, marking: { correct: 1, wrong: -0.33 } },
-  // NDA — two separate UPSC papers, each 2.5h: Maths 120Q x 2.5 = 300 marks, GAT 150Q x 4 = 600 marks.
-  // Wrong answer costs one third of THAT question's marks (so -0.83 in Maths, -1.33 in GAT),
-  // which is why marking sits on the section here and not on the exam.
-  nda: { name: 'NDA', sections: [{ name: 'Mathematics', count: 120, marking: { correct: 2.5, wrong: -0.83 } }, { name: 'General Ability Test', count: 150, marking: { correct: 4, wrong: -1.33 } }], duration: 300, marking: { correct: 2.5, wrong: -0.83 } },
-  // RRB NTPC CBT 1 — 100Q, 90 min
-  rrb: { name: 'RRB NTPC', sections: [{ name: 'Mathematics', count: 30 }, { name: 'General Intelligence & Reasoning', count: 30 }, { name: 'General Awareness', count: 40 }], duration: 90, marking: { correct: 1, wrong: -0.33 } },
-  // CAT — 66Q, 2 hours
-  cat: { name: 'CAT', sections: [{ name: 'Verbal Ability & RC', count: 24 }, { name: 'Data Interpretation & LR', count: 20 }, { name: 'Quantitative Aptitude', count: 22 }], duration: 120, marking: { correct: 3, wrong: -1 } },
-  // CUET UG — each subject paper is 50 compulsory MCQs in 60 min, +5 / -1 (NTA, since 2025).
-  // This mock stacks the three kinds of paper (Language, Domain, General Test): 150Q, 180 min.
-  cuet: { name: 'CUET UG', sections: [{ name: 'Language', count: 50 }, { name: 'Domain Subject', count: 50 }, { name: 'General Test', count: 50 }], duration: 180, marking: { correct: 5, wrong: -1 } },
+// The catalogue (config/examCatalogue.js) is the one list of exams: pattern, group and caveat. Same shape the
+// inline EXAM_CONFIGS had, so /start, /schedule and the paper builder read it unchanged.
+const { GROUPS, EXAMS: EXAM_CONFIGS, LEGACY_IDS, scaleSections } = require('../config/examCatalogue');
+
+// Which catalogue exams the app offers. A new exam needs its exam_categories row (rankings and mentors read that
+// table), and prod runs DB_SYNC=none, so the rows exist only once the founder has run
+// docs/migrations/2026-10-exam-catalogue.sql. Code deployed before that SQL must not 500 on /schedule, so:
+//   - a row exists and is active        -> offered (is_active = 0 hides it; that is the kill switch, legacy ids included)
+//   - no row, a new catalogue exam      -> not offered
+//   - no row, one of the legacy eleven  -> offered (they worked before there was any such check)
+// A failed read fails OPEN: the last list that loaded, else the legacy eleven, so the picker is never empty.
+// is_active is a nullable column with DEFAULT 1 (models/index.js), so NULL means "never switched off" and counts as active;
+// anything else is active only if it is true / 1. 60s cache (10s after a failure).
+let listed = { at: 0, ttl: 0, ids: null };
+const listedIds = async () => {
+  if (listed.ids && Date.now() - listed.at < listed.ttl) return listed.ids;
+  try {
+    const rows = await ExamCategory.findAll({ attributes: ['id', 'is_active'], raw: true });
+    const byId = new Map(rows.map(r => [r.id, r]));
+    const active = (r) => r.is_active === null || r.is_active === undefined || r.is_active === true || Number(r.is_active) === 1;
+    listed = { at: Date.now(), ttl: 60 * 1000, ids: new Set(Object.keys(EXAM_CONFIGS).filter(id => (byId.has(id) ? active(byId.get(id)) : LEGACY_IDS.includes(id)))) };
+  } catch (err) {
+    console.error('[exams] exam_categories read failed, keeping the last list (else legacy exams):', err.message);
+    listed = { at: Date.now(), ttl: 10 * 1000, ids: listed.ids || new Set(LEGACY_IDS) };
+  }
+  return listed.ids;
 };
 
 // ── GET CATEGORIES ────────────────────────────────────────────────────────────
 // Field names here must match what the UI reads (total_questions /
 // duration_minutes / marking_scheme) — a mismatch renders blank cards.
+// `group` is a GROUPS id; `groups` is the ordered headings (only groups that have a listed exam). `caveat` is the
+// honest limitation of the mock or null; `verified` is 'official' | 'secondary'.
 router.get('/categories', async (req, res) => {
-  const competitive = Object.entries(EXAM_CONFIGS).map(([id, cfg]) => ({
+  const ids = await listedIds();
+  const competitive = Object.entries(EXAM_CONFIGS).filter(([id]) => ids.has(id)).map(([id, cfg]) => ({
     id,
     name: cfg.name,
     family: 'competitive',
+    group: cfg.group,
     sections: cfg.sections,
     total_questions: cfg.sections.reduce((a, s) => a + s.count, 0),
     duration_minutes: cfg.duration,
     marking_scheme: cfg.marking,
+    caveat: cfg.caveat,
+    verified: cfg.verified,
   }));
+  const groups = GROUPS.filter(g => competitive.some(c => c.group === g.id));
   // Olympiad series exist only while the flag is on (docs/olympiad-design.md §6.1).
-  res.json({ categories: (await olympiadEnabled()) ? [...competitive, ...categoryEntries()] : competitive });
+  res.json({ categories: (await olympiadEnabled()) ? [...competitive, ...categoryEntries()] : competitive, groups });
 });
 
 // ── SCHEDULE EXAM ─────────────────────────────────────────────────────────────
@@ -117,7 +124,8 @@ router.post('/schedule', auth, [
 
     // With olympiad_enabled off, an olympiad series is indistinguishable from a category that does not exist.
     const series = (Object.prototype.hasOwnProperty.call(SERIES, exam_category_id) && (await olympiadEnabled())) ? SERIES[exam_category_id] : null;
-    const config = series ? { name: series.name } : EXAM_CONFIGS[exam_category_id];
+    // A catalogue exam is schedulable only once it is listed (its exam_categories row exists), same as /categories shows.
+    const config = series ? { name: series.name } : ((await listedIds()).has(exam_category_id) ? EXAM_CONFIGS[exam_category_id] : undefined);
     if (!config) return res.status(400).json({ error: 'Invalid exam category' });
 
     // Olympiad papers come from the reviewed bank (docs/olympiad-design.md §6.3): class and variant are
@@ -224,8 +232,14 @@ router.post('/:id/start', auth, async (req, res) => {
     // With the flag off this is the kill switch for NEW papers only (checked in the !generated branch
     // below): a paper that already exists is paid for, so a student mid-attempt can still resume it.
     const series = Object.prototype.hasOwnProperty.call(SERIES, scheduled.exam_category_id) ? SERIES[scheduled.exam_category_id] : null;
-    const config = series ? null : EXAM_CONFIGS[scheduled.exam_category_id];
-    if (!series && !config) return res.status(400).json({ error: 'Unknown exam category' });
+    const config = series ? null : (Object.prototype.hasOwnProperty.call(EXAM_CONFIGS, scheduled.exam_category_id) ? EXAM_CONFIGS[scheduled.exam_category_id] : null);
+    // Deliberately NOT checked against listedIds(): hiding an exam (is_active = 0) stops new schedules, but a paper already
+    // scheduled keeps working, and a paper already generated must always resume, even if its id were ever removed from the
+    // catalogue, so the config is only required when there is a paper to build.
+    if (!series && !config && !generated) return res.status(400).json({ error: 'Unknown exam category' });
+    // An old row or a manual edit can carry num_questions of 0 / NULL; scaling to 0 would build an empty paper and still charge a
+    // test credit, so fall back to this user's normal paper size before anything is reserved.
+    const paperSize = scheduled.num_questions >= 1 ? scheduled.num_questions : questionsFor(user);
 
     let assembled = null;
     if (!generated) {
@@ -271,7 +285,8 @@ router.post('/:id/start', auth, async (req, res) => {
       reservations.push({ scope: user.id, metric: 'papers', day: perUser.day });
 
       // One unit per PROVIDER CALL, not one per paper. generateExamPaper issues
-      // a call per chunk — one per section after scaling — plus one for
+      // a call per chunk (ceil(count / AI_CHUNK_SIZE) per section of the SCALED paper, so a
+      // 25-question single-section exam is 2, not 1) plus one for
       // getAIDifficulty on an AI-Based paper. Reserving 1 here undercounted by
       // 3-5x, so the free tier would be exhausted around reservation 130 and a
       // ceiling of 400 would never once trip.
@@ -279,7 +294,7 @@ router.post('/:id/start', auth, async (req, res) => {
       // Olympiad makes no AI call, so it must NOT draw on the global ceiling — it would eat the
       // budget live generation needs, for a paper that costs nothing.
       if (!series) {
-        const aiCalls = config.sections.length + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+        const aiCalls = chunkCalls(scaleSections(config.sections, paperSize)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
         const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
         if (!global.ok) {
           await release({ scope: user.id, metric: 'papers', day: perUser.day });
@@ -344,10 +359,8 @@ router.post('/:id/start', auth, async (req, res) => {
       });
 
       // Adjust sections for mini/half tests
-      const totalDesired = scheduled.num_questions;
       const totalDefault = config.sections.reduce((a, s) => a + s.count, 0);
-      const ratio = totalDesired < totalDefault ? totalDesired / totalDefault : 1;
-      const sections = config.sections.map(s => ({ ...s, count: Math.max(2, Math.round(s.count * ratio)) }));
+      const sections = scaleSections(config.sections, paperSize);
 
       await scheduled.update({ status: 'generating' });
 
