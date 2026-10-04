@@ -203,6 +203,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ct-sheet-close:active { background: var(--card-2); }
+.ct-sheet:focus { outline: none; }   /* focus lands on the sheet itself when it opens; the controls inside keep their own rings */
 .ct-sheet-list { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s2) 0 var(--s4); }
 .ct-sheet-row {
   width: 100%; min-height: 60px;

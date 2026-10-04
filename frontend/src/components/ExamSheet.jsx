@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { X, Check, Search, SearchX } from 'lucide-react';
 import { markingLine, matchesQuery } from '../lib/catalogue';
 import { examBadgeStyle, examInitials } from '../pages/shared';
@@ -43,11 +43,33 @@ export default function ExamSheet({ catalogue, selectedId, pinned, olympiadNote,
   // A chip that has since vanished (the olympiad flag went off while this was open) means All.
   const group = picked === OLY ? (olympiad.length ? OLY : 'all') : (picked === 'all' || groups.some(g => g.id === picked) ? picked : 'all');
 
+  const sheetRef = useRef(null);
+
+  // Focus goes into the sheet when it opens and back to what opened it when it closes. The search box
+  // itself is focused only with a mouse or keyboard: on a phone that would raise the keyboard over the
+  // list before anyone has asked to type.
   useEffect(() => {
-    const onKey = (ev) => { if (ev.key === 'Escape') onClose(); };
+    const opener = document.activeElement;
+    const fine = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
+    const input = sheetRef.current && sheetRef.current.querySelector('input[type="search"]');
+    if (fine && input) input.focus(); else if (sheetRef.current) sheetRef.current.focus();
+    return () => { if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus(); };
+  }, []);
+
+  // Escape clears the search first; a second Escape closes. Tab wraps inside the sheet.
+  useEffect(() => {
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') { if (q) setQ(''); else onClose(); return; }
+      if (ev.key !== 'Tab' || !sheetRef.current) return;
+      const items = [...sheetRef.current.querySelectorAll('button, input, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items[items.length - 1], at = document.activeElement;
+      if (ev.shiftKey && (at === first || at === sheetRef.current)) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && at === last) { ev.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, q]);
 
   const query = q.trim();
   const searching = query.length > 0;
@@ -70,7 +92,7 @@ export default function ExamSheet({ catalogue, selectedId, pinned, olympiadNote,
 
   return (
     <div className="ct-sheet-scrim" role="dialog" aria-modal="true" aria-label="Choose an exam" onClick={onClose}>
-      <div className="ct-sheet tall" onClick={e => e.stopPropagation()}>
+      <div className="ct-sheet tall" ref={sheetRef} tabIndex={-1} onClick={e => e.stopPropagation()}>
         <div className="ct-sheet-head">
           <div className="ct-sheet-title">Choose an exam</div>
           <button type="button" className="ct-sheet-close" aria-label="Close" onClick={onClose}><X size={22} /></button>
