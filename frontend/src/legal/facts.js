@@ -16,6 +16,9 @@ export const FREE_DAILY_CAP = 1;
 // plan.tests >= this is "no fixed total" (the Elite plan stores 9999): the real limit is its daily cap.
 export const UNCAPPED_TESTS = 1000;
 
+// 365 -> "1 year (365 days)"; anything else in days.
+export const validityText = (d) => (d % 365 === 0 ? `${d / 365} year${d === 365 ? '' : 's'} (${d} days)` : `${d} days`);
+
 export const LEGAL_LINKS = [
   { to: '/privacy', label: 'Privacy Policy' },
   { to: '/terms', label: 'Terms & Conditions' },

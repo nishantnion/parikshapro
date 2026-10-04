@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { paymentAPI } from '../api';
 import { PAYMENTS_LIVE } from '../config';
 import LegalPage from './LegalPage';
-import { FREE_TESTS, FREE_DAILY_CAP, UNCAPPED_TESTS, REFUND_WINDOW_DAYS, formatDate } from './facts';
+import { FREE_TESTS, FREE_DAILY_CAP, UNCAPPED_TESTS, REFUND_WINDOW_DAYS, formatDate, validityText } from './facts';
 import { BUSINESS as B } from './business';
 
 // Prices come from GET /api/payments/plans (backend/routes/payments.js PLANS) — the same
@@ -26,7 +26,6 @@ const writeCache = (data) => { try { localStorage.setItem(CACHE_KEY, JSON.string
 const valid = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
 
 const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
-const validityText = (d) => (d % 365 === 0 ? `${d / 365} year${d === 365 ? '' : 's'} (${d} days)` : `${d} days`);
 
 const REFUND_SHORT = (
   <>
