@@ -51,6 +51,7 @@ const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'));
 const Intro            = lazy(() => import('./pages/Intro'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
+const QuestionBank  = lazy(() => import('./pages/admin/QuestionBank'));
 
 const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
 const Register       = lazy(() => import('./pages/Auth').then(m => ({ default: m.Register })));
@@ -172,6 +173,9 @@ export default function AppRoutes() {
         {/* Admin is the one thing still excluded from the APK, and for a
             different reason: it was a static import, so every student was
             downloading seven admin tabs and their chart library. */}
+        {!IS_NATIVE && (
+          <Route path="/admin/question-bank" element={<ProtectedRoute><AdminRoute><Shell><QuestionBank /></Shell></AdminRoute></ProtectedRoute>} />
+        )}
         {!IS_NATIVE && (
           <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
         )}

@@ -29,7 +29,10 @@ export default function Admin() {
           <div className="page-title">🛡️ ADMIN PANEL</div>
           <div className="page-sub">ParikshaPro Management Console</div>
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={() => navigate('/dashboard')}>← Back to App</button>
+        <div className="flex gap-8">
+          <button className="btn btn-primary btn-sm" onClick={() => navigate('/admin/question-bank')}>📚 Question bank</button>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/dashboard')}>← Back to App</button>
+        </div>
       </div>
 
       <div className="tabs mb-24" style={{ flexWrap: 'wrap' }}>
