@@ -383,6 +383,12 @@ export default function Dashboard() {
     } catch (err) {
       toast.dismiss(toastId);
       toast.error(err.response?.data?.error || 'Could not start this test.');
+      // An olympiad paper whose bank is not ready cannot be started, and the row would sit here as
+      // a Start button that always fails. Drop it, as the Generating screen does, and reload.
+      if (err.response?.status === 409 && err.response?.data?.reason === 'bank_not_ready') {
+        try { await examAPI.deleteScheduled(id); } catch { /* the reload below shows what is left */ }
+        load();
+      }
       setStarting(null);
     }
   };
