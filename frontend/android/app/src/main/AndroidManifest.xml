@@ -22,6 +22,35 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Verified App Links: an https link to the production site opens
+                 in the app when it is installed, in the browser otherwise.
+                 Android checks https://HOST/.well-known/assetlinks.json against
+                 this APK's signing certificate (docs/android-app-links.md).
+                 Only the screens the app has are listed. The public legal pages
+                 and the API are left out on purpose, so they stay in the
+                 browser. Keep the host list and path list in step with
+                 APP_LINK_HOSTS and APP_LINK_ROUTES in src/lib/deepLink.js. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="parikshapro.vercel.app" />
+                <data android:path="/" />
+                <data android:pathPrefix="/dashboard" />
+                <data android:pathPrefix="/results" />
+                <data android:pathPrefix="/my-tests" />
+                <data android:pathPrefix="/schedule" />
+                <data android:pathPrefix="/test-instructions" />
+                <data android:pathPrefix="/verify-email" />
+                <data android:pathPrefix="/notifications" />
+                <data android:pathPrefix="/rankings" />
+                <data android:pathPrefix="/roadmap" />
+                <data android:pathPrefix="/study" />
+                <data android:pathPrefix="/mentors" />
+                <data android:pathPrefix="/forum" />
+            </intent-filter>
+
         </activity>
 
         <provider
