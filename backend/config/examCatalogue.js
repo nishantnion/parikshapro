@@ -29,8 +29,8 @@ const GROUP_STYLE = {
   research: { icon: '🔬', color: '#06b6d4' },
 };
 
-// The eleven exams that existed before the catalogue. They are always offered, with or without an
-// exam_categories row (that is the fail-open in routes/exams.js), and keep their ids and meaning.
+// The eleven exams that existed before the catalogue. They are offered with or without an exam_categories row (the fail-open
+// in routes/exams.js; only an explicit is_active = 0 hides one), and keep their ids and meaning.
 const LEGACY_IDS = ['jee', 'jee_adv', 'neet', 'upsc', 'ibps', 'ssc', 'gate', 'nda', 'rrb', 'cat', 'cuet'];
 
 // Card presentation the seed already had for them. Every other exam falls back to its group's style and an

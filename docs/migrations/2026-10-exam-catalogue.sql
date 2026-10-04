@@ -3,8 +3,16 @@
 -- catalogue and regenerate. Production runs DB_SYNC=none, so this is applied by hand: staging TiDB first.
 --
 -- ORDER: any time. Data only, no schema change. It is safe to deploy the code BEFORE this file: until a row exists the
--- app simply does not list that exam (routes/exams.js reads exam_categories, 60s cache) and the eleven existing
--- exams are unaffected. The new exams appear within a minute of running it, with no redeploy.
+-- app simply does not list that exam (routes/exams.js reads exam_categories, 60s cache). The new exams appear within a
+-- minute of running it, with no redeploy.
+--
+-- WHAT THIS GATES: only the 72 NEW exams. The corrected patterns of the 11 existing exams (JEE Main 75Q, JEE Advanced 48Q,
+-- NEET 180 min, IBPS PO fractional section marks, UPSC CSAT 2.5/-0.83, CAT 68Q, RRB NTPC section order, ...) are read from the
+-- code, so they go live on the CODE DEPLOY, whether or not this SQL has been run. This file only brings the stored rows in
+-- line (rankings and mentors read them).
+--
+-- is_active = 0 on a row hides that exam from the picker and from scheduling, legacy ids included. A legacy id with NO row is
+-- still offered. Papers already scheduled or generated keep working when an exam is hidden.
 --
 -- Idempotent. Re-running refreshes name, sections_config, total_questions, duration_minutes and marking_scheme from the
 -- catalogue and leaves name_hi, icon, color, subject and is_active alone - so an exam hidden with
