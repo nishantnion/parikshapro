@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, X, UsersRound, WifiOff, CircleAlert, Clock, Check, LoaderCircle, Languages, Award } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { mentorAPI } from '../api';
-import { EXAM_LABELS } from './shared';
+import { examLabel } from './shared';
+import { useCatalogue } from '../lib/catalogue';
 import '../styles/screens-home.css';
 import '../styles/screens-mentor.css';
 
@@ -17,7 +18,6 @@ import '../styles/screens-mentor.css';
 // error with retry, offline.
 
 const MIN = 10, MAX = 500, MAX_PENDING = 3;
-const examLabel = (id) => EXAM_LABELS[id] || String(id).toUpperCase();
 const STATUS_LABEL = { pending: 'Request sent', accepted: 'Accepted', declined: 'Not taken up', completed: 'Completed' };
 
 const useOnline = () => {
@@ -160,6 +160,7 @@ function MentorSheet({ mentor, mine, pendingCount, online, onClose, onSent }) {
 
 export default function Mentors() {
   const navigate = useNavigate();
+  useCatalogue();
   const online = useOnline();
   const [mentors, setMentors] = useState([]);
   const [mine, setMine] = useState([]);

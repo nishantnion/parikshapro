@@ -4,7 +4,8 @@ import { ChevronRight, Plus, WifiOff, CircleAlert, RefreshCw, ClipboardList, Loa
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
-import { EXAM_LABELS } from './shared';
+import { examLabel } from './shared';
+import { useCatalogue } from '../lib/catalogue';
 import '../styles/screens-home.css';
 
 // Tests (design-system-v2 section 11).
@@ -15,8 +16,6 @@ import '../styles/screens-home.css';
 // exam instead, server-side through the endpoint's exam_id parameter.
 
 const PAGE_SIZE = 20;
-
-const examLabel = (id) => EXAM_LABELS[id] || (id ? String(id).toUpperCase() : 'Exam');
 
 const dayLabel = (iso) => {
   if (!iso) return '';
@@ -56,6 +55,7 @@ function ListSkeleton() {
 
 export default function MyTests() {
   const navigate = useNavigate();
+  useCatalogue();
   const { user } = useAuth();
   const online = useOnline();
   const [filter, setFilter] = useState('all');
