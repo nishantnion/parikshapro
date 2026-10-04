@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.parikshapro.app",
+      "sha256_cert_fingerprints": [
+        "1A:CF:03:5B:19:A8:88:C6:91:A0:0B:01:76:BC:F3:0A:2C:75:37:0E:5E:98:D3:03:72:9B:5C:72:45:D6:3B:9D"
+      ]
+    }
+  }
+]
