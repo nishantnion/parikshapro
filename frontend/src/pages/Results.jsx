@@ -2,10 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ChevronLeft, PartyPopper, Users, Clock, Check, AlertTriangle,
-  Sparkles, RotateCcw, WifiOff, CircleAlert, CircleX, Minus,
+  Sparkles, RotateCcw, WifiOff, CircleAlert, CircleX, Minus, Flag,
 } from 'lucide-react';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
+import ReportQuestion from '../components/ReportQuestion';
+import { num2 } from './shared';
 import { MULTI_LANGUAGE } from '../config';
 import '../styles/screens-result.css';
 
@@ -88,6 +90,7 @@ export default function Results({ attemptId }) {
   const [reviewLang, setReviewLang] = useState('en');
   const [translating, setTranslating] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [reported, setReported] = useState({});      // bank_id -> true, for questions reported from this screen
 
   const load = () => {
     setStatus('loading');
@@ -192,6 +195,9 @@ export default function Results({ attemptId }) {
     return { q, section: s, number: n, key: `${si}-${qi}`, answer: answers.find(a => a.questionId === q.id) };
   }));
   const visible = showAll ? questions : questions.slice(0, 10);
+  // A paper assembled from the reviewed question bank (the School Olympiads). The results payload has
+  // no `source` field; the bank id on each question (and the class on the attempt) is what marks it.
+  const fromBank = attempt.class_level != null || questions.some(x => x.q.bank_id);
 
   return (
     <div className="rs">
@@ -211,7 +217,7 @@ export default function Results({ attemptId }) {
           </div>
         </div>
 
-        <ScoreRing pct={pct} score={Math.round(attempt.score || 0)} max={attempt.max_score} />
+        <ScoreRing pct={pct} score={num2(attempt.score || 0)} max={num2(attempt.max_score)} />
         {/* The ring, Home and the leaderboard all use the score percentage, so this
             must too. It used to print correct-of-attempted here and called it
             "accuracy": the same test read 100% on this screen and 89% everywhere
@@ -288,13 +294,16 @@ export default function Results({ attemptId }) {
         )}
 
         <div className="rs-actions">
-          <button type="button" className="rs-btn rs-btn-primary" onClick={() => navigate(`/results/${id}/analysis`)}>
-            <Sparkles size={18} aria-hidden="true" /> View AI analysis
-          </button>
+          {/* The analysis is an LLM call, and the server refuses it for bank papers (400). */}
+          {!fromBank && (
+            <button type="button" className="rs-btn rs-btn-primary" onClick={() => navigate(`/results/${id}/analysis`)}>
+              <Sparkles size={18} aria-hidden="true" /> View AI analysis
+            </button>
+          )}
           <button
             type="button"
-            className="rs-btn rs-btn-ghost"
-            onClick={() => navigate('/schedule', { state: { exam_category_id: attempt.exam_category_id, difficulty: attempt.difficulty } })}
+            className={`rs-btn ${fromBank ? 'rs-btn-primary' : 'rs-btn-ghost'}`}
+            onClick={() => navigate('/schedule', { state: { exam_category_id: attempt.exam_category_id, difficulty: attempt.difficulty, class_level: attempt.class_level, paper_variant: attempt.paper_variant } })}
           >
             <RotateCcw size={18} aria-hidden="true" /> Retake similar test
           </button>
@@ -314,6 +323,13 @@ export default function Results({ attemptId }) {
             </div>
           )}
         </div>
+
+        {fromBank && questions.length > 0 && (
+          <div className="rs-note" style={{ marginBottom: 12 }}>
+            <Flag size={18} aria-hidden="true" />
+            Found a wrong answer or a typo? Use Report this question under it. Reported questions are reviewed.
+          </div>
+        )}
 
         {!online && (
           <div className="rs-note" role="status" style={{ marginBottom: 12 }}>
@@ -366,6 +382,15 @@ export default function Results({ attemptId }) {
                       <div className="rs-why-l">Why</div>
                       <p>{solution}</p>
                     </div>
+                  )}
+
+                  {fromBank && q.bank_id && (
+                    <ReportQuestion
+                      attemptId={id}
+                      bankId={q.bank_id}
+                      done={!!reported[q.bank_id]}
+                      onDone={(b) => setReported(r => ({ ...r, [b]: true }))}
+                    />
                   )}
                 </article>
               );
