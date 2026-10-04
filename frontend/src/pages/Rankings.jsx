@@ -146,7 +146,9 @@ export default function Rankings() {
       .catch(err => {
         if (mine !== seq.current) return;
         setOfflineFail(!err.response && navigator.onLine === false);
-        setNoBoard(err.response?.status === 400);
+        // Only the server's "Unknown exam" means there is no board for this id. Another 400 (a state
+        // scope with no state saved, say) keeps the ordinary error and its Retry.
+        setNoBoard(err.response?.status === 400 && /unknown exam/i.test(String(err.response?.data?.error || '')));
         setStatus('error');
       });
   }, [exam, scope, needState]);
