@@ -155,6 +155,22 @@ test('categories: a new exam appears once its row exists and is active, with gro
   } finally { app.close(); }
 });
 
+test('is_active = 0 hides a legacy exam too; a missing row does not; NULL counts as active', async () => {
+  const app = await boot(async () => [{ id: 'jee', is_active: 0 }, { id: 'neet', is_active: false }, { id: 'ibps', is_active: '0' }, { id: 'bitsat', is_active: null }, { id: 'kcet', is_active: 1 }]);
+  try {
+    const { categories } = await app.categories();
+    const ids = categories.map(c => c.id);
+    for (const hidden of ['jee', 'neet', 'ibps']) assert.ok(!ids.includes(hidden), `${hidden} is switched off`);
+    for (const legacyNoRow of ['jee_adv', 'upsc', 'ssc', 'gate', 'nda', 'rrb', 'cat', 'cuet']) assert.ok(ids.includes(legacyNoRow), `${legacyNoRow} has no row, so it is still offered`);
+    assert.ok(ids.includes('bitsat'), 'NULL is_active (column default is 1) is active');
+    assert.ok(ids.includes('kcet'));
+    assert.strictEqual((await app.schedule('jee')).status, 400);
+    assert.strictEqual((await app.schedule('neet')).json.error, 'Invalid exam category');
+    assert.strictEqual((await app.schedule('cat')).status, 201);
+    assert.strictEqual((await app.schedule('bitsat')).status, 201);
+  } finally { app.close(); }
+});
+
 test('schedule: an unlisted catalogue exam is a 400, a listed or legacy one is accepted', async () => {
   const app = await boot(async () => [{ id: 'bitsat', is_active: 1 }]);
   try {

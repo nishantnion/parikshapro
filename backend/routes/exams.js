@@ -61,16 +61,21 @@ const { GROUPS, EXAMS: EXAM_CONFIGS, LEGACY_IDS } = require('../config/examCatal
 
 // Which catalogue exams the app offers. A new exam needs its exam_categories row (rankings and mentors read that
 // table), and prod runs DB_SYNC=none, so the rows exist only once the founder has run
-// docs/migrations/2026-10-exam-catalogue.sql. Code deployed before that SQL must not 500 on /schedule, so an exam
-// is offered only once its row exists and is active. The eleven legacy ids are always offered, and a failed read
-// fails OPEN: the last list that loaded, else the legacy eleven, so the picker is never empty. 60s cache (10s after a failure).
+// docs/migrations/2026-10-exam-catalogue.sql. Code deployed before that SQL must not 500 on /schedule, so:
+//   - a row exists and is active        -> offered (is_active = 0 hides it; that is the kill switch, legacy ids included)
+//   - no row, a new catalogue exam      -> not offered
+//   - no row, one of the legacy eleven  -> offered (they worked before there was any such check)
+// A failed read fails OPEN: the last list that loaded, else the legacy eleven, so the picker is never empty.
+// is_active is a nullable column with DEFAULT 1 (models/index.js), so NULL means "never switched off" and counts as active;
+// anything else is active only if it is true / 1. 60s cache (10s after a failure).
 let listed = { at: 0, ttl: 0, ids: null };
 const listedIds = async () => {
   if (listed.ids && Date.now() - listed.at < listed.ttl) return listed.ids;
   try {
     const rows = await ExamCategory.findAll({ attributes: ['id', 'is_active'], raw: true });
-    const have = new Set(rows.filter(r => r.is_active !== false && r.is_active !== 0).map(r => r.id));
-    listed = { at: Date.now(), ttl: 60 * 1000, ids: new Set(Object.keys(EXAM_CONFIGS).filter(id => LEGACY_IDS.includes(id) || have.has(id))) };
+    const byId = new Map(rows.map(r => [r.id, r]));
+    const active = (r) => r.is_active === null || r.is_active === undefined || r.is_active === true || Number(r.is_active) === 1;
+    listed = { at: Date.now(), ttl: 60 * 1000, ids: new Set(Object.keys(EXAM_CONFIGS).filter(id => (byId.has(id) ? active(byId.get(id)) : LEGACY_IDS.includes(id)))) };
   } catch (err) {
     console.error('[exams] exam_categories read failed, keeping the last list (else legacy exams):', err.message);
     listed = { at: Date.now(), ttl: 10 * 1000, ids: listed.ids || new Set(LEGACY_IDS) };
@@ -227,8 +232,11 @@ router.post('/:id/start', auth, async (req, res) => {
     // With the flag off this is the kill switch for NEW papers only (checked in the !generated branch
     // below): a paper that already exists is paid for, so a student mid-attempt can still resume it.
     const series = Object.prototype.hasOwnProperty.call(SERIES, scheduled.exam_category_id) ? SERIES[scheduled.exam_category_id] : null;
-    const config = series ? null : EXAM_CONFIGS[scheduled.exam_category_id];
-    if (!series && !config) return res.status(400).json({ error: 'Unknown exam category' });
+    const config = series ? null : (Object.prototype.hasOwnProperty.call(EXAM_CONFIGS, scheduled.exam_category_id) ? EXAM_CONFIGS[scheduled.exam_category_id] : null);
+    // Deliberately NOT checked against listedIds(): hiding an exam (is_active = 0) stops new schedules, but a paper already
+    // scheduled keeps working, and a paper already generated must always resume, even if its id were ever removed from the
+    // catalogue, so the config is only required when there is a paper to build.
+    if (!series && !config && !generated) return res.status(400).json({ error: 'Unknown exam category' });
 
     let assembled = null;
     if (!generated) {
