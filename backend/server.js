@@ -134,7 +134,10 @@ const paymentRoutes = require('./routes/payments');
 const { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter } = require('./routes/misc');
 const { mentorRouter, mentorAdminRouter } = require('./routes/mentors');
 
+const { adminRouter: olympiadAdmin, studentRouter: olympiadStudent } = require('./routes/olympiad');
+
 app.use('/api/auth', authRoutes);
+app.use('/api/exams', olympiadStudent); // /olympiad/spec and /attempts/:id/flag; mounted first, shares no path with examRoutes
 app.use('/api/exams', examRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/user', userRouter);
@@ -146,6 +149,7 @@ app.use('/api/admin', adminRouter);
 app.use('/api/rankings', require('./routes/rankings').router);
 app.use('/api/mentors', mentorRouter);
 app.use('/api/admin', mentorAdminRouter);
+app.use('/api/admin', olympiadAdmin); // question bank: build, review, flags
 
 // ── HEALTH CHECK ──────────────────────────────────────────────────────────────
 // Also the keep-alive target for the uptime pinger, so keep it cheap (no DB hit).
@@ -237,12 +241,12 @@ const startServer = async () => {
     // it never throws, and it gives up after 5s rather than letting a wedged
     // driver hold the process before app.listen. A backend that will not start
     // is a worse outage than the one missing feature it would have warned about.
-    const checkTable = async (name) => {
+    const checkTable = async (name, attributes = ['id']) => {
       try {
         const model = require('./models')[name];
         if (!model || typeof model.findOne !== 'function') return;
         await Promise.race([
-          model.findOne({ attributes: ['id'], limit: 1 }),
+          model.findOne({ attributes, limit: 1 }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('timed out after 5s')), 5000)),
         ]);
       } catch (err) {
@@ -254,6 +258,13 @@ const startServer = async () => {
       }
     };
     await checkTable('UsageCounter');
+    // Olympiad: two new tables, plus columns added to tables that every exam route reads
+    // (docs/migrations/2026-10-olympiad.sql — apply BEFORE deploying this code).
+    await checkTable('QuestionBank');
+    await checkTable('QuestionFlag');
+    await checkTable('ScheduledExam', ['class_level', 'paper_variant']);
+    await checkTable('ExamAttempt', ['class_level', 'paper_variant']);
+    await checkTable('GeneratedExam', ['source']);
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
     // Off by default on a sleeping test instance (ENABLE_CRON=false) so it

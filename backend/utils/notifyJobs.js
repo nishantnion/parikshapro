@@ -11,6 +11,8 @@ const { Op, literal } = require('sequelize');
 const { User, ScheduledExam, GeneratedExam, ExamAttempt, Notification } = require('../models');
 const { notify, notifyMany } = require('./notify');
 const { sendMail, emailTemplates } = require('./email');
+const { SERIES } = require('./olympiad');
+const { olympiadEnabled } = require('./settings');
 
 const MIN = 60000, HOUR = 60 * MIN;
 const MAX_PAPER_MS = 6 * HOUR;       // no paper runs longer; bounds every attempt query
@@ -24,7 +26,9 @@ const REMINDERS = [
   { key: '24h', ms: 24 * HOUR }, { key: '1h', ms: HOUR }, { key: '30m', ms: 30 * MIN },
   { key: '15m', ms: 15 * MIN }, { key: '1m', ms: MIN },
 ];
-const EXAM_NAMES = { jee: 'JEE Main', jee_adv: 'JEE Advanced', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC', cat: 'CAT', cuet: 'CUET UG' };
+const EXAM_NAMES = { jee: 'JEE Main', jee_adv: 'JEE Advanced', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC', cat: 'CAT', cuet: 'CUET UG', ...Object.fromEntries(Object.entries(SERIES).map(([id, s]) => [id, s.name])) };
+// While olympiad_enabled is off /start refuses a NEW olympiad paper, so a reminder to go and start one would open an error.
+const isOlympiad = (id) => Object.prototype.hasOwnProperty.call(SERIES, id);
 
 // Server timezone is UTC on the host; students read IST.
 const ist = (d, o) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...o });
@@ -42,7 +46,7 @@ const serial = (job) => { const p = chain.then(job); chain = p.catch(() => {}); 
 const openAttempts = async (where) => {
   const attempts = await ExamAttempt.findAll({
     where: { status: 'in_progress', started_at: { [Op.gte]: new Date(Date.now() - MAX_PAPER_MS) }, ...where },
-    attributes: ['id', 'user_id', 'exam_name', 'started_at', 'updated_at', 'generated_exam_id'], limit: 1000,
+    attributes: ['id', 'user_id', 'exam_name', 'exam_category_id', 'started_at', 'updated_at', 'generated_exam_id'], limit: 1000,
   });
   if (!attempts.length) return [];
   const gens = await GeneratedExam.findAll({ where: { id: [...new Set(attempts.map(a => a.generated_exam_id))] }, attributes: ['id', 'scheduled_exam_id', [literal("JSON_EXTRACT(exam_data, '$.duration_minutes')"), 'duration']], raw: true });
@@ -51,7 +55,7 @@ const openAttempts = async (where) => {
     const g = byId[a.generated_exam_id] || {};
     const dur = Number(g.duration);
     const started = new Date(a.started_at).getTime();
-    return { id: a.id, user_id: a.user_id, exam_name: a.exam_name, scheduled_exam_id: g.scheduled_exam_id, started, active_at: new Date(a.updated_at).getTime(), ends: dur > 0 ? started + dur * MIN : null, live_until: started + (dur > 0 ? dur * MIN : UNKNOWN_PAPER_MS) };
+    return { id: a.id, user_id: a.user_id, exam_name: a.exam_name, exam_category_id: a.exam_category_id, scheduled_exam_id: g.scheduled_exam_id, started, active_at: new Date(a.updated_at).getTime(), ends: dur > 0 ? started + dur * MIN : null, live_until: started + (dur > 0 ? dur * MIN : UNKNOWN_PAPER_MS) };
   });
 };
 
@@ -87,7 +91,8 @@ const pickTier = (exam, now) => {
 
 const sendReminders = (exams) => serial(async () => {
   const now = Date.now();
-  const due = exams.map(e => ({ e, tier: pickTier(e, now) })).filter(x => x.tier);
+  const olyOn = await olympiadEnabled();
+  const due = exams.filter(e => olyOn || !isOlympiad(e.exam_category_id)).map(e => ({ e, tier: pickTier(e, now) })).filter(x => x.tier);
   if (!due.length) return 0;
   const userIds = [...new Set(due.map(x => x.e.user_id))];
   const [live, prior] = await Promise.all([
@@ -149,7 +154,8 @@ const runReminders = async () => {
 // row carrying its attempt_id.
 const runUnfinishedNudge = () => serial(async () => {
   const now = Date.now();
-  const open = (await openAttempts({})).filter(a => a.live_until > now);
+  const olyOn = await olympiadEnabled();
+  const open = (await openAttempts({})).filter(a => a.live_until > now && (olyOn || !isOlympiad(a.exam_category_id)));
   if (!open.length) return 0;
   const byUser = {};
   open.forEach(a => { (byUser[a.user_id] = byUser[a.user_id] || []).push(a); });

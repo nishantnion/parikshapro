@@ -61,6 +61,9 @@ const ScheduledExam = sequelize.define('ScheduledExam', {
   difficulty: { type: DataTypes.ENUM('Easy', 'Medium', 'Hard', 'AI-Based'), defaultValue: 'Medium' },
   num_questions: { type: DataTypes.INTEGER, defaultValue: 0 },
   language: { type: DataTypes.ENUM('en', 'hi'), defaultValue: 'en' },
+  // Olympiad only (docs/olympiad-design.md §5.3); NULL for every other exam.
+  class_level: { type: DataTypes.TINYINT, allowNull: true },
+  paper_variant: { type: DataTypes.STRING(30), allowNull: true },
   scheduled_at: { type: DataTypes.DATE, allowNull: false },
   status: { type: DataTypes.ENUM('pending', 'generating', 'active', 'completed', 'expired'), defaultValue: 'pending' },
   generated_at: { type: DataTypes.DATE, defaultValue: null },
@@ -74,6 +77,8 @@ const GeneratedExam = sequelize.define('GeneratedExam', {
   exam_data: { type: DataTypes.JSON, allowNull: false },
   total_marks: { type: DataTypes.INTEGER },
   total_questions: { type: DataTypes.INTEGER },
+  // 'ai' = live-generated, 'bank' = assembled from approved question_bank rows
+  source: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'ai' },
 }, { tableName: 'generated_exams' });
 
 // ── EXAM ATTEMPT ──────────────────────────────────────────────────────────────
@@ -84,6 +89,8 @@ const ExamAttempt = sequelize.define('ExamAttempt', {
   exam_category_id: { type: DataTypes.STRING(30) },
   exam_name: { type: DataTypes.STRING(100) },
   difficulty: { type: DataTypes.STRING(20) },
+  class_level: { type: DataTypes.TINYINT, allowNull: true },
+  paper_variant: { type: DataTypes.STRING(30), allowNull: true },
   started_at: { type: DataTypes.DATE },
   submitted_at: { type: DataTypes.DATE },
   answers: { type: DataTypes.JSON },
@@ -272,6 +279,66 @@ const DeviceToken = sequelize.define('DeviceToken', {
   ],
 });
 
+// ── QUESTION BANK ─────────────────────────────────────────────────────────────
+// Human-reviewed olympiad questions (docs/olympiad-design.md §5.1). THE RULE:
+// a row is served to a student only while review_status = 'approved'. AI writes
+// drafts offline; an admin approving one is the only thing that makes it servable.
+const QuestionBank = sequelize.define('QuestionBank', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  series_id: { type: DataTypes.STRING(30), allowNull: false },
+  class_level: { type: DataTypes.TINYINT, allowNull: false },
+  variant: { type: DataTypes.STRING(30), allowNull: false, defaultValue: 'level1' },
+  section_name: { type: DataTypes.STRING(80), allowNull: false },
+  language: { type: DataTypes.STRING(5), allowNull: false, defaultValue: 'en' },
+  q_type: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'MCQ' },
+  topic: { type: DataTypes.STRING(120), defaultValue: null },
+  question: { type: DataTypes.TEXT, allowNull: false },
+  question_hi: { type: DataTypes.TEXT, defaultValue: null },
+  options: { type: DataTypes.JSON, defaultValue: null },
+  options_hi: { type: DataTypes.JSON, defaultValue: null },
+  correct: { type: DataTypes.STRING(16), allowNull: false },
+  solution: { type: DataTypes.TEXT, defaultValue: null },
+  solution_hi: { type: DataTypes.TEXT, defaultValue: null },
+  marks: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 1 },
+  // Signed, like marking_scheme.wrong: 0 or a negative number. The scoring loop does score += q.negative.
+  negative: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
+  review_status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'draft' }, // draft|approved|rejected|suspended
+  reviewed_by: { type: DataTypes.UUID, defaultValue: null },
+  reviewed_at: { type: DataTypes.DATE, defaultValue: null },
+  reject_reason: { type: DataTypes.STRING(255), defaultValue: null },
+  source_model: { type: DataTypes.STRING(50), defaultValue: null },
+  verifier_ok: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  content_hash: { type: DataTypes.STRING(64), allowNull: false },
+  times_served: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  flag_count: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+}, {
+  tableName: 'question_bank',
+  indexes: [
+    { unique: true, name: 'uq_bank_hash', fields: ['content_hash'] },
+    { name: 'ix_bank_pick', fields: ['series_id', 'class_level', 'variant', 'section_name', 'review_status', 'language'] },
+    { name: 'ix_bank_review', fields: ['series_id', 'class_level', 'review_status'] },
+  ],
+});
+
+// ── QUESTION FLAG ─────────────────────────────────────────────────────────────
+// One flag per (question, user) — the unique index is what stops one annoyed
+// user suspending a good question alone.
+const QuestionFlag = sequelize.define('QuestionFlag', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  bank_question_id: { type: DataTypes.UUID, allowNull: false },
+  user_id: { type: DataTypes.UUID, allowNull: false },
+  attempt_id: { type: DataTypes.UUID, defaultValue: null },
+  reason: { type: DataTypes.STRING(30), allowNull: false },
+  note: { type: DataTypes.STRING(500), defaultValue: null },
+  status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'open' }, // open|upheld|dismissed
+}, {
+  tableName: 'question_flags',
+  indexes: [
+    { unique: true, name: 'uq_flag_once', fields: ['bank_question_id', 'user_id'] },
+    { name: 'ix_flag_open', fields: ['status', 'created_at'] },
+  ],
+});
+
 // ── FORUM VOTE ────────────────────────────────────────────────────────────────
 const ForumVote = sequelize.define('ForumVote', {
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -375,4 +442,5 @@ module.exports = {
   UsageCounter,
   AppSetting,
   DeviceToken,
-  Mentor, MentorRequest};
+  Mentor, MentorRequest,
+  QuestionBank, QuestionFlag };
