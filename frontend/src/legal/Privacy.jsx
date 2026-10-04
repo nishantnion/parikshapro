@@ -31,7 +31,7 @@ const sections = [
           <li>Your name and email address.</li>
           <li>A password. We store only a one-way hash of it, never the password itself.</li>
           <li>The exams you want to prepare for, and your preferred language.</li>
-          <li>A referral code, if you were referred, so both of you get the bonus tests.</li>
+          <li>A referral code, if you were referred, so the referral bonus can be credited.</li>
         </ul>
         <h3>Optional, in your profile</h3>
         <ul>
@@ -48,7 +48,7 @@ const sections = [
         <h3>On your phone</h3>
         <ul>
           <li>In the Android app, a push-notification token for your device (and the platform it is on), so we can send you reminders and tell you when a paper is ready.</li>
-          <li>Sign-in tokens and a few settings (for example, whether you have seen the intro) are stored in your browser or app storage. We do not use advertising cookies or analytics trackers.</li>
+          <li>Sign-in tokens and a few settings (for example, whether you have seen the intro) are stored in your browser or app storage. We do not add advertising or analytics trackers of our own. Razorpay&rsquo;s checkout and Google Fonts are loaded from their servers (see below).</li>
         </ul>
         <h3>If you pay</h3>
         <ul>
@@ -57,7 +57,7 @@ const sections = [
           <li>We do not ask for your phone number. Razorpay may ask for one at checkout, which Razorpay handles.</li>
         </ul>
         <h3>Technical logs</h3>
-        <p>Our servers keep standard request logs (time, address requested, IP address) for security and debugging.</p>
+        <p>Our servers keep standard request logs (time, address requested, IP address and browser or device type) for security and debugging.</p>
       </>
     ),
   },
@@ -112,7 +112,7 @@ const sections = [
           <li><strong>Google (Firebase Cloud Messaging)</strong>: delivers push notifications to the Android app.</li>
           <li><strong>An email service over SMTP (currently Gmail)</strong>: sends verification codes, password resets, invoices and reminders to your email address.</li>
           <li><strong>Vercel</strong>: serves the website and app screens.</li>
-          <li><strong>Northflank</strong>: runs our server, and <strong>TiDB Cloud</strong>: stores the database. These are set up in the Singapore region, so your data is stored outside India.</li>
+          <li><strong>Northflank</strong>: runs our server, and <strong>TiDB Cloud</strong>: stores the database. The database is in the Singapore region and the server is in Asia, so your data is stored outside India.</li>
           <li><strong>Google Fonts</strong>: the text typeface is loaded from Google, which sees your IP address when it is fetched.</li>
         </ul>
         <p>We may also disclose information if the law requires it, or to protect our users and service from fraud or abuse.</p>
@@ -124,7 +124,7 @@ const sections = [
     body: (
       <>
         <p>We keep your account and test history for as long as your account exists, so your results, analysis and rankings keep working. Payment records are kept as long as we need them for accounting, tax and dispute purposes.</p>
-        <p><strong>Deleting your account.</strong> There is no delete button in the app yet. To have your account and personal data deleted, <Reach /> from the email address you registered with, and say that you want your account deleted. We will confirm once it is done. Payment records we must keep for accounting may be retained after deletion.</p>
+        <p><strong>Deleting your account.</strong> There is no delete button in the app yet. To have your account and personal data deleted, <Reach /> and say that you want your account deleted. If you email, write from the address you registered with; we may ask you to confirm details of the account before we delete it. We will confirm once it is done. Payment records we must keep for accounting may be retained after deletion.</p>
         <p>You can change your name, target exam and ranking settings yourself in Profile. For anything else you want corrected, contact us the same way.</p>
       </>
     ),

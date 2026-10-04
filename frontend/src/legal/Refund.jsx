@@ -22,7 +22,7 @@ const sections = [
       <ol>
         <li><strong>Paid but not activated.</strong> Your payment was taken but the package did not appear in your account, and we cannot fix it within {ACTIVATION_FIX_DAYS} working days of you telling us.</li>
         <li><strong>Duplicate or accidental payment.</strong> You were charged more than once for the same purchase, or paid by mistake. We refund the extra payment.</li>
-        <li><strong>Unused package, within {REFUND_WINDOW_DAYS} days.</strong> You ask within {REFUND_WINDOW_DAYS} days of buying, and not one test from the package has been generated or started.</li>
+        <li><strong>Unused package, within {REFUND_WINDOW_DAYS} days.</strong> You ask within {REFUND_WINDOW_DAYS} days of buying, and not one test from the package has been started.</li>
       </ol>
     ),
   },
@@ -30,7 +30,7 @@ const sections = [
     id: 'not', title: 'When we do not refund',
     body: (
       <ul>
-        <li>Any package from which a test has been generated or started, even one. A started test is counted as used.</li>
+        <li>Any package from which a test has been started, even one. A started test is counted as used.</li>
         <li>Requests made more than {REFUND_WINDOW_DAYS} days after purchase, other than cases 1 and 2 above.</li>
         <li>Changing your mind about the exam, or an exam date changing, after the package has been used.</li>
         <li>Dissatisfaction with an individual AI-generated question. Please use the report option on the question instead, and tell us about it. See the <Link to="/terms">Terms</Link> on AI-generated content.</li>
