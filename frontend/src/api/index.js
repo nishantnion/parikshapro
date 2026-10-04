@@ -29,7 +29,9 @@ api.interceptors.response.use(
       // explainable state with its own full-screen message — and a throttled
       // autosave must never interrupt a candidate mid-question.
       const url = err.config?.url || '';
-      const handledLocally = /\/progress$/.test(url) || /\/start$/.test(url) || err.response?.data?.reason;
+      // The olympiad spec (a Retry banner on the Create screen) and the question report (its own toast,
+      // including the 3-per-test cap) handle their own 429.
+      const handledLocally = /\/progress$/.test(url) || /\/start$/.test(url) || /olympiad\/spec/.test(url) || /\/flag$/.test(url) || err.response?.data?.reason;
       if (!handledLocally) {
         toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
       }
