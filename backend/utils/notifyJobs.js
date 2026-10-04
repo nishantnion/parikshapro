@@ -12,7 +12,7 @@ const { User, ScheduledExam, GeneratedExam, ExamAttempt, Notification } = requir
 const { notify, notifyMany } = require('./notify');
 const { sendMail, emailTemplates } = require('./email');
 const { SERIES } = require('./olympiad');
-const { EXAMS } = require('../config/examCatalogue');
+const { examName } = require('../config/examCatalogue');
 const { olympiadEnabled } = require('./settings');
 
 const MIN = 60000, HOUR = 60 * MIN;
@@ -27,7 +27,8 @@ const REMINDERS = [
   { key: '24h', ms: 24 * HOUR }, { key: '1h', ms: HOUR }, { key: '30m', ms: 30 * MIN },
   { key: '15m', ms: 15 * MIN }, { key: '1m', ms: MIN },
 ];
-const EXAM_NAMES = { ...Object.fromEntries(Object.entries(EXAMS).map(([id, e]) => [id, e.name])), ...Object.fromEntries(Object.entries(SERIES).map(([id, s]) => [id, s.name])) };
+// Own-key lookups only: an id from the database must never resolve to a prototype property.
+const examNameOf = (id) => examName(id) || (Object.prototype.hasOwnProperty.call(SERIES, id) ? SERIES[id].name : undefined);
 // While olympiad_enabled is off /start refuses a NEW olympiad paper, so a reminder to go and start one would open an error.
 const isOlympiad = (id) => Object.prototype.hasOwnProperty.call(SERIES, id);
 
@@ -104,7 +105,7 @@ const sendReminders = (exams) => serial(async () => {
   const todo = due.filter(({ e, tier }) => !live.has(e.user_id) && !sent.has(`${e.id}:${tier.key}`));
   if (!todo.length) return 0;
   await notifyMany(todo.map(({ e, tier }) => {
-    const name = EXAM_NAMES[e.exam_category_id] || 'mock test';
+    const name = examNameOf(e.exam_category_id) || 'mock test';
     return { user_id: e.user_id, type: 'exam_reminder', title: `${name} starts in ${left(new Date(e.scheduled_at).getTime() - now)}`, body: `Scheduled for ${when(e.scheduled_at)}. Open the app to start when you are ready.`, metadata: { scheduled_exam_id: e.id, reminder: tier.key } };
   }));
   // The reminder email predates push and stays on the 30-minute tier only.
@@ -114,7 +115,7 @@ const sendReminders = (exams) => serial(async () => {
     const byId = Object.fromEntries(users.map(u => [u.id, u]));
     for (const { e } of mail) {
       const u = byId[e.user_id];
-      if (u) await sendMail({ to: u.email, ...emailTemplates.examReminder(u.name, EXAM_NAMES[e.exam_category_id] || 'Mock Test', e.scheduled_at) }).catch(err => console.error('[reminder email]', err.message));
+      if (u) await sendMail({ to: u.email, ...emailTemplates.examReminder(u.name, examNameOf(e.exam_category_id) || 'Mock Test', e.scheduled_at) }).catch(err => console.error('[reminder email]', err.message));
     }
   }
   return todo.length;
@@ -201,4 +202,4 @@ const runPlanExpiry = () => serial(async () => {
   return todo.length;
 });
 
-module.exports = { notifyExamReady, runReminders, runUnfinishedNudge, runPlanExpiry, liveUserIds, pickTier, openAttempts };
+module.exports = { examNameOf, notifyExamReady, runReminders, runUnfinishedNudge, runPlanExpiry, liveUserIds, pickTier, openAttempts };

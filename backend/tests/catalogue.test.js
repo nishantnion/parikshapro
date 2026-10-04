@@ -74,6 +74,13 @@ test('examName resolves catalogue exams (reminders, study notes, tutor) and neve
   for (const bad of ['constructor', 'toString', '__proto__', 'nope', undefined, null]) assert.strictEqual(cat.examName(bad), undefined, String(bad));
 });
 
+test('reminder emails name exams from the catalogue, then the olympiad series, and never a prototype property', () => {
+  const { examNameOf } = require('../utils/notifyJobs');
+  assert.strictEqual(examNameOf('bitsat'), 'BITSAT');
+  assert.strictEqual(examNameOf('sof_imo'), require('../utils/olympiad').SERIES.sof_imo.name);
+  for (const bad of ['constructor', 'toString', '__proto__', 'nope', undefined]) assert.strictEqual(examNameOf(bad), undefined, String(bad));
+});
+
 test('JEE Advanced is Paper 1 as 48 single-answer questions at flat +4/-1, and says how that differs from the real paper', () => {
   const e = EXAMS.jee_adv;
   assert.deepStrictEqual(e.sections.map(s => [s.name, s.count, s.marking]), [['Physics', 16, undefined], ['Chemistry', 16, undefined], ['Mathematics', 16, undefined]]);
