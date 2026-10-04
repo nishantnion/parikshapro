@@ -237,6 +237,9 @@ router.post('/:id/start', auth, async (req, res) => {
     // scheduled keeps working, and a paper already generated must always resume, even if its id were ever removed from the
     // catalogue, so the config is only required when there is a paper to build.
     if (!series && !config && !generated) return res.status(400).json({ error: 'Unknown exam category' });
+    // An old row or a manual edit can carry num_questions of 0 / NULL; scaling to 0 would build an empty paper and still charge a
+    // test credit, so fall back to this user's normal paper size before anything is reserved.
+    const paperSize = scheduled.num_questions >= 1 ? scheduled.num_questions : questionsFor(user);
 
     let assembled = null;
     if (!generated) {
@@ -291,7 +294,7 @@ router.post('/:id/start', auth, async (req, res) => {
       // Olympiad makes no AI call, so it must NOT draw on the global ceiling — it would eat the
       // budget live generation needs, for a paper that costs nothing.
       if (!series) {
-        const aiCalls = chunkCalls(scaleSections(config.sections, scheduled.num_questions)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+        const aiCalls = chunkCalls(scaleSections(config.sections, paperSize)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
         const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
         if (!global.ok) {
           await release({ scope: user.id, metric: 'papers', day: perUser.day });
@@ -357,7 +360,7 @@ router.post('/:id/start', auth, async (req, res) => {
 
       // Adjust sections for mini/half tests
       const totalDefault = config.sections.reduce((a, s) => a + s.count, 0);
-      const sections = scaleSections(config.sections, scheduled.num_questions);
+      const sections = scaleSections(config.sections, paperSize);
 
       await scheduled.update({ status: 'generating' });
 

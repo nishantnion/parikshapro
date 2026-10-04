@@ -68,6 +68,18 @@ test('a free paper of a many-section exam is exactly the cap long and reserves o
   assert.strictEqual(r.json.duration_minutes, Math.max(10, Math.round(EXAMS.nabard_grade_a.duration * 15 / 200)), 'duration follows the real question count');
 });
 
+test('a scheduled row with num_questions 0 (the column default) gets the normal paper size, not an empty paper', async () => {
+  const { u, token } = await newUser();
+  const before1 = await globalCalls();
+  const s = await scheduleRow(u, 'ssc', 0);
+  const r = await start(token, s.id);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.strictEqual(asked.at(-1).counts.reduce((a, b) => a + b, 0), 15, 'the free paper size, from questionsFor()');
+  assert.strictEqual(await globalCalls() - before1, 4);                  // 4 sections, one chunk each
+  assert.strictEqual(r.json.exam_data.sections.reduce((a, x) => a + x.questions.length, 0), 15);
+  assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 4, 'one credit for a real paper');
+});
+
 test('a paper that already exists resumes even if its exam is hidden or no longer in the catalogue; a new paper for an unknown id is a 400', async () => {
   const { u, token } = await newUser();
   const gone = await scheduleRow(u, 'removed_from_catalogue', 10);
