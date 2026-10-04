@@ -15,8 +15,12 @@ const seed = async () => {
     // routes/exams.js serves and docs/migrations/2026-10-exam-catalogue.sql inserts), so they cannot drift.
     const categories = Object.keys(EXAMS).map(categoryRow);
 
+    // Same rule as the migration SQL: a new row gets everything, an existing one only has its PATTERN refreshed - name_hi, icon,
+    // color, subject and is_active (the kill switch) are never reset by a re-seed.
+    const PATTERN = ['name', 'sections_config', 'total_questions', 'duration_minutes', 'marking_scheme'];
     for (const cat of categories) {
-      await ExamCategory.upsert(cat);
+      const [row, created] = await ExamCategory.findOrCreate({ where: { id: cat.id }, defaults: cat });
+      if (!created) await row.update(Object.fromEntries(PATTERN.map(k => [k, cat[k]])));
     }
     console.log('✅ Exam categories seeded');
 
