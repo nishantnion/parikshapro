@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import {
   Settings, GraduationCap, Bell, CreditCard, UserRound, LifeBuoy,
   ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy, UsersRound,
+  ShieldCheck, FileText, Undo2, Tag, Mail, Info,
 } from 'lucide-react';
+import { LEGAL_LINKS } from '../legal/facts';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
@@ -27,6 +29,9 @@ import '../styles/screens-rankings.css';
 // of unfinished edge the redesign exists to remove.
 
 const PLAN_LABEL = { free: 'Free', starter: 'Starter', monthly: 'Monthly', semester: 'Semester', annual: 'Annual', elite: 'Elite' };
+
+const LEGAL_ICON = { '/privacy': ShieldCheck, '/terms': FileText, '/refund': Undo2, '/pricing': Tag, '/contact': Mail, '/about': Info };
+const LEGAL_ROWS = LEGAL_LINKS.map(l => ({ ...l, icon: LEGAL_ICON[l.to] || FileText }));
 
 // One page is enough for every real account today; if it ever is not, the card
 // says which tests the numbers cover rather than quietly under-reporting.
@@ -296,6 +301,21 @@ export default function Profile() {
 
           <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
+
+        {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
+            works signed out. */}
+        <section aria-labelledby="me-legal">
+          <h2 className="me-card-title" id="me-legal" style={{ marginBottom: 'var(--s2)' }}>Legal &amp; policies</h2>
+          <div className="me-list">
+            {LEGAL_ROWS.map(({ to, label, icon: Icon }) => (
+              <button key={to} type="button" className="me-row" onClick={() => navigate(to)}>
+                <Icon size={19} className="me-row-icon" aria-hidden="true" />
+                <span className="me-row-label">{label}</span>
+                <ChevronRight size={18} className="me-row-chev" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );

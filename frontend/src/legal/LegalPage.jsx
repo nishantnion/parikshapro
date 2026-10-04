@@ -1,0 +1,68 @@
+import { useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
+import { BUSINESS as B } from './business';
+import { formatDate } from './facts';
+import LegalLinks from './LegalLinks';
+import '../styles/screens-legal.css';
+
+// The shared frame for the six public pages. It sits OUTSIDE the app shell and the auth guard
+// on purpose: a payment-gateway reviewer, the Play Store and a signed-out student must all be
+// able to open these, in a browser or in the Android WebView, without logging in.
+//
+// `sections` is [{ id, title, body }]. The table of contents is built from it and only shown
+// when there are enough sections to need one.
+export default function LegalPage({ title, updated = true, wide = false, lead, sections = [], children }) {
+  const navigate = useNavigate();
+  const { key } = useLocation();
+
+  useEffect(() => {
+    const prev = document.title;
+    document.title = `${title} | ${B.brand}`;
+    window.scrollTo(0, 0);
+    return () => { document.title = prev; };
+  }, [title]);
+
+  // A direct load (shared link, crawler, a fresh WebView) has no history to go back to.
+  const back = () => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
+
+  return (
+    <div className="lg">
+      <header className="lg-head">
+        <button type="button" className="lg-back" onClick={back} aria-label="Back">
+          <ChevronLeft size={24} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <Link to="/" className="lg-brand" aria-label={`${B.brand} home`}>Pariksha<span>Pro</span></Link>
+      </header>
+
+      <main className="lg-main">
+        <article className={`lg-doc${wide ? ' wide' : ''}`}>
+          <h1 className="lg-h1">{title}</h1>
+          {updated && <p className="lg-updated">Last updated: {formatDate(B.effectiveDate)}</p>}
+          {lead && <p className="lg-lead">{lead}</p>}
+
+          {sections.length >= 5 && (
+            <nav className="lg-toc" aria-label="On this page">
+              <div className="lg-toc-title">On this page</div>
+              <ol>{sections.map(s => <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>)}</ol>
+            </nav>
+          )}
+
+          {sections.map(s => (
+            <section key={s.id} id={s.id} className="lg-sec" aria-labelledby={`${s.id}-h`}>
+              <h2 id={`${s.id}-h`}>{s.title}</h2>
+              {s.body}
+            </section>
+          ))}
+
+          {children}
+        </article>
+      </main>
+
+      <footer className="lg-foot">
+        <LegalLinks />
+        <p className="lg-foot-line">{B.brand} is operated by {B.legalName}{B.constitution ? ` (${B.constitution.toLowerCase()})` : ''}.</p>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,36 @@
+// Numbers and wording that more than one legal page repeats, kept here so the Pricing table's
+// short "Refund conditions" and the full Refund policy cannot drift apart.
+
+export const REFUND_WINDOW_DAYS = 7;          // zero-tests-used refund window after purchase
+export const ACTIVATION_FIX_DAYS = 3;         // working days support gets to fix a paid-but-not-activated pack
+export const REFUND_PAYOUT = '5-7 working days';
+export const REPLY_TIME = '2 working days';
+
+// What a free account gets. There is no API for these two, so they mirror the backend:
+//   FREE_TESTS     backend/routes/auth.js (tests_remaining at registration; 7 with a valid referral code)
+//   FREE_DAILY_CAP backend/routes/payments.js (env FREE_DAILY_CAP, default 1)
+// If either changes there, change it here.
+export const FREE_TESTS = 5;
+export const FREE_DAILY_CAP = 1;
+
+// plan.tests >= this is "no fixed total" (the Elite plan stores 9999): the real limit is its daily cap.
+export const UNCAPPED_TESTS = 1000;
+
+export const LEGAL_LINKS = [
+  { to: '/privacy', label: 'Privacy Policy' },
+  { to: '/terms', label: 'Terms & Conditions' },
+  { to: '/refund', label: 'Refund & Cancellation' },
+  { to: '/pricing', label: 'Pricing' },
+  { to: '/contact', label: 'Contact Us' },
+  { to: '/about', label: 'About Us' },
+];
+
+export const formatDate = (iso) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
+
+// A 10-digit Indian mobile is stored bare; shown as "+91 98765 43210", dialled as "+919876543210".
+const digits = (p) => String(p).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+export const formatPhone = (p) => { const d = digits(p); return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : String(p); };
+export const telHref = (p) => { const d = digits(p); return d.length === 10 ? `tel:+91${d}` : `tel:${String(p).replace(/[^\d+]/g, '')}`; };

@@ -18,4 +18,6 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  // Node scripts (not bundled): `process` and friends exist here, `window` does not.
+  { files: ['scripts/**/*.mjs'], languageOptions: { globals: globals.node } },
 ])

@@ -1,0 +1,108 @@
+/* Public legal pages: Privacy, Terms, Refund, Contact, About, Pricing.
+ * Light reading surface, tokens only. Namespaced .lg-*.
+ * Imported by LegalPage / LegalLinks, so the sign-in screens pay for it only through the links row.
+ */
+
+.lg { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--ink); font-size: var(--f-body); line-height: 1.6; }
+
+.lg-head {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s1);
+  height: calc(var(--header) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) var(--s2) 0 var(--s1);
+  background: var(--card); border-bottom: 1px solid var(--line);
+}
+.lg-back { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; border: none; background: none; cursor: pointer; border-radius: var(--rad-full); color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.lg-back:active { background: var(--card-2); transform: scale(.92); }
+.lg-brand { display: inline-flex; align-items: center; min-height: var(--tap); font-size: var(--f-h2); font-weight: var(--w-semi); letter-spacing: -.2px; color: var(--ink); text-decoration: none; }
+.lg-brand span { color: var(--blue); }
+
+.lg-main { flex: 1; padding: var(--s5) var(--gutter) var(--s6); }
+.lg-doc { max-width: 70ch; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--rad-lg); box-shadow: var(--lift-1); padding: var(--s5) var(--s4) var(--s6); overflow-wrap: anywhere; }
+
+.lg-h1 { font-size: var(--f-h1); font-weight: var(--w-bold); letter-spacing: -.3px; line-height: 1.25; }
+.lg-updated { margin-top: var(--s1); font-size: var(--f-sub); color: var(--ink-3); }
+.lg-lead { margin-top: var(--s4); color: var(--ink-2); }
+
+.lg-toc { margin-top: var(--s5); padding: var(--s4); background: var(--card-2); border: 1px solid var(--line); border-radius: var(--rad); }
+.lg-toc-title { font-size: var(--f-cap); font-weight: var(--w-semi); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-3); margin-bottom: var(--s2); }
+.lg-toc ol { list-style: none; counter-reset: lg; display: flex; flex-direction: column; }
+.lg-toc li { counter-increment: lg; }
+.lg-toc a { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); font-size: var(--f-sub); color: var(--blue); text-decoration: none; }
+.lg-toc a::before { content: counter(lg) "."; min-width: 1.6em; color: var(--ink-3); }
+.lg-toc a:active { text-decoration: underline; }
+
+.lg-sec { margin-top: var(--s6); scroll-margin-top: calc(var(--header) + var(--s4) + env(safe-area-inset-top, 0px)); }
+.lg-sec h2 { font-size: var(--f-h2); font-weight: var(--w-bold); line-height: 1.3; margin-bottom: var(--s2); }
+.lg-sec h3 { font-size: var(--f-body); font-weight: var(--w-semi); margin: var(--s4) 0 var(--s1); }
+.lg-sec p, .lg-doc > p { margin-top: var(--s2); }
+.lg-sec ul, .lg-sec ol { margin: var(--s2) 0 0; padding-left: var(--s5); }
+.lg-sec li { margin-top: var(--s1); }
+.lg-sec a, .lg-doc > p a { color: var(--blue); text-underline-offset: 2px; }
+.lg-sec strong { font-weight: var(--w-semi); }
+
+.lg-note { margin-top: var(--s3); padding: var(--s3) var(--s4); background: var(--blue-soft); border-radius: var(--rad); font-size: var(--f-sub); color: var(--ink); }
+.lg-note.warn { background: var(--warn-soft); }
+.lg-note.bad { background: var(--bad-soft); }
+
+/* label / value rows (Contact, business details) */
+.lg-kv { margin-top: var(--s3); border: 1px solid var(--line); border-radius: var(--rad); overflow: hidden; }
+.lg-kv > div { display: flex; flex-direction: column; gap: 2px; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.lg-kv > div:last-child { border-bottom: none; }
+.lg-kv dt { font-size: var(--f-cap); font-weight: var(--w-semi); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-3); }
+.lg-kv dd { color: var(--ink); }
+.lg-kv a { display: inline-block; min-height: 24px; color: var(--blue); }
+.lg-kv.big a { padding: var(--s2) 0; font-weight: var(--w-semi); }
+
+.lg-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
+.lg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--s5); border-radius: var(--rad); border: 1px solid transparent; font: inherit; font-weight: var(--w-semi); text-decoration: none; cursor: pointer; background: var(--blue); color: var(--blue-ink); -webkit-tap-highlight-color: transparent; }
+.lg-btn:active { background: var(--blue-press); }
+.lg-btn.alt { background: var(--card); color: var(--ink); border-color: var(--line-strong); }
+.lg-btn.alt:active { background: var(--card-2); }
+
+/* Footer */
+.lg-foot { padding: var(--s3) var(--gutter) calc(var(--s5) + env(safe-area-inset-bottom, 0px)); text-align: center; }
+.lg-foot-line { font-size: var(--f-sub); color: var(--ink-3); margin-top: var(--s1); }
+
+/* The links row — also used under the sign-in screens */
+.lg-links { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--s4); row-gap: 0; margin-top: var(--s2); }
+.lg-links a { display: inline-flex; align-items: center; min-height: var(--tap); font-size: var(--f-sub); color: var(--ink-3); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.lg-links a:active { color: var(--blue); text-decoration: underline; }
+.lg-links a:focus-visible, .lg-toc a:focus-visible, .lg-back:focus-visible, .lg-brand:focus-visible, .lg-btn:focus-visible, .lg-sec a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+
+/* Pricing table: stacked cards on a phone, a real table from 720px up */
+.lg-tablewrap { margin-top: var(--s4); }
+.lg-table { width: 100%; border-collapse: collapse; font-size: var(--f-sub); }
+.lg-table thead { position: absolute; left: -9999px; }
+.lg-table tr { display: block; margin-bottom: var(--s3); background: var(--card); border: 1px solid var(--line); border-radius: var(--rad); overflow: hidden; }
+.lg-table td { display: block; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); color: var(--ink); line-height: 1.5; }
+.lg-table td:last-child { border-bottom: none; }
+.lg-table td::before { content: attr(data-label); display: block; font-size: var(--f-cap); font-weight: var(--w-semi); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
+.lg-table td.pkg { background: var(--card-2); font-size: var(--f-body); font-weight: var(--w-semi); }
+.lg-table td.pkg::before { content: none; }
+.lg-table .lg-price { font-weight: var(--w-semi); font-size: var(--f-body); }
+.lg-table .lg-sub { display: block; color: var(--ink-3); }
+.lg-table .lg-buy { margin-top: var(--s2); min-height: var(--tap); padding: 0 var(--s4); font-size: var(--f-sub); }
+
+.lg-skel { height: 96px; margin-top: var(--s3); border-radius: var(--rad); background: linear-gradient(90deg, var(--card-2), var(--line), var(--card-2)); background-size: 200% 100%; animation: lg-sh 1.2s linear infinite; }
+@keyframes lg-sh { to { background-position: -200% 0; } }
+
+@media (min-width: 720px) {
+  .lg-main { padding: var(--s8) var(--s5) var(--s8); }
+  .lg-doc { padding: var(--s8) var(--s8) var(--s8); }
+  .lg-h1 { font-size: var(--f-display); }
+  .lg-doc.wide { max-width: 1040px; }
+  .lg-table thead { position: static; }
+  .lg-table th { text-align: left; padding: var(--s3); background: var(--card-2); border-bottom: 1px solid var(--line-strong); font-size: var(--f-cap); font-weight: var(--w-semi); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-3); vertical-align: bottom; }
+  .lg-table tr { display: table-row; margin: 0; border: none; border-radius: 0; overflow: visible; }
+  .lg-table td { display: table-cell; padding: var(--s3); border-bottom: 1px solid var(--line); vertical-align: top; }
+  .lg-table td::before { content: none; }
+  .lg-table td.pkg { background: none; font-size: var(--f-sub); }
+  .lg-table th:nth-child(1), .lg-table td:nth-child(1) { min-width: 130px; }
+  .lg-table th:nth-child(2), .lg-table td:nth-child(2) { min-width: 100px; }
+  .lg-table th:nth-child(3), .lg-table td:nth-child(3) { min-width: 130px; }
+  .lg-table th:nth-child(4), .lg-table td:nth-child(4) { min-width: 100px; }
+  .lg-tablewrap { border: 1px solid var(--line); border-radius: var(--rad); overflow: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) { .lg-skel { animation: none; } .lg-back:active { transform: none; } }

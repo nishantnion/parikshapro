@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useLoading } from '../hooks/useLoading';
 import { paymentAPI } from '../api';
@@ -229,6 +230,11 @@ export default function Billing() {
           {['UPI', 'GPay', 'PhonePe', 'Credit Card', 'Debit Card', 'Net Banking', 'Wallets'].map(m => <span key={m} className="badge badge-blue">{m}</span>)}
         </div>
         <div className="text-muted text-sm mt-8">Powered by Razorpay • 100% Secure • GST Invoice provided</div>
+        <div className="text-sm mt-8">
+          <Link to="/pricing" style={{ color: 'var(--accent)' }}>Pricing details</Link>
+          <span className="text-muted"> • </span>
+          <Link to="/refund" style={{ color: 'var(--accent)' }}>Refund &amp; cancellation policy</Link>
+        </div>
       </div>
 
       {history.length > 0 && (

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { authAPI } from '../api';
 import { examLabel } from './shared';
 import ExamSelect from '../components/ExamSelect';
+import LegalLinks from '../legal/LegalLinks';
 
 const Eye = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -89,6 +90,7 @@ export function Login() {
             Don't have an account? <Link to="/register" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>Register →</Link>
           </div>
         </div>
+        <LegalLinks />
       </div>
     </div>
   );
@@ -201,10 +203,15 @@ export function Register() {
             {loading ? '⏳ Creating account...' : '🚀 Create Free Account'}
           </button>
 
+          <div style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+            By creating an account you agree to our <Link to="/terms" style={{ color: 'var(--accent)' }}>Terms</Link> and <Link to="/privacy" style={{ color: 'var(--accent)' }}>Privacy Policy</Link>.
+          </div>
+
           <div style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: 'var(--muted)' }}>
             Already have an account? <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>Sign In →</Link>
           </div>
         </div>
+        <LegalLinks />
       </div>
     </div>
   );
@@ -293,6 +300,7 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
             OTP valid for 10 minutes. Check spam folder too.
           </div>
         </div>
+        <LegalLinks />
       </div>
     </div>
   );
@@ -373,6 +381,7 @@ export function ResetPassword() {
             </>
           )}
         </div>
+        <LegalLinks />
       </div>
     </div>
   );
@@ -416,6 +425,7 @@ export function ForgotPassword() {
             </>
           )}
         </div>
+        <LegalLinks />
       </div>
     </div>
   );

@@ -51,6 +51,13 @@ const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'));
 const Intro            = lazy(() => import('./pages/Intro'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
+// Public legal pages — no login, no shell, no onboarding redirect (they are what a payment gateway and the Play Store check).
+const Privacy = lazy(() => import('./legal/Privacy'));
+const Terms   = lazy(() => import('./legal/Terms'));
+const Refund  = lazy(() => import('./legal/Refund'));
+const Contact = lazy(() => import('./legal/Contact'));
+const About   = lazy(() => import('./legal/About'));
+const Pricing = lazy(() => import('./legal/Pricing'));
 
 const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
 const Register       = lazy(() => import('./pages/Auth').then(m => ({ default: m.Register })));
@@ -121,6 +128,12 @@ export default function AppRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/refund" element={<Refund />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/pricing" element={<Pricing />} />
 
         {/* No shell: the exam owns the whole viewport and must show no way out. */}
         <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />
