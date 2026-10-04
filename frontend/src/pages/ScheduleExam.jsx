@@ -314,7 +314,8 @@ function ScheduleForm() {
               </div>
             </section>
 
-            {variants.length > 0 && (
+            {/* One variant means nothing to choose; the spec line below already names the level. */}
+            {variants.length > 1 && (
               <section>
                 <div className="cs-label">Level</div>
                 <div className="ct-seg" role="group" aria-label="Level">

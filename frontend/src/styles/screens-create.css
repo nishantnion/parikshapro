@@ -346,7 +346,7 @@
 .ct-classes {
   display: flex; gap: var(--s2); overflow-x: auto; -webkit-overflow-scrolling: touch;
   margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter) var(--s1);
-  scroll-snap-type: x proximity; scrollbar-width: none;
+  scroll-snap-type: x proximity; scroll-padding: 0 var(--gutter); scrollbar-width: none;
 }
 .ct-classes::-webkit-scrollbar { display: none; }
 .ct-classes .ct-pill { flex: none; white-space: nowrap; scroll-snap-align: start; gap: var(--s2); }
