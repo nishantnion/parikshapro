@@ -110,7 +110,9 @@ const emailTemplates = {
     </div>`
   }),
 
-  results: (name, examName, score, percentage) => ({
+  // `/results` alone is not a route (only /results/:id is), so it landed on the dashboard. Link to this
+  // attempt's own result when we have its id, else to the list of finished tests.
+  results: (name, examName, score, percentage, attemptId) => ({
     subject: `📊 Your ${examName} Results are Ready!`,
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
@@ -120,7 +122,7 @@ const emailTemplates = {
         <div style="font-size:56px;font-weight:800;color:${percentage >= 60 ? '#00d4aa' : percentage >= 40 ? '#f7b731' : '#ff4757'};">${percentage}%</div>
         <p style="color:#7070a0;">Score: ${score}</p>
       </div>
-      <a href="${process.env.FRONTEND_URL}/results" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">View Detailed Analysis →</a>
+      <a href="${process.env.FRONTEND_URL}${/^[0-9a-f-]{36}$/i.test(String(attemptId || '')) ? '/results/' + attemptId : '/my-tests'}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">View Detailed Analysis →</a>
     </div>`
   }),
 
