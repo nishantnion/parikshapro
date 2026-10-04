@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
+import { useCatalogue } from '../lib/catalogue';
 import { MULTI_LANGUAGE } from '../config';
 import toast from 'react-hot-toast';
 import '../styles/screens-result.css';
@@ -33,6 +34,7 @@ const PAGE = 100;
 
 export default function Profile() {
   const { user, refreshUser, logout } = useAuth();
+  useCatalogue();   // so the exam name in the header updates when the catalogue arrives
   const navigate = useNavigate();
 
   const [prep, setPrep] = useState(null);

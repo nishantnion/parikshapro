@@ -4,9 +4,11 @@ import { studyAPI } from '../api';
 import toast from 'react-hot-toast';
 import { examLabel } from './shared';
 import ExamSelect from '../components/ExamSelect';
+import { useCatalogue } from '../lib/catalogue';
 
 // ── STUDY NOTES ───────────────────────────────────────────────────────────────
 export default function Study() {
+  useCatalogue();   // so saved-note labels update when the catalogue arrives
   // /study?exam=jee&topic=Rotational%20Motion prefills the form (the roadmap uses
   // this). It only fills the fields; generating notes is still the student's tap.
   const [params] = useSearchParams();

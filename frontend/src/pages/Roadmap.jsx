@@ -129,7 +129,7 @@ export default function Roadmap() {
   const navigate = useNavigate();
   const { exam: param } = useParams();
   const { user } = useAuth();
-  useCatalogue();   // names for the exam in the URL, which may not be one of the original eleven
+  const catalogue = useCatalogue();   // names for the exam in the URL, which may not be one of the original eleven
 
   const targets = (Array.isArray(user?.target_exams) ? user.target_exams : []).filter(id => has(ROADMAPS, id));
   const others = Object.keys(ROADMAPS).filter(id => !targets.includes(id));
@@ -156,7 +156,7 @@ export default function Roadmap() {
             <h2 className="rm-h">{exam ? 'Roadmap for this exam is not ready yet' : 'Choose an exam'}</h2>
             <p className="rm-about">
               {exam
-                ? `We have not written a roadmap for ${examLabel(exam)} yet. You can still take its mock tests. For a roadmap, pick one of the exams above.`
+                ? `We have not written a roadmap for ${examLabel(exam)} yet.${catalogue.competitive.some(e => e.id === exam) ? ' You can still take its mock tests.' : ''} For a roadmap, pick one of the exams above.`
                 : 'You have not set a target exam yet, so pick the one you are preparing for above to see its roadmap.'}
             </p>
           </section>
