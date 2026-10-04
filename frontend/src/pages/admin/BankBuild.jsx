@@ -128,6 +128,7 @@ export default function BankBuild({ series, variant, cls, sections, sectionsErro
             </div>
           </div>
 
+          {err && <div className="qb-note bad mb-16" role="alert">{err}</div>}
           {showBypass && (
             <div className="qb-note bad mb-16">
               <label className="qb-check">
@@ -138,7 +139,6 @@ export default function BankBuild({ series, variant, cls, sections, sectionsErro
           )}
         </fieldset>
 
-        {err && <div className="qb-note bad mb-16" role="alert">{err}</div>}
 
         {!confirming && phase !== 'running' && (
           <button className="btn btn-primary btn-full" disabled={!canBuild} onClick={() => setConfirming(true)}>

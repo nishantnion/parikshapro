@@ -128,7 +128,9 @@ export default function QuestionBank() {
 
 // ── COVERAGE ─────────────────────────────────────────────────────────────────
 // ready / not ready is the server's own bankAvailability(): the same check the student's Start button uses.
+const MISSING_SHOWN = 6;
 function Coverage({ classes, cov, onReload, onGo }) {
+  const [all, setAll] = useState(false);
   const loaded = classes.filter(c => cov[c]?.data);
   const missing = loaded.flatMap(c => cov[c].data.sections.filter(s => s.approved < s.required).map(s => ({ cls: c, ...s })));
   const readyCount = loaded.filter(c => cov[c].data.availability?.status === 'ready').length;
@@ -145,7 +147,7 @@ function Coverage({ classes, cov, onReload, onGo }) {
           <div className="bold mb-8">What is missing</div>
           {missing.length === 0 ? <div className="qb-note good"><b>Nothing.</b> Every section of every class has enough approved questions.</div> : (
             <ul className="qb-miss">
-              {missing.map(m => {
+              {(all ? missing : missing.slice(0, MISSING_SHOWN)).map(m => {
                 const need = m.required - m.approved;
                 return (
                   <li key={`${m.cls}|${m.name}`}>
@@ -163,6 +165,7 @@ function Coverage({ classes, cov, onReload, onGo }) {
               })}
             </ul>
           )}
+          {missing.length > MISSING_SHOWN && <button className="btn btn-ghost btn-sm mt-8" onClick={() => setAll(a => !a)}>{all ? 'Show fewer' : `Show all ${missing.length}`}</button>}
         </div>
       )}
 

@@ -13,7 +13,7 @@ const STATUS_WORD = { draft: 'drafts', suspended: 'suspended', rejected: 'reject
 const optionsOf = (row) => { let o = row.options; if (typeof o === 'string') { try { o = JSON.parse(o); } catch { o = []; } } return Array.isArray(o) ? o : []; };
 
 // The question, its options with the key marked, and the worked solution. Used by the review card and by flags.
-export function QuestionView({ row, compact }) {
+export function QuestionView({ row, compact, metaOnly }) {
   const opts = optionsOf(row);
   return (
     <div>
@@ -29,8 +29,8 @@ export function QuestionView({ row, compact }) {
         {row.flag_count > 0 && <span className="badge badge-red">{row.flag_count} open flag{row.flag_count === 1 ? '' : 's'}</span>}
         {row.source_model && <span className="badge badge-gray">{row.source_model}</span>}
       </div>
-      <div className="qb-q">{row.question}</div>
-      <div className="qb-opts">
+      {!metaOnly && <div className="qb-q">{row.question}</div>}
+      {!metaOnly && <div className="qb-opts">
         {opts.map((o, i) => {
           const key = LETTERS[i] === row.correct;
           return (
@@ -41,8 +41,8 @@ export function QuestionView({ row, compact }) {
             </div>
           );
         })}
-      </div>
-      {!compact && row.solution && <div className="qb-sol"><span className="qb-sol-h">Solution</span>{row.solution}</div>}
+      </div>}
+      {!metaOnly && !compact && row.solution && <div className="qb-sol"><span className="qb-sol-h">Solution</span>{row.solution}</div>}
       {row.review_status === 'rejected' && row.reject_reason && <div className="qb-note bad mt-12"><b>Rejected:</b> {row.reject_reason}</div>}
     </div>
   );
@@ -90,20 +90,24 @@ export default function BankReview({ series, cls, sections, section, setSection,
     if (busyRef.current || !row) return null;
     busyRef.current = true; setBusy(true); setErr(null);
     try { return await fn(); }
-    catch (e) { const er = apiError(e); setErr({ message: er.message, reason: er.reason, status: er.status }); return null; }
+    catch (e) {
+      const er = apiError(e);
+      const message = er.reason === 'open_flags' ? 'This question was suspended because of student reports. Resolve its open flags first, then approve it.' : er.message;
+      setErr({ message, reason: er.reason, status: er.status }); return null;
+    }
     finally { busyRef.current = false; setBusy(false); }
   };
 
   const approve = async () => {
     if (!row || row.review_status === 'approved') return;
     const r = await run(() => bankAPI.update(row.id, { review_status: 'approved' }));
-    if (r) { toast.success('Approved. It can now appear in student papers.'); removeHead(row.id); }
+    if (r) { toast.success('Approved. It can now appear in student papers.', { id: 'bank-act' }); removeHead(row.id); }
   };
   const reject = async () => {
     const why = reason.trim();
     if (!row || !why) return;
     const r = await run(() => bankAPI.update(row.id, { review_status: 'rejected', reject_reason: why }));
-    if (r) { toast.success('Rejected. It will never be served.'); removeHead(row.id); }
+    if (r) { toast.success('Rejected. It will never be served.', { id: 'bank-act' }); removeHead(row.id); }
   };
   const skip = () => { if (queue.length > 1 && !busy) { setQueue(q => [...q.slice(1), q[0]]); setMode('view'); setErr(null); } };
 
@@ -129,7 +133,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
     const r = await run(() => bankAPI.update(row.id, andApprove ? { ...patch, review_status: 'approved' } : patch));
     if (!r) return;
     const q = r.data.question;
-    toast.success(andApprove ? 'Saved and approved. It can now appear in student papers.' : wasLive ? 'Saved. It was live, so it is back in Draft: students no longer get it until you approve it again.' : 'Saved. The second-AI tick is cleared because the text changed.');
+    toast.success(andApprove ? 'Saved and approved. It can now appear in student papers.' : wasLive ? 'Saved. It was live, so it is back in Draft: students no longer get it until you approve it again.' : 'Saved. The second-AI tick is cleared because the text changed.', { id: 'bank-act' });
     if (q.review_status !== status) removeHead(row.id);
     else { setQueue(qs => qs.map(x => (x.id === q.id ? q : x))); setMode('view'); setForm(null); onChanged(); }
   };
@@ -193,7 +197,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
 
       {!loading && row && (
         <div className="card qb-card">
-          <QuestionView row={row} />
+          <QuestionView row={row} metaOnly={mode === 'edit'} />
 
           {err && (
             <div className="qb-note bad mt-12" role="alert">
@@ -295,7 +299,7 @@ export function BankFlags({ onChanged, goReview }) {
     setBusyId(flag.id);
     try {
       await bankAPI.resolveFlag(flag.id, status);
-      toast.success(status === 'upheld' ? 'Flag upheld. The question is suspended and out of papers.' : 'Flag dismissed. The question is left as it was.');
+      toast.success(status === 'upheld' ? 'Flag upheld. The question is suspended and out of papers.' : 'Flag dismissed. The question is left as it was.', { id: 'bank-act' });
       onChanged(); reload();
     } catch (e) { toast.error(apiError(e).message); }
     finally { setBusyId(null); }

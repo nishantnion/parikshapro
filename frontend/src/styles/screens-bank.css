@@ -3,10 +3,12 @@
 
 .qb { max-width: 1100px; margin: 0 auto; }
 .qb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s4); }
+.qb-head > div { flex: 1 1 320px; min-width: 0; }
+.qb-head > .btn { flex: 0 0 auto; }
 .qb-title { font-size: var(--f-h1); font-weight: var(--w-bold); letter-spacing: -0.2px; line-height: 1.2; }
 .qb-sub { color: var(--ink-3); font-size: var(--f-sub); margin-top: var(--s1); }
 
-.qb-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s3); margin-bottom: var(--s4); }
+.qb-pickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 240px)); gap: var(--s3); margin-bottom: var(--s4); }
 .qb .input, .qb .select { min-height: var(--tap); font-size: var(--f-body); }
 .qb textarea.input { min-height: 88px; resize: vertical; line-height: 1.45; }
 .qb .label { font-size: var(--f-sub); }
@@ -112,9 +114,12 @@
 @media (max-width: 768px) {
   .qb-form { grid-template-columns: 1fr; }
   .qb-stats { grid-template-columns: 1fr 1fr; }
-  .qb-acts { grid-template-columns: 1fr 1fr; }
-  .qb-acts .qb-approve { grid-column: 1 / -1; }
+  .qb-acts { grid-template-columns: 1.5fr 1.1fr 1fr .9fr; gap: 6px; }
+  .qb-acts .btn { padding: 0 4px; font-size: 14px; }
+  /* Thumb reach: the actions stay pinned to the bottom edge while a long question scrolls. */
+  .qb-acts { position: sticky; bottom: 0; z-index: 5; margin: var(--s4) calc(var(--s4) * -1) 0; padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); border-radius: 0 0 var(--rad-lg) var(--rad-lg); }
   .qb-classes { grid-template-columns: 1fr; }
   .qb-q { font-size: var(--f-body); }
   .qb-pickers { grid-template-columns: 1fr 1fr; }
+  .qb-head > .btn { width: 100%; }
 }
