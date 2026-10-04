@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { examAPI, bankAPI } from '../../api';
 import { FALLBACK_SERIES, apiError } from './bankUtil';
+import BankBuild from './BankBuild';
 import '../../styles/screens-bank.css';
 
 // Admin-only. Mounted lazily at /admin/question-bank behind AdminRoute (routes.jsx), so a student's
@@ -28,9 +29,12 @@ export default function QuestionBank() {
   const [seriesId, setSeriesId] = useState(null);
   const [variant, setVariant] = useState(null);
   const [tab, setTab] = useState('coverage');
+  const [cls, setCls] = useState(null);          // class the Build and Review tabs work on
+  const [section, setSection] = useState('');    // section chosen there ('' = every section, Review only)
   const [cov, setCov] = useState({});            // class -> { loading, error, data }
 
   const cur = series.find(s => s.id === seriesId) || series[0];
+  const curClass = cur.classes.includes(cls) ? cls : cur.classes[0];
   const curVariant = (cur.variants || []).find(v => v.id === variant) ? variant : (cur.variants?.[0]?.id || 'level1');
 
   // Coverage for every class of the series. One request per class: the endpoint is per (series, class, variant).
@@ -50,6 +54,9 @@ export default function QuestionBank() {
   // A class with no answer yet reads as loading; a refresh or a change of series clears the old answers first.
   const reset = () => { reqRef.current++; setCov({}); };
   const refresh = () => { setCov({}); loadCoverage(); };
+  const go = (t, c, s = '') => { setCls(c); setSection(s); setTab(t); };
+  const secs = cov[curClass]?.data?.sections.map(x => x.name) || [];
+  const secsError = cov[curClass]?.error || (cov[curClass]?.notServed ? 'This series does not offer this class.' : '');
 
   return (
     <div className="page-container">
@@ -67,10 +74,18 @@ export default function QuestionBank() {
             <div className="qb-pickers">
               <div>
                 <label className="label" htmlFor="qb-series">Series</label>
-                <select id="qb-series" className="input select" value={cur.id} onChange={e => { reset(); setSeriesId(e.target.value); setVariant(null); }}>
+                <select id="qb-series" className="input select" value={cur.id} onChange={e => { reset(); setSeriesId(e.target.value); setVariant(null); setCls(null); setSection(''); }}>
                   {series.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
+              {tab === 'build' && (
+                <div>
+                  <label className="label" htmlFor="qb-class">Class</label>
+                  <select id="qb-class" className="input select" value={curClass} onChange={e => { setCls(Number(e.target.value)); setSection(''); }}>
+                    {cur.classes.map(c => <option key={c} value={c}>Class {c}</option>)}
+                  </select>
+                </div>
+              )}
               {(cur.variants || []).length > 1 && (
                 <div>
                   <label className="label" htmlFor="qb-variant">Level</label>
@@ -84,9 +99,13 @@ export default function QuestionBank() {
 
             <div className="qb-tabs" role="tablist">
               <button role="tab" aria-selected={tab === 'coverage'} className={`qb-tab ${tab === 'coverage' ? 'active' : ''}`} onClick={() => setTab('coverage')}>Coverage</button>
+              <button role="tab" aria-selected={tab === 'build'} className={`qb-tab ${tab === 'build' ? 'active' : ''}`} onClick={() => setTab('build')}>Build</button>
             </div>
 
-            {tab === 'coverage' && <Coverage classes={cur.classes} cov={cov} onReload={refresh} />}
+            {tab === 'coverage' && <Coverage classes={cur.classes} cov={cov} onReload={refresh} onGo={go} />}
+            {/* Kept mounted (hidden) so a running build's progress survives a change of tab. */}
+            <BankBuild hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} sectionsError={secsError}
+              section={secs.includes(section) ? section : ''} setSection={setSection} onBuilt={loadCoverage} onReview={(c, sec) => go('review', c, sec)} />
           </>
         )}
       </div>
