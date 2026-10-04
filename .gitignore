@@ -21,3 +21,7 @@ build-output/
 *.keystore
 *.jks
 *.keystore.b64
+*.p12
+*.pem
+keystore.properties
+*.b64
