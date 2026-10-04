@@ -36,6 +36,16 @@ const STEPS = [
   'Preparing answer key',
 ];
 
+// An olympiad paper is assembled from a reviewed question bank with no AI call, so its list
+// must not say "Generating questions" or "Difficulty calibrated". It names what really happens.
+const BANK_STEPS = [
+  'Exam pattern selected',
+  'Class and level set',
+  'Picking reviewed questions',
+  'Checking the paper is complete',
+  'Preparing answer key',
+];
+
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 // "in 4 hours", "tomorrow at 6:00 am" — for a 429's retry_at.
@@ -82,6 +92,10 @@ function classify(err) {
   if (res?.status === 403) {
     // The other 403 left is a legacy allow-list message; the daily quota replaced test_mode.
     return { kind: 'forbidden', tone: 'warn', title: 'Not available on your account', message: server || 'Test generation is not enabled for this account yet.' };
+  }
+  if (res?.status === 409 && reason === 'bank_not_ready') {
+    // Not an outage and not the student's doing: this class and level has no reviewed paper yet.
+    return { kind: 'bank', tone: 'warn', title: 'This paper is not ready yet', message: server || 'We are still reviewing questions for this paper. Try another class, or check back soon.', action: { label: 'Choose another paper', to: '/schedule' } };
   }
   if (res?.status === 429) {
     const again = whenAgain(data.retry_at);
@@ -143,10 +157,12 @@ export default function Generating() {
           num_questions: 0,            // the server sets the real size
           language: state.language || 'en',
           scheduled_at: new Date().toISOString(),
+          // School Olympiad only; absent for every other exam.
+          ...(state.class_level ? { class_level: state.class_level, paper_variant: state.paper_variant } : {}),
         });
         scheduledId.current = res.data.scheduled_exam.id;
         setScheduled(true);
-        try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ id: scheduledId.current, examName: state.examName, difficulty: state.difficulty })); } catch { /* private mode */ }
+        try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ id: scheduledId.current, examName: state.examName, difficulty: state.difficultyLabel || state.difficulty })); } catch { /* private mode */ }
       }
 
       setPhase('generating');
@@ -159,11 +175,19 @@ export default function Generating() {
       setTimeout(() => {
         navigate('/test-instructions', {
           replace: true,
-          state: { start: started.data, examName: state.examName, difficulty: state.difficulty },
+          state: { start: started.data, examName: state.examName, difficulty: state.difficultyLabel || state.difficulty },
         });
       }, 500);
     } catch (err) {
-      setError(classify(err));
+      const e = classify(err);
+      if (e.kind === 'bank') {
+        // The scheduled row is useless now and would sit on Home as a paper that cannot start.
+        if (scheduledId.current) examAPI.deleteScheduled(scheduledId.current).catch(() => {});
+        scheduledId.current = null;
+        setScheduled(false);
+        try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ }
+      }
+      setError(e);
       setPhase('error');
     } finally {
       running.current = false;
@@ -207,6 +231,7 @@ export default function Generating() {
   };
 
   if (!state?.examId) return null;
+  const bank = !!state.class_level;
 
   // What each row looks like right now. 'running' is a group state, not a
   // claim that an individual step is underway — see the note at the top.
@@ -267,7 +292,7 @@ export default function Generating() {
               <div role="status">
                 <div className="gen-title">{phase === 'done' ? 'Your test is ready' : 'Creating your test'}</div>
                 <div className="gen-sub">
-                  {phase === 'done' ? state.examName : `Building a fresh ${state.examName || ''} paper`.trim()}
+                  {phase === 'done' ? state.examName : bank ? `Putting together your ${state.examName || ''} paper`.trim() : `Building a fresh ${state.examName || ''} paper`.trim()}
                 </div>
               </div>
               <div className="gen-elapsed" aria-hidden="true">{fmt(elapsed)} elapsed</div>
@@ -278,7 +303,7 @@ export default function Generating() {
                   describe the work; they are not a measurement of it. */}
               <div className="gen-list-label">What&apos;s happening</div>
               <div className="gen-list">
-                {STEPS.map((label, i) => {
+                {(bank ? BANK_STEPS : STEPS).map((label, i) => {
                   const st = stepState(i);
                   return (
                     <div key={label} className={`gen-step ${st}`}>
@@ -293,7 +318,7 @@ export default function Generating() {
             <div className="gen-note">
               {elapsed >= 45
                 ? 'Taking longer than usual. The paper is still being written — leaving this screen will not cancel it.'
-                : 'This usually takes about 30 seconds.'}
+                : bank ? 'This usually takes a few seconds.' : 'This usually takes about 30 seconds.'}
             </div>
 
             {/* The mockup's line is "We'll notify you when it's ready."
