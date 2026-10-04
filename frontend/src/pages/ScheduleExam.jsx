@@ -6,7 +6,7 @@ import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE } from '../config';
 import { TEST_MODE_CAP, examBadgeStyle, examInitials, num2 } from './shared';
-import { useCatalogue, retryCatalogue, markingLine } from '../lib/catalogue';
+import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
 import ExamSheet from '../components/ExamSheet';
 import '../styles/screens-create.css';
 
@@ -75,10 +75,16 @@ function ScheduleForm() {
 
   const catalogue = useCatalogue();
   const { categories } = catalogue;
-  const loading = catalogue.status === 'loading';
-  const catFailed = catalogue.status === 'error';
-
   const [examId, setExamId] = useState(() => nav?.exam_category_id || (nav?.olympiad ? OLY_FIRST : null) || readLS(LAST_EXAM) || user?.target_exams?.[0] || 'jee');
+
+  // The wanted exam is not in the list we hold, and the network has not answered yet. It may be an
+  // olympiad series (those are never cached), so it must NOT fall through to another exam and leave
+  // Generate enabled: that would put the student in a JEE paper they never chose. Wait for the fresh
+  // list; if that fails, say so.
+  const wantFresh = !catalogue.fresh && (examId === OLY_FIRST || !categories.some(e => e.id === examId));
+  const wantFailed = wantFresh && catalogue.failed;
+  const loading = catalogue.status === 'loading' || (wantFresh && !catalogue.failed);
+  const catFailed = catalogue.status === 'error' || wantFailed;
   const [difficulty, setDifficulty] = useState(() => (DIFFICULTIES.some(d => d.value === nav?.difficulty) ? nav.difficulty : 'Medium'));
   const [lang, setLang] = useState('en');
   const [picker, setPicker] = useState(false);
@@ -96,23 +102,25 @@ function ScheduleForm() {
   const [specTry, setSpecTry] = useState(0);
 
   useEffect(() => {
-    const up = () => { setOnline(true); if (catalogue.status === 'error') retryCatalogue(); };
+    // Coming back online retries a list that never loaded, and an exam that only a fresh list can hold.
+    const up = () => { setOnline(true); if (catalogue.status === 'error' || wantFresh) retryCatalogue(); };
     const down = () => setOnline(false);
     window.addEventListener('online', up);
     window.addEventListener('offline', down);
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
-  }, [catalogue.status]);
+  }, [catalogue.status, wantFresh]);
 
   // Derived, not synced through an effect: a stored exam that the server no longer offers
   // (an olympiad series after the flag went off, or an id that was retired) falls back to
   // the student's target exam, then to the first exam, instead of rendering a blank card.
   const exam = useMemo(() => {
+    if (wantFresh) return null;
     for (const id of [examId, ...(user?.target_exams || [])]) {
       const hit = id === OLY_FIRST ? categories.find(e => e.family === 'olympiad') : categories.find(e => e.id === id);
       if (hit) return hit;
     }
     return categories.find(e => e.family !== 'olympiad') || null;
-  }, [categories, examId, user]);
+  }, [categories, examId, user, wantFresh]);
 
   const isOly = exam?.family === 'olympiad';
   const classes = isOly ? (exam.classes || []) : [];
@@ -131,6 +139,9 @@ function ScheduleForm() {
       .catch(err => {
         const code = err.response?.status;
         if (live) setSpecs(s => ({ ...s, [specKey]: { error: code === 404 ? 'gone' : code === 429 ? 'busy' : 'failed' } }));
+        // 404 means the olympiad flag went off since the list was fetched. Refresh the list so the
+        // series disappears from the picker instead of lingering.
+        if (code === 404) loadCatalogue(true);
       });
     return () => { live = false; };
   }, [specKey, specTry]);
@@ -235,8 +246,11 @@ function ScheduleForm() {
           <div className="cs-banner bad" role="alert">
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
-              Could not load the exam list.
+              {wantFailed
+                ? (examId === OLY_FIRST ? 'School Olympiads are unavailable right now.' : 'The exam you picked could not be loaded.')
+                : 'Could not load the exam list.'}
               <button type="button" className="cs-banner-retry" onClick={retryCatalogue}>Retry</button>
+              {wantFailed && <button type="button" className="cs-banner-retry" onClick={() => setPicker(true)}>Choose another exam</button>}
             </div>
           </div>
         )}
