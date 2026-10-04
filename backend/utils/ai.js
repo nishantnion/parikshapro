@@ -181,6 +181,10 @@ const runWithLimit = async (items, limit, fn) => {
 // exam-level scheme is the default for the rest.
 const markOf = (section, markingScheme) => section.marking || markingScheme;
 
+// Provider requests a section costs: one per chunk. /start reserves this many against the global daily AI ceiling.
+const chunksFor = (count) => Math.ceil(count / QUESTIONS_PER_CHUNK);
+const chunkCalls = (sections) => sections.reduce((a, s) => a + chunksFor(s.count), 0);
+
 const generateExamPaper = async ({ examName, sections, difficulty, markingScheme, weakTopics = [], language = 'en' }) => {
   const totalQ = sections.reduce((a, s) => a + s.count, 0);
 
@@ -208,7 +212,7 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
   // single call is ~28k output tokens and takes minutes.
   const chunks = [];
   for (const s of sections) {
-    const parts = Math.ceil(s.count / QUESTIONS_PER_CHUNK);
+    const parts = chunksFor(s.count);
     for (let p = 0; p < parts; p++) {
       chunks.push({
         section: s.name,
@@ -501,4 +505,4 @@ const getAIDifficulty = async (recentScores) => {
   return 'Easy';
 };
 
-module.exports = { generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };
+module.exports = { QUESTIONS_PER_CHUNK, chunkCalls, generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };

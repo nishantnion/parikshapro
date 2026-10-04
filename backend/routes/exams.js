@@ -4,7 +4,7 @@ const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionB
 const { body, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
-const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty } = require('../utils/ai');
+const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
@@ -57,7 +57,7 @@ const forCandidate = (examData) => ({
 
 // The catalogue (config/examCatalogue.js) is the one list of exams: pattern, group and caveat. Same shape the
 // inline EXAM_CONFIGS had, so /start, /schedule and the paper builder read it unchanged.
-const { GROUPS, EXAMS: EXAM_CONFIGS, LEGACY_IDS } = require('../config/examCatalogue');
+const { GROUPS, EXAMS: EXAM_CONFIGS, LEGACY_IDS, scaleSections } = require('../config/examCatalogue');
 
 // Which catalogue exams the app offers. A new exam needs its exam_categories row (rankings and mentors read that
 // table), and prod runs DB_SYNC=none, so the rows exist only once the founder has run
@@ -282,7 +282,8 @@ router.post('/:id/start', auth, async (req, res) => {
       reservations.push({ scope: user.id, metric: 'papers', day: perUser.day });
 
       // One unit per PROVIDER CALL, not one per paper. generateExamPaper issues
-      // a call per chunk — one per section after scaling — plus one for
+      // a call per chunk (ceil(count / AI_CHUNK_SIZE) per section of the SCALED paper, so a
+      // 25-question single-section exam is 2, not 1) plus one for
       // getAIDifficulty on an AI-Based paper. Reserving 1 here undercounted by
       // 3-5x, so the free tier would be exhausted around reservation 130 and a
       // ceiling of 400 would never once trip.
@@ -290,7 +291,7 @@ router.post('/:id/start', auth, async (req, res) => {
       // Olympiad makes no AI call, so it must NOT draw on the global ceiling — it would eat the
       // budget live generation needs, for a paper that costs nothing.
       if (!series) {
-        const aiCalls = config.sections.length + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+        const aiCalls = chunkCalls(scaleSections(config.sections, scheduled.num_questions)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
         const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
         if (!global.ok) {
           await release({ scope: user.id, metric: 'papers', day: perUser.day });
@@ -355,10 +356,8 @@ router.post('/:id/start', auth, async (req, res) => {
       });
 
       // Adjust sections for mini/half tests
-      const totalDesired = scheduled.num_questions;
       const totalDefault = config.sections.reduce((a, s) => a + s.count, 0);
-      const ratio = totalDesired < totalDefault ? totalDesired / totalDefault : 1;
-      const sections = config.sections.map(s => ({ ...s, count: Math.max(2, Math.round(s.count * ratio)) }));
+      const sections = scaleSections(config.sections, scheduled.num_questions);
 
       await scheduled.update({ status: 'generating' });
 

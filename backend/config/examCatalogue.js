@@ -347,6 +347,28 @@ const EXCLUDED = [
   { id: 'jee_main_paper2b', name: 'JEE Main Paper 2B (B.Planning)', why: 'Note only: includes numeric-value questions; low demand.' },
 ];
 
+// A free or paid paper is a cut-down of the real one: `total` questions spread over the sections in proportion to their real
+// counts, by largest remainder, so the paper is exactly `total` long (a flat "at least 2 per section" made NABARD a 18-question
+// "15-question" paper). Every section keeps at least one question while total >= the number of sections; below that the largest
+// sections get one each and the rest are dropped. A total at or above the real size returns the real paper.
+const scaleSections = (sections, total) => {
+  const sum = sections.reduce((a, s) => a + s.count, 0);
+  if (!(total < sum)) return sections.map(s => ({ ...s }));
+  const n = sections.length, ideal = sections.map(s => s.count * total / sum);
+  let alloc;
+  if (total < n) {
+    const top = new Set(sections.map((_, i) => i).sort((a, b) => sections[b].count - sections[a].count || a - b).slice(0, Math.max(0, total)));
+    alloc = sections.map((_, i) => (top.has(i) ? 1 : 0));
+  } else {
+    alloc = ideal.map((x, i) => Math.min(sections[i].count, Math.max(1, Math.floor(x))));
+    let cur = alloc.reduce((a, b) => a + b, 0);
+    const pick = (ok, better) => { let b = -1; for (let i = 0; i < n; i++) if (ok(i) && (b < 0 || better(i, b))) b = i; return b; };
+    while (cur < total) { alloc[pick(i => alloc[i] < sections[i].count, (i, b) => ideal[i] - alloc[i] > ideal[b] - alloc[b])]++; cur++; }
+    while (cur > total) { alloc[pick(i => alloc[i] > 1, (i, b) => ideal[i] - alloc[i] < ideal[b] - alloc[b])]--; cur--; }
+  }
+  return sections.map((s, i) => ({ ...s, count: alloc[i] })).filter(s => s.count > 0);
+};
+
 const totalQuestions = (e) => e.sections.reduce((a, s) => a + s.count, 0);
 const groupLabel = (id) => (GROUPS.find(g => g.id === id) || {}).label;
 
@@ -356,4 +378,4 @@ const categoryRow = (id) => {
   return { id, name: e.name, name_hi: m.name_hi || e.name, icon: m.icon || st.icon, color: m.color || st.color, subject: m.subject || groupLabel(e.group), sections_config: e.sections, total_questions: totalQuestions(e), duration_minutes: e.duration, marking_scheme: e.marking };
 };
 
-module.exports = { GROUPS, GROUP_STYLE, LEGACY_IDS, LEGACY_META, EXAMS, EXCLUDED, totalQuestions, groupLabel, categoryRow };
+module.exports = { GROUPS, GROUP_STYLE, LEGACY_IDS, LEGACY_META, EXAMS, EXCLUDED, totalQuestions, scaleSections, groupLabel, categoryRow };
