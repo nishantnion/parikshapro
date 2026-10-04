@@ -68,6 +68,12 @@ test('the eleven legacy ids are still here with their meaning', () => {
   assert.strictEqual(EXAMS.upsc.sections[1].name, 'CSAT');
 });
 
+test('examName resolves catalogue exams (reminders, study notes, tutor) and never a prototype property', () => {
+  assert.strictEqual(cat.examName('bitsat'), 'BITSAT');
+  assert.strictEqual(cat.examName('cat'), 'CAT');
+  for (const bad of ['constructor', 'toString', '__proto__', 'nope', undefined, null]) assert.strictEqual(cat.examName(bad), undefined, String(bad));
+});
+
 test('2026 research values on the legacy exams', () => {
   assert.strictEqual(totalQuestions(EXAMS.jee), 75);                      // 25 a subject, was 90
   assert.strictEqual(marksOf(EXAMS.jee), 300);

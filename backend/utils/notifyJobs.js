@@ -12,6 +12,7 @@ const { User, ScheduledExam, GeneratedExam, ExamAttempt, Notification } = requir
 const { notify, notifyMany } = require('./notify');
 const { sendMail, emailTemplates } = require('./email');
 const { SERIES } = require('./olympiad');
+const { EXAMS } = require('../config/examCatalogue');
 const { olympiadEnabled } = require('./settings');
 
 const MIN = 60000, HOUR = 60 * MIN;
@@ -26,7 +27,7 @@ const REMINDERS = [
   { key: '24h', ms: 24 * HOUR }, { key: '1h', ms: HOUR }, { key: '30m', ms: 30 * MIN },
   { key: '15m', ms: 15 * MIN }, { key: '1m', ms: MIN },
 ];
-const EXAM_NAMES = { jee: 'JEE Main', jee_adv: 'JEE Advanced', neet: 'NEET UG', upsc: 'UPSC CSE', ibps: 'IBPS PO', ssc: 'SSC CGL', gate: 'GATE CS', nda: 'NDA', rrb: 'RRB NTPC', cat: 'CAT', cuet: 'CUET UG', ...Object.fromEntries(Object.entries(SERIES).map(([id, s]) => [id, s.name])) };
+const EXAM_NAMES = { ...Object.fromEntries(Object.entries(EXAMS).map(([id, e]) => [id, e.name])), ...Object.fromEntries(Object.entries(SERIES).map(([id, s]) => [id, s.name])) };
 // While olympiad_enabled is off /start refuses a NEW olympiad paper, so a reminder to go and start one would open an error.
 const isOlympiad = (id) => Object.prototype.hasOwnProperty.call(SERIES, id);
 

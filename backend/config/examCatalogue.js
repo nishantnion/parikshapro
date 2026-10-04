@@ -370,6 +370,8 @@ const scaleSections = (sections, total) => {
 };
 
 const totalQuestions = (e) => e.sections.reduce((a, s) => a + s.count, 0);
+// Display name of an exam by id (own keys only: a user-supplied 'constructor' must not resolve to a function).
+const examName = (id) => (Object.prototype.hasOwnProperty.call(EXAMS, id) ? EXAMS[id].name : undefined);
 const groupLabel = (id) => (GROUPS.find(g => g.id === id) || {}).label;
 
 // The exam_categories row for an exam: what config/seed.js upserts and what the migration SQL inserts.
@@ -378,4 +380,4 @@ const categoryRow = (id) => {
   return { id, name: e.name, name_hi: m.name_hi || e.name, icon: m.icon || st.icon, color: m.color || st.color, subject: m.subject || groupLabel(e.group), sections_config: e.sections, total_questions: totalQuestions(e), duration_minutes: e.duration, marking_scheme: e.marking };
 };
 
-module.exports = { GROUPS, GROUP_STYLE, LEGACY_IDS, LEGACY_META, EXAMS, EXCLUDED, totalQuestions, scaleSections, groupLabel, categoryRow };
+module.exports = { GROUPS, GROUP_STYLE, LEGACY_IDS, LEGACY_META, EXAMS, EXCLUDED, totalQuestions, scaleSections, examName, groupLabel, categoryRow };
