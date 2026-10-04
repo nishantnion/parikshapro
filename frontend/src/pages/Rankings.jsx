@@ -130,6 +130,7 @@ export default function Rankings() {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [offlineFail, setOfflineFail] = useState(false);
+  const [noBoard, setNoBoard] = useState(false);   // the server does not rank this exam id (400)
   const seq = useRef(0);
 
   const needState = scope === 'state' && !user?.state;
@@ -139,11 +140,13 @@ export default function Rankings() {
     const mine = ++seq.current;
     setStatus('loading');
     setOfflineFail(false);
+    setNoBoard(false);
     rankingsAPI.list({ exam, scope })
       .then(r => { if (mine === seq.current) { setData(r.data); setStatus('ready'); } })
       .catch(err => {
         if (mine !== seq.current) return;
         setOfflineFail(!err.response && navigator.onLine === false);
+        setNoBoard(err.response?.status === 400);
         setStatus('error');
       });
   }, [exam, scope, needState]);
@@ -200,9 +203,9 @@ export default function Rankings() {
           <div className="ui-card">
             <div className="ui-state" role="alert">
               <div className="ui-state-icon warn">{offlineFail ? <WifiOff size={24} strokeWidth={1.8} /> : <CircleAlert size={24} strokeWidth={1.8} />}</div>
-              <div className="ui-state-title">{offlineFail ? "You're offline" : "Couldn't load rankings"}</div>
-              <div className="ui-state-sub">{offlineFail ? 'Connect to the internet to see where you stand.' : 'Something went wrong on our side. Please try again.'}</div>
-              <button type="button" className="ui-btn" onClick={load}><RefreshCw size={18} /> Retry</button>
+              <div className="ui-state-title">{offlineFail ? "You're offline" : noBoard ? 'No ranking for this exam' : "Couldn't load rankings"}</div>
+              <div className="ui-state-sub">{offlineFail ? 'Connect to the internet to see where you stand.' : noBoard ? 'Rankings are not kept for this exam. Pick another exam above.' : 'Something went wrong on our side. Please try again.'}</div>
+              {!noBoard && <button type="button" className="ui-btn" onClick={load}><RefreshCw size={18} /> Retry</button>}
             </div>
           </div>
         )}
