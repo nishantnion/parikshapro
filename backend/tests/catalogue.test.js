@@ -86,6 +86,8 @@ test('the migration SQL is the one the catalogue generates (run node scripts/gen
   const sql = render();
   assert.strictEqual((sql.match(/^  \('/gm) || []).length, Object.keys(EXAMS).length, 'one row per exam');
   assert.ok(!/ALTER TABLE/i.test(sql), 'data only, no schema change');
+  const doc = require('../scripts/gen-catalogue-doc');
+  assert.strictEqual(fs.readFileSync(doc.OUT, 'utf8').replace(/\r\n/g, '\n'), doc.render(), 'docs/exam-catalogue.md is stale: run node scripts/gen-catalogue-doc.js');
 });
 
 // ── /exams/categories and /exams/schedule against a stubbed exam_categories table ──────────────────────────────
