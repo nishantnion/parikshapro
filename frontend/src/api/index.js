@@ -108,6 +108,11 @@ export const examAPI = {
   analyze: id => api.post(`/exams/attempts/${id}/analyze`),
   translate: id => api.post(`/exams/attempts/${id}/translate`),
   attempts: (params) => api.get('/exams/attempts', { params }),
+  // School Olympiads: these exist only while the backend flag is on. The spec is the one
+  // source of the pattern line and of whether Start may be offered (olympiad-design §6.2).
+  olympiadSpec: (params) => api.get('/exams/olympiad/spec', { params }),
+  // 201 flagged / 409 already flagged / 429 { reason: 'flag_cap' } / 403 before submit.
+  flag: (id, d) => api.post(`/exams/attempts/${id}/flag`, d),
 };
 
 // Payments
