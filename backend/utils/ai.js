@@ -182,6 +182,7 @@ const runWithLimit = async (items, limit, fn) => {
 const markOf = (section, markingScheme) => section.marking || markingScheme;
 
 // Provider requests a section costs: one per chunk. /start reserves this many against the global daily AI ceiling.
+const round2 = (n) => Math.round(n * 100) / 100;
 const chunksFor = (count) => Math.ceil(count / QUESTIONS_PER_CHUNK);
 const chunkCalls = (sections) => sections.reduce((a, s) => a + chunksFor(s.count), 0);
 
@@ -294,7 +295,8 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
 
   const data = {
     exam_title: `${examName} Mock Test`,
-    total_marks: builtSections.reduce((a, s) => a + s.questions.reduce((b, q) => b + q.marks, 0), 0),
+    // Rounded section by section: 0.83 / 1.33 style marks sum to 12.299999999999999 in floating point, and this is max_score.
+    total_marks: round2(builtSections.reduce((a, s) => a + round2(s.questions.reduce((b, q) => b + q.marks, 0)), 0)),
     duration_minutes: 0, // the caller recomputes this from the exam config
     sections: builtSections,
   };
