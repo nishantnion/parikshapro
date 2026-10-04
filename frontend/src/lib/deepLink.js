@@ -29,7 +29,7 @@ export function deepLinkToPath(raw) {
   if (typeof raw !== 'string' || raw.length > 1024) return null;
   // Backslashes and whitespace/control characters are how "https://host\@evil"
   // and header-splitting tricks get past a parser that is lenient about them.
-  if (/[\\\s\u0000-\u001f\u007f]/.test(raw)) return null;
+  if (/[\\\s]/.test(raw) || [...raw].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) return null;
 
   let u;
   try { u = new URL(raw); } catch { return null; }

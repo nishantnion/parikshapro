@@ -92,7 +92,7 @@ test('a path that only starts like a route is not that route', () => {
 });
 
 test('garbage in, null out', () => {
-  for (const v of [undefined, null, 42, {}, '', ' ', 'not a url', `${H}/dashboard\n`, `${H}/dash board`,
+  for (const v of [undefined, null, 42, {}, '', ' ', 'not a url', `${H}/dashboard\n`, `${H}/dashboard\u0000`, `${H}/dash\u007fboard`,`${H}/dash board`,
     `${H}/dashboard${'a'.repeat(2000)}`])
     assert.equal(deepLinkToPath(v), null);
 });
