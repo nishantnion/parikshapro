@@ -316,9 +316,13 @@ export default function Generating() {
             </div>
 
             <div className="gen-note">
-              {elapsed >= 45
-                ? 'Taking longer than usual. The paper is still being written — leaving this screen will not cancel it.'
-                : bank ? 'This usually takes a few seconds.' : 'This usually takes about 30 seconds.'}
+              {bank
+                ? (elapsed >= 45
+                  ? 'Taking longer than usual, most likely a slow connection. Please keep this screen open.'
+                  : 'This usually takes a few seconds.')
+                : (elapsed >= 45
+                  ? 'Taking longer than usual. The paper is still being written — leaving this screen will not cancel it.'
+                  : 'This usually takes about 30 seconds.')}
             </div>
 
             {/* The mockup's line is "We'll notify you when it's ready."
@@ -328,7 +332,9 @@ export default function Generating() {
                 the server finishes the request regardless and /start is
                 idempotent afterwards. */}
             <div className="gen-panel">
-              You can leave this screen — the paper keeps building. It will be waiting under Scheduled on your home screen.
+              {bank
+                ? 'Your paper is picked from reviewed questions, not written fresh. If this screen closes, open Scheduled on your home screen to carry on.'
+                : 'You can leave this screen — the paper keeps building. It will be waiting under Scheduled on your home screen.'}
             </div>
           </>
         )}
