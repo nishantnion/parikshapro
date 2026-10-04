@@ -47,11 +47,55 @@ jobs:
         working-directory: frontend
         run: npx cap sync android
 
+      # Without this every run signs with a fresh random debug key, so the APK
+      # can never match the fingerprint in public/.well-known/assetlinks.json
+      # (verified App Links stay off) and each new APK must be uninstalled
+      # before it installs. With the secret set, the same key signs every build.
+      # No secret (a fork, or not set up yet) keeps the old behaviour.
+      - name: Install the stable debug keystore
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Signing with the stable debug keystore."
+          else
+            echo "::notice::ANDROID_DEBUG_KEYSTORE_B64 is not set, so this APK is signed with a random debug key and App Links will not verify."
+          fi
+
       - name: Assemble APK
         working-directory: frontend/android
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
+
+      # Prints the certificate the APK was really signed with, next to what
+      # assetlinks.json promises, so a mismatch is visible without a device.
+      # Reports only; it never fails the build.
+      - name: Report the signing certificate
+        run: |
+          APK=frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER=$(ls "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)
+          FP=""
+          if [ -n "$APKSIGNER" ]; then
+            FP=$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          fi
+          if [ -z "$FP" ]; then
+            FP=$(keytool -printcert -jarfile "$APK" | sed -n 's/^ *SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          fi
+          COLON=$(printf '%s' "$FP" | tr 'a-f' 'A-F' | sed 's/://g; s/../&:/g; s/:$//')
+          {
+            echo "### APK signing certificate"
+            echo
+            echo "SHA-256: \`${COLON:-unknown}\`"
+            echo
+            if [ -n "$COLON" ] && grep -qi "$COLON" frontend/public/.well-known/assetlinks.json; then
+              echo "Matches frontend/public/.well-known/assetlinks.json, so App Links can verify."
+            else
+              echo "Does NOT match assetlinks.json, so App Links will not verify for this APK (random debug key, or the keystore secret is not set)."
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Name the APK with the commit
         run: |

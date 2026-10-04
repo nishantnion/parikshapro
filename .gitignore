@@ -16,3 +16,8 @@ build-output/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Signing keys never belong in the repo (the CI debug key is a GitHub secret)
+*.keystore
+*.jks
+*.keystore.b64
