@@ -3,6 +3,8 @@ import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
 import { authAPI } from '../api';
+import { examLabel } from './shared';
+import ExamSelect from '../components/ExamSelect';
 
 const Eye = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -15,6 +17,8 @@ const EyeOff = () => (
   </svg>
 );
 
+// The eight popular exams are one-tap chips. Every other exam in the catalogue is added from the
+// grouped select under them, so nothing is unreachable and the row does not grow to 80 chips.
 const EXAMS = [
   { id: 'jee', icon: '⚙️', name: 'JEE' },
   { id: 'neet', icon: '⚕️', name: 'NEET' },
@@ -177,6 +181,15 @@ export function Register() {
                   {e.icon} {e.name}
                 </button>
               ))}
+              {/* Exams added from the select below, shown as chips so they can be taken off again. */}
+              {form.target_exams.filter(id => !EXAMS.some(e => e.id === id)).map(id => (
+                <button key={id} className="btn btn-sm btn-primary" onClick={() => toggleExam(id)} type="button" aria-label={'Remove ' + examLabel(id)}>
+                  {examLabel(id)} &times;
+                </button>
+              ))}
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <ExamSelect all allLabel="Another exam…" aria-label="Add another exam" className="input select" value="" onChange={id => { if (id && !form.target_exams.includes(id)) toggleExam(id); }} />
             </div>
           </div>
 

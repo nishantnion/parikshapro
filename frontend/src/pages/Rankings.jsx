@@ -4,7 +4,7 @@ import { ChevronLeft, Trophy, WifiOff, CircleAlert, RefreshCw, LoaderCircle } fr
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { rankingsAPI, userAPI } from '../api';
-import { EXAM_LABELS } from './shared';
+import ExamSelect from '../components/ExamSelect';
 import '../styles/screens-home.css';
 import '../styles/screens-rankings.css';
 
@@ -13,8 +13,6 @@ import '../styles/screens-rankings.css';
 // means everyone on ParikshaPro. The honest note from the server ("Only 41 students are
 // ranked so far") is always on screen, and a percentile appears only when the server sends
 // one (N >= 20).
-
-const examLabel = (id) => EXAM_LABELS[id] || (id ? String(id).toUpperCase() : 'Exam');
 
 const useOnline = () => {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
@@ -123,15 +121,16 @@ export default function Rankings() {
   const navigate = useNavigate();
   const online = useOnline();
 
-  // The student's own target exams first, then every other exam.
+  // The student's own target exams first, then every exam in the catalogue (ExamSelect),
+  // so a ranking can be opened for any exam, not just the original eleven.
   const targets = Array.isArray(user?.target_exams) ? user.target_exams : [];
-  const allIds = [...targets, ...Object.keys(EXAM_LABELS).filter(id => !targets.includes(id))];
 
-  const [exam, setExam] = useState(allIds[0] || 'jee');
+  const [exam, setExam] = useState(targets[0] || 'jee');
   const [scope, setScope] = useState('all');
   const [data, setData] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | ready | error
   const [offlineFail, setOfflineFail] = useState(false);
+  const [noBoard, setNoBoard] = useState(false);   // the server does not rank this exam id (400)
   const seq = useRef(0);
 
   const needState = scope === 'state' && !user?.state;
@@ -141,11 +140,15 @@ export default function Rankings() {
     const mine = ++seq.current;
     setStatus('loading');
     setOfflineFail(false);
+    setNoBoard(false);
     rankingsAPI.list({ exam, scope })
       .then(r => { if (mine === seq.current) { setData(r.data); setStatus('ready'); } })
       .catch(err => {
         if (mine !== seq.current) return;
         setOfflineFail(!err.response && navigator.onLine === false);
+        // Only the server's "Unknown exam" means there is no board for this id. Another 400 (a state
+        // scope with no state saved, say) keeps the ordinary error and its Retry.
+        setNoBoard(err.response?.status === 400 && /unknown exam/i.test(String(err.response?.data?.error || '')));
         setStatus('error');
       });
   }, [exam, scope, needState]);
@@ -177,9 +180,7 @@ export default function Rankings() {
 
         <div className="rk-controls">
           <label className="rk-label" htmlFor="rk-exam">Exam</label>
-          <select id="rk-exam" className="rk-select" value={exam} onChange={e => setExam(e.target.value)}>
-            {allIds.map(id => <option key={id} value={id}>{examLabel(id)}</option>)}
-          </select>
+          <ExamSelect id="rk-exam" className="rk-select" value={exam} onChange={setExam} pinned={targets} />
 
           <div className="rk-seg" role="group" aria-label="Who to rank against">
             <button type="button" className={scope === 'all' ? 'on' : ''} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>Everyone</button>
@@ -204,9 +205,9 @@ export default function Rankings() {
           <div className="ui-card">
             <div className="ui-state" role="alert">
               <div className="ui-state-icon warn">{offlineFail ? <WifiOff size={24} strokeWidth={1.8} /> : <CircleAlert size={24} strokeWidth={1.8} />}</div>
-              <div className="ui-state-title">{offlineFail ? "You're offline" : "Couldn't load rankings"}</div>
-              <div className="ui-state-sub">{offlineFail ? 'Connect to the internet to see where you stand.' : 'Something went wrong on our side. Please try again.'}</div>
-              <button type="button" className="ui-btn" onClick={load}><RefreshCw size={18} /> Retry</button>
+              <div className="ui-state-title">{offlineFail ? "You're offline" : noBoard ? 'No ranking for this exam' : "Couldn't load rankings"}</div>
+              <div className="ui-state-sub">{offlineFail ? 'Connect to the internet to see where you stand.' : noBoard ? 'Rankings are not kept for this exam. Pick another exam above.' : 'Something went wrong on our side. Please try again.'}</div>
+              {!noBoard && <button type="button" className="ui-btn" onClick={load}><RefreshCw size={18} /> Retry</button>}
             </div>
           </div>
         )}

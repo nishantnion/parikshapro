@@ -15,6 +15,7 @@ import '../styles/screens-welcome.css';
 // and one that tells the truth about the locked main action. A fourth would
 // have to be about contests, leaderboards or plans, none of which we can claim.
 
+// A sample, not the list: the catalogue is longer and grows without an app release, so the row ends in 'and more'.
 const EXAMS = ['JEE', 'NEET', 'UPSC', 'SSC', 'IBPS', 'GATE', 'CAT', 'CUET', 'NDA', 'RRB'];
 
 export default function Welcome() {
@@ -74,6 +75,7 @@ export default function Welcome() {
             </p>
             <div className="wl-chips">
               {EXAMS.map(e => <span key={e} className="wl-chip">{e}</span>)}
+              <span className="wl-chip">and more</span>
             </div>
           </>
         )}

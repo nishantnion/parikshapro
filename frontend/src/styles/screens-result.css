@@ -150,6 +150,34 @@
 .rs-why-l { font-size: var(--f-cap); font-weight: var(--w-bold); letter-spacing: .4px; text-transform: uppercase; color: var(--ink-3); margin-bottom: var(--s1); }
 .rs-why p { font-size: var(--f-body); line-height: 1.6; color: var(--ink-2); }
 
+/* Report this question (olympiad / bank papers only). Quiet until it is used. */
+.rs-report-btn {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); margin-top: var(--s1); padding: 0 var(--s2) 0 0;
+  border: none; background: none; cursor: pointer; font: inherit; font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink-2);
+  -webkit-tap-highlight-color: transparent;
+}
+.rs-report-btn:active { color: var(--blue); }
+.rs-report-done { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); font-size: var(--f-sub); color: var(--good-ink); }
+.rs-report { margin-top: var(--s3); padding: var(--s3); background: var(--card-2); border: 1px solid var(--line); border-radius: var(--rad); }
+.rs-report-title { font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink); margin-bottom: var(--s1); }
+.rs-report-opt { display: flex; align-items: center; gap: var(--s3); min-height: var(--tap); font-size: var(--f-body); color: var(--ink-2); cursor: pointer; }
+.rs-report-opt input { width: 20px; height: 20px; flex: none; accent-color: var(--blue); }
+.rs-report-note { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s2); font-size: var(--f-sub); color: var(--ink-2); }
+.rs-report-note textarea {
+  width: 100%; padding: var(--s3); border: 1px solid var(--line-strong); border-radius: var(--rad); background: var(--card);
+  color: var(--ink); font: inherit; font-size: var(--f-body); line-height: 1.45; resize: vertical;
+}
+.rs-report-count { align-self: flex-end; font-size: var(--f-cap); color: var(--ink-3); }
+.rs-report-actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.rs-report-send, .rs-report-cancel {
+  flex: 1; min-height: 48px; border-radius: var(--rad); font: inherit; font-weight: var(--w-semi); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.rs-report-send { border: none; background: var(--blue); color: var(--blue-ink); }
+.rs-report-send:active:not(:disabled) { background: var(--blue-press); }
+.rs-report-cancel { border: 1px solid var(--line-strong); background: var(--card); color: var(--ink-2); }
+.rs-report-send:disabled, .rs-report-cancel:disabled { opacity: .5; cursor: not-allowed; }
+
 /* ══ NOTICES — error, offline, empty ════════════════════════════════════════ */
 
 .rs-note { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--rad); background: var(--card); font-size: var(--f-sub); color: var(--ink-2); }

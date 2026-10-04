@@ -6,7 +6,9 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
-import { EXAM_LABELS } from './shared';
+import { examLabel as labelOf } from './shared';
+import ExamSelect from '../components/ExamSelect';
+import { useCatalogue } from '../lib/catalogue';
 import { MULTI_LANGUAGE } from '../config';
 import toast from 'react-hot-toast';
 import '../styles/screens-result.css';
@@ -32,6 +34,7 @@ const PAGE = 100;
 
 export default function Profile() {
   const { user, refreshUser, logout } = useAuth();
+  useCatalogue();   // so the exam name in the header updates when the catalogue arrives
   const navigate = useNavigate();
 
   const [prep, setPrep] = useState(null);
@@ -136,7 +139,7 @@ export default function Profile() {
   };
 
   const toggle = (key) => setOpen(o => (o === key ? null : key));
-  const examLabel = EXAM_LABELS[form.exam] || form.exam;
+  const examLabel = labelOf(form.exam);
 
   const Row = ({ icon: Icon, label, onClick, expandable, expanded }) => (
     <button
@@ -216,9 +219,7 @@ export default function Profile() {
             <div className="me-panel">
               <div className="me-field">
                 <label htmlFor="me-exam">Target exam</label>
-                <select id="me-exam" value={form.exam} onChange={e => setForm(f => ({ ...f, exam: e.target.value }))}>
-                  {Object.entries(EXAM_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                </select>
+                <ExamSelect id="me-exam" value={form.exam} onChange={exam => setForm(f => ({ ...f, exam }))} pinned={user?.target_exams || []} />
               </div>
               {MULTI_LANGUAGE && (
                 <div className="me-field">

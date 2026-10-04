@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronDown, Check, BookOpen, Info, TriangleAlert } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { EXAM_LABELS } from './shared';
+import { examLabel } from './shared';
+import { useCatalogue } from '../lib/catalogue';
 import { ROADMAPS, ROADMAP_LAST_REVIEWED } from '../data/roadmaps';
 import { STORE, build, load } from '../lib/roadmapModel';
 import '../styles/screens-roadmap.css';
@@ -18,7 +19,7 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function ExamPicker({ targets, others, current, onPick }) {
   const pill = (id) => (
     <button key={id} type="button" className={`rm-pill${id === current ? ' on' : ''}`} aria-pressed={id === current} onClick={() => onPick(id)}>
-      {EXAM_LABELS[id] || id}
+      {examLabel(id)}
     </button>
   );
   return (
@@ -55,7 +56,7 @@ function RoadmapBody({ exam, roadmap }) {
   return (
     <>
       <section className="rm-card" aria-label="About this roadmap">
-        <h2 className="rm-exam">{EXAM_LABELS[exam] || exam}</h2>
+        <h2 className="rm-exam">{examLabel(exam)}</h2>
         <p className="rm-about">{roadmap.about}</p>
 
         <div className="rm-note"><Info size={16} aria-hidden="true" /><span>Based on the commonly published syllabus. Confirm with the official notification before you rely on it. Last reviewed {ROADMAP_LAST_REVIEWED}.</span></div>
@@ -128,6 +129,7 @@ export default function Roadmap() {
   const navigate = useNavigate();
   const { exam: param } = useParams();
   const { user } = useAuth();
+  const catalogue = useCatalogue();   // names for the exam in the URL, which may not be one of the original eleven
 
   const targets = (Array.isArray(user?.target_exams) ? user.target_exams : []).filter(id => has(ROADMAPS, id));
   const others = Object.keys(ROADMAPS).filter(id => !targets.includes(id));
@@ -151,10 +153,10 @@ export default function Roadmap() {
 
         {!known && (
           <section className="rm-card rm-empty">
-            <h2 className="rm-h">{exam ? 'No roadmap for that exam' : 'Choose an exam'}</h2>
+            <h2 className="rm-h">{exam ? 'Roadmap for this exam is not ready yet' : 'Choose an exam'}</h2>
             <p className="rm-about">
               {exam
-                ? 'We do not have a roadmap for that exam. Pick one of the exams above.'
+                ? `We have not written a roadmap for ${examLabel(exam)} yet.${catalogue.competitive.some(e => e.id === exam) ? ' You can still take its mock tests.' : ''} For a roadmap, pick one of the exams above.`
                 : 'You have not set a target exam yet, so pick the one you are preparing for above to see its roadmap.'}
             </p>
           </section>

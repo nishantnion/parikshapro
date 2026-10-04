@@ -29,7 +29,9 @@ api.interceptors.response.use(
       // explainable state with its own full-screen message — and a throttled
       // autosave must never interrupt a candidate mid-question.
       const url = err.config?.url || '';
-      const handledLocally = /\/progress$/.test(url) || /\/start$/.test(url) || err.response?.data?.reason;
+      // The olympiad spec (a Retry banner on the Create screen) and the question report (its own toast,
+      // including the 3-per-test cap) handle their own 429.
+      const handledLocally = /\/progress$/.test(url) || /\/start$/.test(url) || /olympiad\/spec/.test(url) || /\/flag$/.test(url) || err.response?.data?.reason;
       if (!handledLocally) {
         toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
       }
@@ -108,6 +110,11 @@ export const examAPI = {
   analyze: id => api.post(`/exams/attempts/${id}/analyze`),
   translate: id => api.post(`/exams/attempts/${id}/translate`),
   attempts: (params) => api.get('/exams/attempts', { params }),
+  // School Olympiads: these exist only while the backend flag is on. The spec is the one
+  // source of the pattern line and of whether Start may be offered (olympiad-design §6.2).
+  olympiadSpec: (params) => api.get('/exams/olympiad/spec', { params }),
+  // 201 flagged / 409 already flagged / 429 { reason: 'flag_cap' } / 403 before submit.
+  flag: (id, d) => api.post(`/exams/attempts/${id}/flag`, d),
 };
 
 // Payments

@@ -352,6 +352,8 @@ function AdminAnalytics() {
 function AdminContests() {
   const [creating, setCreating] = useState(false);
   const [creatingBusy, setCreatingBusy] = useState(false);
+  // Deliberately NOT the catalogue: contests are switched off (contests_enabled) and this admin form
+  // creates them for the original eight exams only. Widen the <select> below when contests return.
   const [form, setForm] = useState({ title: '', exam_category_id: 'jee', scheduled_at: '', duration_minutes: 60, enrollment_fee: 11 });
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
