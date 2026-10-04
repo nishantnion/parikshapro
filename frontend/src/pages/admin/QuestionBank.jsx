@@ -129,16 +129,19 @@ export default function QuestionBank() {
 // ── COVERAGE ─────────────────────────────────────────────────────────────────
 // ready / not ready is the server's own bankAvailability(): the same check the student's Start button uses.
 const MISSING_SHOWN = 6;
+const STATUS_WORDS = { ready: 'Ready', building: 'Building (not enough approved questions yet)', unavailable: 'Unavailable (nothing approved yet)' };
 function Coverage({ classes, cov, onReload, onGo }) {
   const [all, setAll] = useState(false);
   const loaded = classes.filter(c => cov[c]?.data);
+  const pending = classes.some(c => !cov[c]);
+  const failed = classes.filter(c => cov[c]?.error).length;
   const missing = loaded.flatMap(c => cov[c].data.sections.filter(s => s.approved < s.required).map(s => ({ cls: c, ...s })));
   const readyCount = loaded.filter(c => cov[c].data.availability?.status === 'ready').length;
 
   return (
     <div>
       <div className="flex-between mb-12">
-        <div className="text-muted text-sm">{loaded.length ? `${readyCount} of ${loaded.length} classes ready for students` : 'Loading coverage…'}</div>
+        <div className="text-muted text-sm">{loaded.length ? `${readyCount} of ${loaded.length} classes ready for students` : pending ? 'Loading coverage…' : 'Coverage could not be loaded. Press Refresh to try again.'}{loaded.length > 0 && failed > 0 && ` ${failed} class${failed === 1 ? '' : 'es'} failed to load.`}</div>
         <button className="btn btn-secondary btn-sm" onClick={onReload}>Refresh</button>
       </div>
 
@@ -183,16 +186,17 @@ function ClassCard({ cls, st }) {
   const { sections, availability: a } = st.data;
   const ready = a.status === 'ready';
   const required = sections.reduce((n, s) => n + s.required, 0);
+  const counted = sections.reduce((n, s) => n + Math.min(s.approved, s.required), 0);   // surplus in one section cannot cover a gap in another
   return (
     <div className="card qb-class">
       <div className="qb-class-top">
         <div>
           <div className="qb-class-name">Class {cls}</div>
-          <div className="text-muted text-sm">{a.approved_questions} of {required} approved</div>
+          <div className="text-muted text-sm">{counted} of {required} approved</div>
         </div>
         <span className={`qb-status ${ready ? 'ready' : 'not'}`}>{ready ? 'Ready' : 'Not ready'}</span>
       </div>
-      {!ready && <div className="text-muted text-sm">Students get "paper not ready" until every section is full. Student app status: <b>{a.status}</b>.</div>}
+      {!ready && <div className="text-muted text-sm">Students get "paper not ready" until every section is full. Student app status: <b>{STATUS_WORDS[a.status] || a.status}</b>.</div>}
       {sections.map(s => {
         const full = s.approved >= s.required;
         return (

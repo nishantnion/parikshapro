@@ -194,12 +194,12 @@ export const adminAPI = {
 //   update  { question }; 409 { reason: 'open_flags' } on re-approving a suspended question
 export const bankAPI = {
   build: d => api.post('/admin/bank/build', d),
-  job: id => api.get(`/admin/bank/jobs/${id}`),
+  job: id => api.get(`/admin/bank/jobs/${encodeURIComponent(id)}`),
   list: (params) => api.get('/admin/bank', { params }),
   coverage: (params) => api.get('/admin/bank/coverage', { params }),
-  update: (id, d) => api.patch(`/admin/bank/${id}`, d),
+  update: (id, d) => api.patch(`/admin/bank/${encodeURIComponent(id)}`, d),
   flags: (params) => api.get('/admin/flags', { params }),
-  resolveFlag: (id, status) => api.patch(`/admin/flags/${id}`, { status }),
+  resolveFlag: (id, status) => api.patch(`/admin/flags/${encodeURIComponent(id)}`, { status }),
 };
 
 // A 503 from the deep check still carries the body we want to display, so don't

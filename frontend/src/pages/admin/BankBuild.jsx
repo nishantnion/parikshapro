@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { bankAPI } from '../../api';
-import { apiError, buildErrorText, TOPIC_RE, TOPIC_HELP, DEFAULT_MAX_COUNT, plannedCalls } from './bankUtil';
+import { apiError, buildErrorText, TOPIC_RE, TOPIC_HELP, DEFAULT_MAX_COUNT, CHUNK, plannedCalls } from './bankUtil';
 
 // Build panel: ask the server for DRAFTS, then follow the job until it ends. Nothing here can make
 // a question visible to a student; approval is a separate human act in the Review tab.
@@ -58,7 +58,7 @@ export default function BankBuild({ series, variant, cls, sections, sectionsErro
       } catch (e) {
         if (stop) return;
         const er = apiError(e);
-        if (er.status === 404) { setPhase('lost'); setLostWhy('The server no longer knows this job; it keeps jobs in memory and forgets them when it restarts.'); save(null); return; }
+        if (er.status === 404) { setPhase('lost'); setLostWhy('The server no longer knows this job; it keeps jobs in memory and forgets them when it restarts.'); save(null); setJobId(null); return; }
         if (++fails >= 5) { setPhase('lost'); setLostWhy('Lost contact while checking on the build. It may well still be running on the server.'); return; }
         timer = setTimeout(tick, 4000);
       }
@@ -120,11 +120,11 @@ export default function BankBuild({ series, variant, cls, sections, sectionsErro
             <div className="form-group">
               <label className="label" htmlFor="qb-b-count">How many questions</label>
               <input id="qb-b-count" className={`input ${count && !countOk ? 'input-error' : ''}`} type="number" inputMode="numeric" min={1} max={maxCount} value={count} onChange={e => setCount(e.target.value)} aria-describedby="qb-b-count-h" />
-              <div id="qb-b-count-h" className="qb-hint">1 to {maxCount} per build. Asked from the provider in batches of 10.</div>
+              <div id="qb-b-count-h" className="qb-hint">Usually 1 to {maxCount} per build. If the server's limit is lower it tells you, and this updates. Asked from the provider in batches of {CHUNK}.</div>
             </div>
             <div className="form-group">
               <label className="label">Provider calls</label>
-              <div className="qb-note" style={{ minHeight: 'var(--tap)' }}>{countOk ? <>About <b>{plannedCalls(n, verify)}</b> ({Math.ceil(n / 10)} to write{verify ? `, ${Math.ceil(n / 10)} to check` : ', no checking'}). Counts against today's shared AI budget.</> : 'Enter a valid count.'}</div>
+              <div className="qb-note" style={{ minHeight: 'var(--tap)' }}>{countOk ? <>About <b>{plannedCalls(n, verify)}</b> ({Math.ceil(n / CHUNK)} to write{verify ? `, ${Math.ceil(n / CHUNK)} to check` : ', no checking'}). Counts against today's shared AI budget.</> : 'Enter a valid count.'}</div>
             </div>
           </div>
 
