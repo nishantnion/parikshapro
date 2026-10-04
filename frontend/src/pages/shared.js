@@ -29,6 +29,8 @@ export const examBadgeStyle = (id) => {
     .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return { background: hex, color: 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.32 ? 'var(--ink)' : 'var(--blue-ink)' };
 };
+// A marks figure for a student: at most two decimals, no float noise ("266.67999999" -> 266.68, "4.0" -> 4).
+export const num2 = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n) * 100) / 100 : n);
 export const examInitials = (name = '') => String(name).replace(/[^A-Za-z ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
 
 export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };

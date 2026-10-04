@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, FileText, Clock, Target, Check, TriangleAlert } from 'lucide-react';
 import { examAPI } from '../api';
-import { openExamState } from './shared';
+import { openExamState, num2 } from './shared';
 import { PENDING_KEY } from './Generating';
 import '../styles/screens-create.css';
 
@@ -123,7 +123,7 @@ export default function TestInstructions() {
                 <div className="ti-fact"><FileText size={20} strokeWidth={1.8} />{totalQ} Question{totalQ === 1 ? '' : 's'}</div>
                 {minutes != null && <div className="ti-fact"><Clock size={20} strokeWidth={1.8} />{minutes} Minutes</div>}
                 {typeof paper.total_marks === 'number' && (
-                  <div className="ti-fact"><Target size={20} strokeWidth={1.8} />{paper.total_marks} Marks total</div>
+                  <div className="ti-fact"><Target size={20} strokeWidth={1.8} />{num2(paper.total_marks)} Marks total</div>
                 )}
               </div>
             </section>

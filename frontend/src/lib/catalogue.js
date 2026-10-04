@@ -10,7 +10,7 @@
 //    has been switched off cannot leave an olympiad row behind on someone's phone.
 import { useEffect, useSyncExternalStore } from 'react';
 import { examAPI } from '../api';
-import { learnExams } from '../pages/shared';
+import { learnExams, num2 } from '../pages/shared';
 
 const KEY = 'pp_catalogue_v1';
 const FRESH_MS = 60 * 1000;           // same as the backend's own cache of the flag and the listing
@@ -73,9 +73,12 @@ export function useCatalogue() {
 export const markingLine = (e) => {
   const m = e && e.marking_scheme;
   if (!m || typeof m.correct !== 'number') return '';
-  const wrong = Math.abs(Number(m.wrong) || 0);
-  const base = wrong ? `+${m.correct}/−${wrong}` : `+${m.correct}, no negative`;
-  const varies = (e.sections || []).some(s => s.marking && (s.marking.correct !== m.correct || s.marking.wrong !== m.wrong));
+  const wrong = num2(Math.abs(Number(m.wrong) || 0));
+  // Most competitive sections carry no marking of their own (the exam-level scheme applies), so a
+  // section only counts as different when it has one that differs. "No negative" is claimed only
+  // when the exam-level scheme AND every section that has its own marking agree.
+  const varies = (e.sections || []).some(s => s && s.marking && (s.marking.correct !== m.correct || s.marking.wrong !== m.wrong));
+  const base = wrong ? `+${num2(m.correct)}/−${wrong}` : varies ? `+${num2(m.correct)}` : `+${num2(m.correct)}, no negative`;
   return varies ? `${base} (varies by section)` : base;
 };
 

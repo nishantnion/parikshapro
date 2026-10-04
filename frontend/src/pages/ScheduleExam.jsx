@@ -5,7 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE } from '../config';
-import { TEST_MODE_CAP, examBadgeStyle, examInitials } from './shared';
+import { TEST_MODE_CAP, examBadgeStyle, examInitials, num2 } from './shared';
 import { useCatalogue, retryCatalogue, markingLine } from '../lib/catalogue';
 import ExamSheet from '../components/ExamSheet';
 import '../styles/screens-create.css';
@@ -330,7 +330,7 @@ function ScheduleForm() {
               {specState === 'ok' && (
                 <div className="ct-spec">
                   <div className="ct-spec-line">
-                    {spec.name} &middot; {spec.total_questions} questions &middot; {spec.duration_minutes} min &middot; {spec.total_marks} marks &middot; {negative ? 'negative marking' : 'no negative marking'}
+                    {spec.name} &middot; {spec.total_questions} questions &middot; {spec.duration_minutes} min &middot; {num2(spec.total_marks)} marks &middot; {negative ? 'negative marking' : 'no negative marking'}
                   </div>
                   {!ready && <div className="ct-spec-soon">Coming soon. This paper is not open yet, so it cannot be started.</div>}
                 </div>
