@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { studyAPI } from '../api';
 import toast from 'react-hot-toast';
-import { EXAM_LABELS } from './shared';
+import { examLabel } from './shared';
+import ExamSelect from '../components/ExamSelect';
 
 // ── STUDY NOTES ───────────────────────────────────────────────────────────────
 export default function Study() {
@@ -10,12 +11,13 @@ export default function Study() {
   // this). It only fills the fields; generating notes is still the student's tap.
   const [params] = useSearchParams();
   const [topic, setTopic] = useState(() => (params.get('topic') || '').slice(0, 200));
-  const [examId, setExamId] = useState(() => (Object.prototype.hasOwnProperty.call(EXAM_LABELS, params.get('exam')) ? params.get('exam') : 'jee'));
+  const [examId, setExamId] = useState(() => (/^[a-z0-9_]{1,30}$/.test(params.get('exam') || '') ? params.get('exam') : 'jee'));
   const [loading, setLoading] = useState(false);
   const [note, setNote] = useState(null);
   const [savedNotes, setSavedNotes] = useState([]);
   const [openingNoteId, setOpeningNoteId] = useState(null);
 
+  // Quick topics exist for the original exams only. Any other exam has none, and no list is invented for it.
   const QUICK = { jee: ["Newton's Laws", "Organic Chemistry", "Integration", "Thermodynamics", "Electrostatics"], neet: ["Cell Division", "Human Digestive System", "Genetics", "Plant Physiology", "Biomolecules"], upsc: ["Indian Constitution", "Mughal Empire", "Climate of India", "Indian Economy", "Environment"], ibps: ["Time & Work", "Data Interpretation", "Blood Relations", "English Grammar", "Probability"], ssc: ["Reasoning Analogies", "SI & CI", "General Science", "History of India", "Grammar"], gate: ["Data Structures", "Algorithms", "Operating Systems", "Computer Networks", "DBMS"] };
 
   useEffect(() => { studyAPI.notes({ limit: 10 }).then(r => setSavedNotes(r.data.notes)).catch(() => {}); }, []);
@@ -53,9 +55,7 @@ export default function Study() {
         <div className="grid-2 mb-16">
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="label">Exam</label>
-            <select className="input select" value={examId} onChange={e => { setExamId(e.target.value); setTopic(''); }}>
-              {Object.entries(EXAM_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            <ExamSelect className="input select" value={examId} onChange={id => { setExamId(id); setTopic(''); }} />
           </div>
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="label">Topic</label>
@@ -79,7 +79,7 @@ export default function Study() {
             <div key={n.id} className="flex-between" style={{ padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
               <div>
                 <div className="bold text-sm">{n.topic}</div>
-                <div className="text-muted text-xs mt-4">{EXAM_LABELS[n.exam_category_id] || n.exam_category_id?.toUpperCase() || 'General'} • {new Date(n.created_at).toLocaleDateString('en-IN')}</div>
+                <div className="text-muted text-xs mt-4">{n.exam_category_id ? examLabel(n.exam_category_id) : 'General'} • {new Date(n.created_at).toLocaleDateString('en-IN')}</div>
               </div>
               <button className="btn btn-secondary btn-sm" onClick={() => openNote(n.id)} disabled={openingNoteId === n.id}>
                 {openingNoteId === n.id ? '⏳' : 'Open'}

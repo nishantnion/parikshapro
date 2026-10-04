@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { forumAPI } from '../api';
 import toast from 'react-hot-toast';
-import { EXAM_LABELS } from './shared';
+import ExamSelect from '../components/ExamSelect';
 
 // ── FORUM (list) ──────────────────────────────────────────────────────────────
 // The post detail used to be a conditional render inside this component, which
@@ -55,17 +55,16 @@ export default function Forum() {
           <div className="form-group"><label className="label">Title</label><input className="input" placeholder="Your question or topic..." value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} /></div>
           <div className="form-group"><label className="label">Body</label><textarea className="input" rows={4} placeholder="Write your post..." value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))} style={{ resize: 'vertical' }} /></div>
           <div className="grid-2">
-            <div className="form-group"><label className="label">Exam (optional)</label><select className="input select" value={form.exam_category_id} onChange={e => setForm(f => ({ ...f, exam_category_id: e.target.value }))}><option value="">All Exams</option>{Object.entries(EXAM_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+            <div className="form-group"><label className="label">Exam (optional)</label><ExamSelect all className="input select" value={form.exam_category_id} onChange={v => setForm(f => ({ ...f, exam_category_id: v }))} /></div>
             <div className="form-group"><label className="label">Tags (comma-separated)</label><input className="input" placeholder="physics, mechanics, doubt" value={form.tags} onChange={e => setForm(f => ({ ...f, tags: e.target.value }))} /></div>
           </div>
           <div className="flex gap-8"><button className="btn btn-primary" onClick={submitPost} disabled={postSubmitting}>{postSubmitting ? 'Posting…' : 'Post'}</button><button className="btn btn-secondary" onClick={() => setCreating(false)} disabled={postSubmitting}>Cancel</button></div>
         </div>
       )}
 
-      <div className="flex gap-8 mb-16 wrap">
-        {[['all', 'All'], ...Object.entries(EXAM_LABELS).map(([k, v]) => [k, v])].map(([val, label]) => (
-          <button key={val} className={`btn btn-sm ${filter === val ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setFilter(val)}>{label}</button>
-        ))}
+      {/* One grouped select instead of a chip per exam: the catalogue has far too many for chips. */}
+      <div className="mb-16">
+        <ExamSelect all aria-label="Filter posts by exam" className="input select" value={filter === 'all' ? '' : filter} onChange={v => setFilter(v || 'all')} />
       </div>
 
       {loading ? <div className="loading-center"><div className="spinner" /></div> : posts.length === 0 ? (
