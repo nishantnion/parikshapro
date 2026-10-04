@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
-import { EXAM_LABELS, TEST_MODE_CAP, openExamState } from './shared';
+import { examLabel, TEST_MODE_CAP, openExamState } from './shared';
+import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
 import { roadmapSummary } from '../lib/roadmapModel';
 import '../styles/screens-home.css';
@@ -22,7 +23,6 @@ const readActiveExam = () => {
 };
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,'; };
-const examLabel = (id) => EXAM_LABELS[id] || (id ? String(id).toUpperCase() : 'Exam');
 const pct = (n) => Math.round(Number(n) || 0);
 
 // "in 3 days", "2 hours ago" without a date library.
@@ -328,6 +328,7 @@ function RoadmapCard({ exam, onOpen, onNotes }) {
 
 export default function Dashboard() {
   const { user, refreshUser } = useAuth();
+  useCatalogue();   // learns exam names, so a new exam's id never shows as a raw code
   const navigate = useNavigate();
   const online = useOnline();
   const [data, setData] = useState(null);
@@ -576,6 +577,10 @@ export default function Dashboard() {
                     onClick={() => navigate('/study')}
                   />
                 </li>
+                {/* Only while the backend flag is on. With it off nothing olympiad appears anywhere. */}
+                {data.olympiad_enabled === true && (
+                  <li><LinkRow icon={GraduationCap} title="School Olympiads" sub="Practice papers by class and level" onClick={() => navigate('/schedule', { state: { olympiad: true } })} /></li>
+                )}
                 {data.mentorship_enabled && (
                   <li><LinkRow icon={UsersRound} title="Mentors" sub="Ask for a session with someone who has done it" onClick={() => navigate('/mentors')} /></li>
                 )}

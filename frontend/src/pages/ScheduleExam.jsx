@@ -45,6 +45,7 @@ const DIFFICULTIES = [
 
 const LAST_EXAM = 'pp_last_exam_v1';          // the last exam picked, whatever group or search found it
 const OLY_CLASS = 'pp_olympiad_class_v1';     // the last olympiad class picked
+const OLY_FIRST = '@olympiad';                 // from Home's School Olympiads row: the first series the server lists
 const OLY_NOTE = 'Practice papers, not affiliated with SOF/the olympiad body.';
 
 const readLS = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -77,7 +78,7 @@ function ScheduleForm() {
   const loading = catalogue.status === 'loading';
   const catFailed = catalogue.status === 'error';
 
-  const [examId, setExamId] = useState(() => nav?.exam_category_id || readLS(LAST_EXAM) || user?.target_exams?.[0] || 'jee');
+  const [examId, setExamId] = useState(() => nav?.exam_category_id || (nav?.olympiad ? OLY_FIRST : null) || readLS(LAST_EXAM) || user?.target_exams?.[0] || 'jee');
   const [difficulty, setDifficulty] = useState(() => (DIFFICULTIES.some(d => d.value === nav?.difficulty) ? nav.difficulty : 'Medium'));
   const [lang, setLang] = useState('en');
   const [picker, setPicker] = useState(false);
@@ -107,7 +108,7 @@ function ScheduleForm() {
   // the student's target exam, then to the first exam, instead of rendering a blank card.
   const exam = useMemo(() => {
     for (const id of [examId, ...(user?.target_exams || [])]) {
-      const hit = categories.find(e => e.id === id);
+      const hit = id === OLY_FIRST ? categories.find(e => e.family === 'olympiad') : categories.find(e => e.id === id);
       if (hit) return hit;
     }
     return categories.find(e => e.family !== 'olympiad') || null;
