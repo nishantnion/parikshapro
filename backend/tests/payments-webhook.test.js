@@ -50,6 +50,7 @@ before(async () => {
   app.use('/api/auth', require('../routes/auth'));
   app.use('/api/payments', require('../routes/payments'));
   app.use('/api/user', require('../routes/account'));
+  app.use('/api/admin', require('../routes/misc').adminRouter);
   server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
@@ -80,4 +81,97 @@ test('a live user whose first attempt failed and whose retry was captured is act
   assert.strictEqual(tx.status, 'success');
   assert.strictEqual(tx.razorpay_payment_id, 'pay_RETRY');
   assert.strictEqual(await subs(u.id), 1);
+});
+
+// ── paid after deletion ──────────────────────────────────────────────────────
+const meta = (tx) => (typeof tx.metadata === 'string' ? JSON.parse(tx.metadata) : tx.metadata) || {};
+const del = (u) => call('DELETE', '/user/account', { token: u.access, body: { password: u.password } });
+// Runs DELETE /user/account at the moment the plan credit is about to be written: after the caller
+// loaded the (live) user and claimed the transaction. A read-then-credit guard passes here and credits.
+const deleteMidCredit = (u) => {
+  const real = M.User.update; let fired = false;
+  M.User.update = async function (values, opts) {
+    if (!fired && values && 'plan_type' in values && 'tests_remaining' in values) {
+      fired = true; M.User.update = real;
+      const r = await del(u); assert.strictEqual(r.status, 200, r.text);
+    }
+    return real.call(this, values, opts);
+  };
+  return () => { M.User.update = real; };
+};
+const quiet = async (fn) => { const lines = []; const real = console.error; console.error = (...a) => lines.push(a.join(' ')); try { await fn(); } finally { console.error = real; } return lines; };
+const assertRefundDue = async (txId, uid, lines) => {
+  const tx = await M.Transaction.findByPk(txId);
+  assert.strictEqual(tx.status, 'success', 'the money was captured');
+  assert.strictEqual(meta(tx).refund_due, true);
+  assert.ok(!Number.isNaN(Date.parse(meta(tx).refund_due_at)));
+  assert.strictEqual(await subs(uid), 0);
+  const u = await M.User.findByPk(uid);
+  assert.strictEqual(u.plan_type, 'free'); assert.strictEqual(u.tests_remaining, 0);
+  const line = lines.find(l => l.includes('[payments] payment for deleted account'));
+  assert.ok(line && line.includes(txId) && line.includes('needs manual refund') && !line.includes('@'), JSON.stringify(lines));
+};
+
+test('a deletion that commits in the middle of activation (webhook) credits nothing, sends no receipt, leaves the refund marker', async () => {
+  const u = await signup();
+  const o = await order(u);
+  const before1 = mailed.length;
+  const restore = deleteMidCredit(u);
+  let h; const lines = await quiet(async () => { h = await hook('payment.captured', o.order_id, 'pay_RACE_HOOK'); });
+  restore();
+  assert.strictEqual(h.status, 200, h.text);
+  await assertRefundDue(o.transaction_id, u.id, lines);
+  assert.deepStrictEqual(mailed.slice(before1).filter(s => /payment|invoice/i.test(s)), [], 'no receipt');
+  assert.strictEqual(await M.Notification.count({ where: { user_id: u.id } }), 0);
+});
+
+test('/verify racing a deletion: same outcome, and the client is told it will be refunded', async () => {
+  const u = await signup();
+  const o = await order(u);
+  const restore = deleteMidCredit(u);
+  let v; const lines = await quiet(async () => { v = await call('POST', '/payments/verify', { token: u.access, body: { transaction_id: o.transaction_id, razorpay_order_id: o.order_id, razorpay_payment_id: 'pay_RACE_VERIFY' } }); });
+  restore();
+  assert.strictEqual(v.status, 200, v.text);
+  assert.match(v.json.message, /refunded/);
+  await assertRefundDue(o.transaction_id, u.id, lines);
+});
+
+test('contest entry: a capture for a deleted account enrols nobody and leaves the refund marker; a live one enrols once', async () => {
+  const contest = await M.Contest.create({ title: 'Weekly' });
+  const gone = await signup();
+  const t1 = await M.Transaction.create({ user_id: gone.id, razorpay_order_id: 'order_contest_gone', amount: 11, amount_with_gst: 11, type: 'contest_enrollment', status: 'pending', metadata: { contest_id: contest.id } });
+  assert.strictEqual((await del(gone)).status, 200);
+  assert.strictEqual((await M.Transaction.findByPk(t1.id)).status, 'failed');
+  const lines = await quiet(async () => { assert.strictEqual((await hook('payment.captured', 'order_contest_gone', 'pay_C1')).status, 200); });
+  assert.strictEqual(await M.ContestEnrollment.count({ where: { user_id: gone.id } }), 0);
+  const tx1 = await M.Transaction.findByPk(t1.id);
+  assert.strictEqual(tx1.status, 'success'); assert.strictEqual(meta(tx1).refund_due, true);
+  assert.ok(lines.some(l => l.includes(t1.id) && l.includes('needs manual refund')));
+
+  const live = await signup();
+  await M.Transaction.create({ user_id: live.id, razorpay_order_id: 'order_contest_live', amount: 11, amount_with_gst: 11, type: 'contest_enrollment', status: 'pending', metadata: { contest_id: contest.id } });
+  await hook('payment.captured', 'order_contest_live', 'pay_C2');
+  await hook('payment.captured', 'order_contest_live', 'pay_C2');
+  assert.strictEqual(await M.ContestEnrollment.count({ where: { user_id: live.id, contest_id: contest.id } }), 1);
+});
+
+test('admin: /admin/transactions flags and filters refund_due, /admin/stats revenue leaves it out', async () => {
+  const a = await signup();
+  await M.User.update({ role: 'admin' }, { where: { id: a.id } });
+  const all = await call('GET', '/admin/transactions?limit=100', { token: a.access });
+  assert.strictEqual(all.status, 200, all.text);
+  const flagged = all.json.transactions.filter(t => t.refund_due);
+  assert.ok(flagged.length >= 3, 'the refund-due payments from the tests above');
+  assert.ok(all.json.transactions.some(t => t.refund_due === false && t.status === 'success'));
+  const only = await call('GET', '/admin/transactions?refund_due=true&limit=100', { token: a.access });
+  assert.strictEqual(only.status, 200, only.text);
+  assert.strictEqual(only.json.total, flagged.length);
+  assert.ok(only.json.transactions.every(t => t.refund_due === true));
+
+  const rows = await M.Transaction.findAll({ where: { status: 'success' } });
+  const expected = rows.filter(t => !meta(t).refund_due).reduce((s, t) => s + (t.amount_with_gst || 0), 0);
+  const stats = await call('GET', '/admin/stats', { token: a.access });
+  assert.strictEqual(stats.status, 200, stats.text);
+  assert.strictEqual(stats.json.total_revenue, expected);
+  assert.ok(expected < rows.reduce((s, t) => s + (t.amount_with_gst || 0), 0), 'refund-due amounts were really excluded');
 });

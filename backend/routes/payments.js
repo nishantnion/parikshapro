@@ -1,8 +1,8 @@
 const router = require('express').Router();
 const crypto = require('crypto');
-const { auth, isDeleted } = require('../middleware/auth');
+const { auth, DELETED_DOMAIN } = require('../middleware/auth');
 const { Op } = require('sequelize');
-const { User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
+const { sequelize, User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { contestsEnabled } = require('../utils/settings');
@@ -61,22 +61,39 @@ const claimTransaction = async (transaction, paymentId) => {
   return rows === 1;
 };
 
-// A payment captured AFTER the account was deleted (routes/account.js) — checkout left open in
-// another tab, a late webhook. The money is real, so the caller still claims the transaction (it
-// becomes `success` with its payment id, which is what accounting and the refund need), but nothing
-// is credited to the anonymised row: no plan, subscription, enrolment, notification or invoice mail.
-// Re-read fresh, because the row the caller holds may predate the deletion. Ids only in the log.
-const paidAfterDeletion = async (user, transaction, paymentId) => {
-  const fresh = user && await User.findByPk(user.id, { attributes: ['id', 'email'] });
-  if (!fresh || !isDeleted(fresh)) return false;
-  console.error(`[payments] payment for deleted account ${transaction.id} (payment ${paymentId}, user ${fresh.id}), needs manual refund`);
-  return true;
-};
-
 // metadata comes back as a string on some dialects and an object on others
 const readMeta = (row) => {
   const raw = row && row.metadata;
   return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+};
+
+// ── PAID AFTER DELETION ───────────────────────────────────────────────────────
+// A payment captured AFTER the account was deleted (routes/account.js): checkout left open in another
+// tab, a late webhook. The money is real, so the caller still claims the transaction (`success` with
+// its payment id, which accounting and the refund need), but nothing is credited to the anonymised row.
+//
+// A read-then-credit check is not enough: a deletion committing in between would still be credited.
+// So the CREDIT ITSELF is the check: a conditional write on the user row that only matches a live
+// account. On MySQL/TiDB it waits for the deletion's row lock and re-evaluates after commit. If it
+// matches nothing, the transaction gets a durable refund marker and nothing else happens.
+const LIVE = { email: { [Op.notLike]: `%${DELETED_DOMAIN}` } };
+const markRefundDue = async (transaction, paymentId, userId) => {
+  const fresh = await Transaction.findByPk(transaction.id, { attributes: ['id', 'metadata'] });
+  await Transaction.update({ metadata: { ...readMeta(fresh), refund_due: true, refund_due_at: new Date().toISOString() } }, { where: { id: transaction.id } });
+  console.error(`[payments] payment for deleted account ${transaction.id} (payment ${paymentId}, user ${userId}), needs manual refund`);
+};
+
+// Contest entry, conditional the same way: the live-row lock and the insert are one transaction, so a
+// deletion either runs first (no enrolment, refund marker) or after (and deletes the enrolment).
+const enrolIfLive = async ({ user, transaction, metadata, paymentId }) => {
+  const ok = await sequelize.transaction(async (t) => {
+    const live = await User.findOne({ where: { id: user.id, ...LIVE }, attributes: ['id'], lock: t.LOCK.UPDATE, transaction: t });
+    if (!live) return false;
+    await ContestEnrollment.findOrCreate({ where: { contest_id: metadata.contest_id, user_id: user.id }, defaults: { payment_id: paymentId }, transaction: t });
+    return true;
+  });
+  if (!ok) await markRefundDue(transaction, paymentId, user.id);
+  return ok;
 };
 
 // Create a Razorpay invoice for a completed payment and return its short_url.
@@ -131,23 +148,27 @@ const createRazorpayInvoice = async ({ user, transaction, plan, expiresAt, payme
 const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) => {
   const plan = PLANS[metadata.plan_id];
   if (!plan) throw new Error(`Plan "${metadata.plan_id}" not found`);
-  // Every caller checks this right after claiming; here again for a deletion that lands in between.
-  if (await paidAfterDeletion(user, transaction, paymentId)) return { plan, expiresAt: null, razorpayInvoiceUrl: null, skipped: true };
 
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + plan.validity_days);
+
+  // The credit first, and only onto a live row (see PAID AFTER DELETION). Incremented in SQL rather
+  // than from the possibly stale instance the caller loaded.
+  const [credited] = await User.update({
+    plan_type: metadata.plan_id,
+    plan_expiry: expiresAt,
+    tests_remaining: sequelize.literal(`tests_remaining + ${Number(plan.tests)}`),
+  }, { where: { id: user.id, ...LIVE } });
+  if (credited !== 1) {
+    await markRefundDue(transaction, paymentId, user.id);
+    return { plan, expiresAt: null, razorpayInvoiceUrl: null, skipped: true };
+  }
 
   await Subscription.create({
     user_id: user.id, plan_type: metadata.plan_id,
     starts_at: new Date(), expires_at: expiresAt,
     tests_included: plan.tests, tests_used: 0,
     status: 'active', amount_paid: transaction.amount,
-  });
-
-  await user.update({
-    plan_type: metadata.plan_id,
-    plan_expiry: expiresAt,
-    tests_remaining: user.tests_remaining + plan.tests,
   });
 
   await notify({
@@ -325,26 +346,23 @@ router.post('/verify', auth, async (req, res) => {
 
     const user = await User.findByPk(req.user.id);
     const metadata = readMeta(transaction);
-    // auth already refuses a deleted account; this covers a deletion racing this request.
-    if (await paidAfterDeletion(user, transaction, paymentId)) return res.json({ success: true, message: 'Payment recorded', invoice: transaction.invoice_number, razorpay_invoice_url: null });
 
-    let razorpayInvoiceUrl = null;
+    // auth already refuses a deleted account; activatePlan / enrolIfLive cover a deletion racing this request.
+    let razorpayInvoiceUrl = null, refundDue = false;
 
     if (transaction.type === 'plan_purchase') {
       const result = await activatePlan({ user, transaction, metadata, paymentId, isMock });
       razorpayInvoiceUrl = result.razorpayInvoiceUrl;
+      refundDue = !!result.skipped;
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
-      await ContestEnrollment.findOrCreate({
-        where: { contest_id: metadata.contest_id, user_id: user.id },
-        defaults: { payment_id: paymentId },
-      });
+      refundDue = !(await enrolIfLive({ user, transaction, metadata, paymentId }));
     }
 
     res.json({
       success: true,
-      message: 'Payment verified',
+      message: refundDue ? 'Payment recorded for a deleted account; it will be refunded' : 'Payment verified',
       invoice: transaction.invoice_number,
       razorpay_invoice_url: razorpayInvoiceUrl,
     });
@@ -405,17 +423,14 @@ router.post('/webhook', async (req, res) => {
         const metadata = readMeta(transaction);
         const paymentId = payment?.id || 'WEBHOOK';
         if (!await claimTransaction(transaction, paymentId)) return res.json({ received: true });
-        // 200 so Razorpay stops retrying; the refund is manual (see paidAfterDeletion).
-        if (await paidAfterDeletion(user, transaction, paymentId)) return res.json({ received: true });
 
+        // A deleted account is not credited and gets a refund marker (PAID AFTER DELETION); Razorpay
+        // still gets 200 so it stops retrying. The refund itself is manual.
         if (user && transaction.type === 'plan_purchase') {
           await activatePlan({ user, transaction, metadata, paymentId, isMock: false });
         }
         if (user && transaction.type === 'contest_enrollment' && metadata.contest_id) {
-          await ContestEnrollment.findOrCreate({
-            where: { contest_id: metadata.contest_id, user_id: user.id },
-            defaults: { payment_id: paymentId },
-          });
+          await enrolIfLive({ user, transaction, metadata, paymentId });
         }
       }
     }
@@ -455,17 +470,13 @@ router.post('/mock-complete', auth, async (req, res) => {
     }
 
     const metadata = readMeta(transaction);
-    if (await paidAfterDeletion(user, transaction, paymentId)) return res.json({ success: true });
 
     if (transaction.type === 'plan_purchase') {
       await activatePlan({ user, transaction, metadata, paymentId, isMock: true });
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
-      await ContestEnrollment.findOrCreate({
-        where: { contest_id: metadata.contest_id, user_id: user.id },
-        defaults: { payment_id: paymentId },
-      });
+      await enrolIfLive({ user, transaction, metadata, paymentId });
     }
 
     const updatedUser = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
