@@ -79,6 +79,7 @@ before(async () => {
   app.use('/api/payments', require('../routes/payments'));
   app.use('/api/user', require('../routes/account'));
   app.use('/api/rankings', require('../routes/rankings').router);
+  app.use('/api/admin', require('../routes/misc').adminRouter);
   server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
@@ -372,6 +373,32 @@ test('double DELETE at the same moment: both 200, exactly one did the work', asy
   assert.strictEqual(r2.status, 200, r2.text);
   assert.strictEqual([r1, r2].filter(r => !r.json.already).length, 1, JSON.stringify([r1.json, r2.json]));
   assert.match((await M.User.findByPk(c.id)).email, /@deleted\.invalid$/);
+});
+
+test('admin: total_users, plan distribution, the user list and broadcasts leave deleted accounts out', async () => {
+  const admin = await signup();
+  await M.User.update({ role: 'admin' }, { where: { id: admin.id } });
+  const gone = await signup();
+  assert.strictEqual((await del(gone.access, { password: gone.password })).status, 200);
+  const live = await M.User.count({ where: { email: { [require('sequelize').Op.notLike]: '%@deleted.invalid' } } });
+  assert.ok(live < await M.User.count(), 'there are deleted rows to leave out');
+
+  const stats = await call('GET', '/admin/stats', { token: admin.access });
+  assert.strictEqual(stats.status, 200, stats.text);
+  assert.strictEqual(stats.json.total_users, live);
+  const an = await call('GET', '/admin/analytics', { token: admin.access });
+  assert.strictEqual(an.status, 200, an.text);
+  assert.strictEqual(an.json.plan_distribution.reduce((s, p) => s + Number(p.count), 0), live);
+  const list = await call('GET', '/admin/users?limit=500', { token: admin.access });
+  assert.strictEqual(list.status, 200, list.text);
+  assert.strictEqual(list.json.total, live);
+  assert.ok(list.json.users.every(u => !u.email.endsWith('@deleted.invalid')));
+  const search = await call('GET', '/admin/users?search=deleted', { token: admin.access });
+  assert.ok(search.json.users.every(u => !u.email.endsWith('@deleted.invalid')), 'search cannot pull them back in');
+  const b = await call('POST', '/admin/notifications/broadcast', { token: admin.access, body: { title: 'Hi', body: 'All' } });
+  assert.strictEqual(b.status, 200, b.text);
+  assert.strictEqual(b.json.sent, live);
+  assert.strictEqual(await M.Notification.count({ where: { user_id: gone.id } }), 0);
 });
 
 test('optional(): a missing table is skipped (MySQL 1146, SQLite "no such table"); any other error is rethrown', async () => {
