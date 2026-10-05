@@ -8,6 +8,7 @@ const {
   UserBadge, Referral, Subscription, Transaction, DeviceToken
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
+const { sanitizeTutorMessages } = require('../utils/tutorContext');
 const { examName: catalogueName } = require('../config/examCatalogue');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
@@ -15,7 +16,7 @@ const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
 const { canonicalRegion } = require('../utils/regions');
-const { clearRankingCache } = require('./rankings');
+const { clearRankingCache, maskName } = require('./rankings');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -118,7 +119,9 @@ userRouter.get('/referrals', auth, async (req, res) => {
       where: { referrer_id: req.user.id },
       include: [{ model: User, as: 'referee', foreignKey: 'referee_id', attributes: ['name', 'created_at'] }],
     });
-    res.json({ referrals, total: referrals.length, completed: referrals.filter(r => r.status === 'completed').length });
+    // The referee is often a child: the referrer sees "First L.", same as the leaderboards and the forum.
+    const masked = referrals.map(r => { const j = r.toJSON(); if (j.referee) j.referee = { ...j.referee, name: maskName(j.referee.name) }; return j; });
+    res.json({ referrals: masked, total: referrals.length, completed: referrals.filter(r => r.status === 'completed').length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -267,7 +270,6 @@ contestRouter.get('/:id', optionalAuth, async (req, res) => {
 contestRouter.get('/:id/leaderboard', auth, async (req, res) => {
   try {
     if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
-    const { maskName } = require('./rankings');
     const enrollments = await ContestEnrollment.findAll({
       where: { contest_id: req.params.id, score: { [Op.ne]: null } },
       include: [{ model: User, attributes: ['name', 'rank_hidden'], where: { rank_hidden: false } }],
@@ -303,17 +305,36 @@ const decrementFloored = async (instance, field) => {
   if (instance[field] < 0) await instance.update({ [field]: 0 });
 };
 
-forumRouter.get('/posts', optionalAuth, async (req, res) => {
+// Forum authors are often school children. Reads need a signed-in student (they used to be public, with
+// full names and avatar URLs), names go out as "First L." via the rankings maskName, and avatars are not
+// sent at all (no screen shows one). Field names are unchanged: post.User.name / reply.User.name. A signed-in
+// student still sees their own full name on their own posts and replies.
+// The author's account id is not sent either: `is_you` says whether the reader wrote it (nothing in the UI needs the id).
+const forumAuthor = (u, authorId, viewerId) => ({ name: !u ? 'Student' : authorId === viewerId ? u.name : maskName(u.name) });
+const forumItemView = ({ user_id, ...rest }, viewerId) => ({ ...rest, User: forumAuthor(rest.User, user_id, viewerId), is_you: user_id === viewerId });
+const forumPostView = (post, viewerId) => {
+  const j = forumItemView(post.toJSON(), viewerId);
+  if (Array.isArray(j.ForumReplies)) j.ForumReplies = j.ForumReplies.map(r => forumItemView(r, viewerId));
+  return j;
+};
+
+// Replying or voting on a removed / flagged post is a 404 for everyone but admins (reading is also open to the author, see GET /posts/:id).
+const isAdmin = (u) => ['admin', 'superadmin'].includes(u?.role);
+const forumOpen = (post, user) => post.status === 'active' || isAdmin(user);
+
+forumRouter.get('/posts', auth, async (req, res) => {
   try {
-    const { exam_id, page = 1, limit = 20, sort = 'latest' } = req.query;
+    const { exam_id, sort = 'latest' } = req.query;
+    // limit 1..50, page >= 1 — a NaN or 100000 used to reach the query as-is.
+    const lim = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50), pg = Math.min(Math.max(parseInt(req.query.page) || 1, 1), 10000);
     const where = { status: 'active' };
     if (exam_id) where.exam_category_id = exam_id;
     const order = sort === 'popular' ? [['upvotes', 'DESC']] : [['is_pinned', 'DESC'], ['created_at', 'DESC']];
     const posts = await ForumPost.findAndCountAll({
-      where, order, limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
-      include: [{ model: User, attributes: ['name', 'avatar_url'] }],
+      where, order, limit: lim, offset: (pg - 1) * lim,
+      include: [{ model: User, attributes: ['name'] }],
     });
-    res.json({ posts: posts.rows, total: posts.count });
+    res.json({ posts: posts.rows.map(p => forumPostView(p, req.user.id)), total: posts.count });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -332,16 +353,18 @@ forumRouter.post('/posts', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-forumRouter.get('/posts/:id', optionalAuth, async (req, res) => {
+forumRouter.get('/posts/:id', auth, async (req, res) => {
   try {
     const post = await ForumPost.findByPk(req.params.id, {
       include: [
-        { model: User, attributes: ['name', 'avatar_url'] },
-        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name', 'avatar_url'] }], order: [['upvotes', 'DESC']] },
+        { model: User, attributes: ['name'] },
+        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name'] }], order: [['upvotes', 'DESC']] },
       ],
     });
     if (!post) return res.status(404).json({ error: 'Not found' });
-    res.json({ post });
+    // Removed / flagged posts are moderation decisions: only their author and admins can still open them.
+    if (post.status !== 'active' && post.user_id !== req.user.id && !isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
+    res.json({ post: forumPostView(post, req.user.id) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -350,12 +373,12 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
     const { body } = req.body;
     if (!body) return res.status(400).json({ error: 'Body required' });
     const post = await ForumPost.findByPk(req.params.id);
-    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!post || !forumOpen(post, req.user)) return res.status(404).json({ error: 'Post not found' });
     const reply = await ForumReply.create({ post_id: post.id, user_id: req.user.id, body });
     await post.increment('reply_count');
     // Notify post author
     if (post.user_id !== req.user.id) {
-      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
+      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${maskName(req.user.name)} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
     }
     res.status(201).json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
@@ -366,7 +389,7 @@ forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
     const { vote } = req.body; // 'up' or 'down'
     if (vote !== 'up' && vote !== 'down') return res.status(400).json({ error: "vote must be 'up' or 'down'" });
     const post = await ForumPost.findByPk(req.params.id);
-    if (!post) return res.status(404).json({ error: 'Not found' });
+    if (!post || !forumOpen(post, req.user)) return res.status(404).json({ error: 'Not found' });
     const existing = await ForumVote.findOne({ where: { user_id: req.user.id, target_id: post.id, target_type: 'post' } });
     if (existing) {
       if (existing.vote === vote) { await existing.destroy(); }
@@ -387,7 +410,8 @@ forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
 forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
   try {
     const reply = await ForumReply.findByPk(req.params.id);
-    if (!reply) return res.status(404).json({ error: 'Not found' });
+    const parent = reply && await ForumPost.findByPk(reply.post_id);
+    if (!reply || !parent || !forumOpen(parent, req.user) || (reply.status !== 'active' && !isAdmin(req.user))) return res.status(404).json({ error: 'Not found' });
     const existing = await ForumVote.findOne({ where: { user_id: req.user.id, target_id: reply.id, target_type: 'reply' } });
     if (existing) { await existing.destroy(); await decrementFloored(reply, 'upvotes'); }
     else { await ForumVote.create({ user_id: req.user.id, target_id: reply.id, target_type: 'reply', vote: 'up' }); await reply.increment('upvotes'); }
@@ -452,14 +476,11 @@ const tutorRouter = require('express').Router();
 
 tutorRouter.post('/chat', auth, async (req, res) => {
   try {
-    const { messages } = req.body;
-    if (!messages?.length) return res.status(400).json({ error: 'Messages required' });
+    const { messages, error } = sanitizeTutorMessages(req.body.messages);
+    if (error) return res.status(400).json({ error });
     const examName = catalogueName((req.user.target_exams || [])[0]) || 'competitive exams';
-    const reply = await chatWithTutor({
-      messages: messages.slice(-10),
-      examName,
-      userContext: { name: req.user.name, plan: req.user.plan_type, total_tests: req.user.total_tests },
-    });
+    // No name/email/phone to the AI provider — see utils/tutorContext.js.
+    const reply = await chatWithTutor({ messages, examName, userContext: { plan: req.user.plan_type, total_tests: req.user.total_tests } });
     res.json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
