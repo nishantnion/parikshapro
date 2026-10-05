@@ -184,6 +184,15 @@ test('broadcast: superadmin only, validated, and writes nothing when invalid', a
   assert.strictEqual(ok.status, 200); assert.ok(ok.json.sent >= 1);
   assert.strictEqual(await M.Notification.count(), before + ok.json.sent);
 });
+test('broadcast: a failing device-token lookup still delivers the in-app rows once and answers 200 (push_skipped)', async () => {
+  const before = await M.Notification.count(); const orig = M.DeviceToken.findAll;
+  M.DeviceToken.findAll = async () => { throw new Error('Table device_tokens does not exist'); };
+  try {
+    const r = await call('POST', '/admin/notifications/broadcast', { token: SA.token, body: { title: 'Hi', body: 'There', type: 'system' } });
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.json.push_skipped, true); assert.ok(r.json.sent >= 1);
+    assert.strictEqual(await M.Notification.count(), before + r.json.sent);
+  } finally { M.DeviceToken.findAll = orig; }
+});
 test('admin writes are rate limited per user (10/min)', async () => {
   const t = await mk('student'); const tok = (await mk('admin')).token;
   const codes = []; for (let i = 0; i < 12; i++) codes.push((await patch(t.id, tok, { tests_remaining: i })).status);
