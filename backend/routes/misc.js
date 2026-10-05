@@ -119,7 +119,9 @@ userRouter.get('/referrals', auth, async (req, res) => {
       where: { referrer_id: req.user.id },
       include: [{ model: User, as: 'referee', foreignKey: 'referee_id', attributes: ['name', 'created_at'] }],
     });
-    res.json({ referrals, total: referrals.length, completed: referrals.filter(r => r.status === 'completed').length });
+    // The referee is often a child: the referrer sees "First L.", same as the leaderboards and the forum.
+    const masked = referrals.map(r => { const j = r.toJSON(); if (j.referee) j.referee = { ...j.referee, name: maskName(j.referee.name) }; return j; });
+    res.json({ referrals: masked, total: referrals.length, completed: referrals.filter(r => r.status === 'completed').length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
