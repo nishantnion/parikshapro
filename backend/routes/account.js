@@ -12,7 +12,8 @@
 // the placeholder email (middleware/auth.js isDeleted) — no schema change. All writes are one
 // transaction: either the whole account goes or nothing does.
 //
-//   users              row kept: name 'Deleted user', email deleted-<uuid>@deleted.invalid, random
+//   users              row kept: name 'Deleted user', email deleted-<keyed email tag>-<random>@deleted.invalid
+//                      (middleware/auth.js deletedEmailFor: lets /register spot a returning address), random
 //                      password hash, avatar/state/referral code/referred_by/google_id/otp/refresh and
 //                      reset tokens cleared, credits and plan zeroed, rank_hidden on
 //   transactions       KEPT (accounting): ids, amounts, GST, status, invoice number, Razorpay order and
@@ -33,10 +34,11 @@ const { v4: uuidv4 } = require('uuid');
 const { Op } = require('sequelize');
 const { body, validationResult } = require('express-validator');
 const M = require('../models');
-const { authAllowDeleted, isDeleted, DELETED_DOMAIN } = require('../middleware/auth');
+const { authAllowDeleted, isDeleted, deletedEmailFor } = require('../middleware/auth');
 const { deleteAccountUserLimiter, deleteAccountIpLimiter } = require('../middleware/limiters');
 const { sendMail } = require('../utils/email');
 const { clearRankingCache } = require('./rankings');
+const { settleFlags } = require('./olympiad');
 
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 10;
 // A password-less row (none can be created through the API today; only a hand-inserted one) is
@@ -47,8 +49,9 @@ const RETAINED = {
   retained: ['transactions', 'subscriptions'],
   note: 'In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
 };
+// gst_rate is the rate charged on that order (PR #32): the receipt and the books need it.
 // refund_due / refund_due_at (routes/payments.js) are kept so a refund owed is never erased.
-const KEEP_META = ['plan_id', 'contest_id', 'description', 'refund_due', 'refund_due_at'];
+const KEEP_META = ['plan_id', 'contest_id', 'description', 'gst_rate', 'refund_due', 'refund_due_at'];
 
 // Tables added by a hand-run migration may not exist on an older database. A missing table holds
 // none of this user's data, so skipping it is correct; any other error still aborts the transaction.
@@ -58,7 +61,9 @@ const minus = (col, n) => M.sequelize.literal(`CASE WHEN ${col} > ${Number(n)} T
 const tally = (rows, key) => rows.reduce((m, r) => m.set(r[key], (m.get(r[key]) || 0) + 1), new Map());
 
 router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, authAllowDeleted, [
-  body('password').isString().bail().isLength({ min: 1, max: 200 }),
+  // No upper cap: /register has none, so any password someone signed up with must work here. bcrypt
+  // compares only the first 72 bytes, exactly as it did when the hash was made at sign-up.
+  body('password').isString().bail().isLength({ min: 1 }),
 ], async (req, res) => {
   // Idempotent: a retry after a lost 200 must not look like a failure. The JWT proves who they were.
   if (isDeleted(req.user)) return res.json({ deleted: true, already: true, ...RETAINED });
@@ -74,12 +79,14 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
     const oldEmail = row.email;
     const scrambled = await bcrypt.hash(uuidv4() + uuidv4(), BCRYPT_ROUNDS);
 
-    const already = await M.sequelize.transaction(async (transaction) => {
+    let flaggedBank = []; // question_bank ids the user had flagged, recounted after commit
+    const run = () => M.sequelize.transaction(async (transaction) => {
       const t = { transaction };
       const u = await M.User.findByPk(uid, { ...t, lock: transaction.LOCK.UPDATE, attributes: ['id', 'email'] });
       if (!u || isDeleted(u)) return true; // a concurrent double-tap already did it
 
       // Exams. Flags first: they point at the attempts.
+      flaggedBank = ((await optional(M.QuestionFlag.findAll({ where: { user_id: uid }, attributes: ['bank_question_id'], raw: true, ...t }))) || []).map(f => f.bank_question_id);
       await optional(M.QuestionFlag.destroy({ where: { user_id: uid }, ...t }));
       await M.ContestEnrollment.destroy({ where: { user_id: uid }, ...t });
       await M.ExamAttempt.destroy({ where: { user_id: uid }, ...t });
@@ -125,7 +132,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
 
       // The row itself. The email is what auth checks, so it is written last, with everything else.
       await M.User.update({
-        name: 'Deleted user', email: `deleted-${uuidv4()}${DELETED_DOMAIN}`, password_hash: scrambled,
+        name: 'Deleted user', email: deletedEmailFor(oldEmail), password_hash: scrambled,
         avatar_url: null, state: null, rank_hidden: true, referral_code: null, referred_by: null, google_id: null,
         otp: null, otp_expires: null, refresh_token: null, reset_token: null, reset_token_expires: null,
         target_exams: [], plan_type: 'free', plan_expiry: null, tests_remaining: 0, contest_credits: 0,
@@ -133,8 +140,22 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
       }, { where: { id: uid }, ...t });
       return false;
     });
+    // A double-tap sends two of these at once. On MySQL/TiDB the row lock above serialises them, but a
+    // deadlock (1213) or lock-wait timeout (1205) is still possible, and SQLite answers the second
+    // writer with SQLITE_BUSY. Each is a rolled-back transaction, so retrying is safe, and the retry
+    // re-reads the row under the lock and answers "already deleted".
+    const lockError = (e) => e?.name === 'SequelizeTimeoutError' || [1205, 1213].includes(e?.parent?.errno);
+    let already;
+    for (let i = 1; ; i++) {
+      try { already = await run(); break; }
+      catch (e) { if (i >= 3 || !lockError(e)) throw e; await new Promise(r => setTimeout(r, 50 * i + Math.random() * 100)); }
+    }
 
     clearRankingCache(); // their attempts are gone; the cached top lists must not show them for another minute
+    // question_bank.flag_count means "counting open flags"; theirs are gone, so recount with the same
+    // helper the flag routes use. After commit (it reads outside this transaction), best-effort: the
+    // next flag or admin action on that question recounts anyway.
+    if (!already) for (const id of new Set(flaggedBank)) await settleFlags(id).catch(() => console.error(`[account] flag recount failed for question ${id}`));
     if (!already) {
       console.log(`[account] deleted user ${uid}`);
       sendMail({
@@ -152,3 +173,4 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
 });
 
 module.exports = router;
+module.exports.optional = optional; // for tests

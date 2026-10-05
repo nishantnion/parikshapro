@@ -1,16 +1,33 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const { Op } = require('sequelize');
 const { User } = require('../models');
 
 // A deleted account (routes/account.js) keeps its row, anonymised, because payment records still
-// point at it. The marker is the placeholder email it is given — `deleted-<uuid>@deleted.invalid`,
-// a reserved TLD that can never receive mail — so no new column is needed. Register refuses the
-// domain, so a live account can never carry it.
+// point at it. The marker is the placeholder email it is given, on `.invalid`, a reserved TLD that
+// can never receive mail, so no new column is needed. Register refuses the domain, so a live account
+// can never carry it. Rows deleted before the tag existed are `deleted-<uuid>@deleted.invalid`.
 const DELETED_DOMAIN = '@deleted.invalid';
 const isDeleted = (u) => typeof u?.email === 'string' && u.email.toLowerCase().endsWith(DELETED_DOMAIN);
+const notDeleted = { email: { [Op.notLike]: `%${DELETED_DOMAIN}` } }; // where-clause for "live accounts"
+
+// The placeholder is `deleted-<tag>-<random>@deleted.invalid`, tag = 32 hex of HMAC-SHA256(normalised
+// email). It lets /register recognise an address that deleted an account before (no fresh free tests,
+// no referral bonus: delete-and-re-register must not be a credit refill) without storing the address.
+// The key is derived from JWT_SECRET with a fixed label, so there is no new secret to manage; rotating
+// JWT_SECRET forgets every tag (returning addresses get normal sign-up credits again). The random suffix
+// keeps the column unique when the same address deletes more than once.
+const tagKey = () => crypto.createHmac('sha256', process.env.JWT_SECRET || '').update('parikshapro/deleted-email-tag/v1').digest();
+const deletedTag = (email) => crypto.createHmac('sha256', tagKey()).update(String(email).trim().toLowerCase()).digest('hex').slice(0, 32);
+const deletedEmailFor = (email) => `deleted-${deletedTag(email)}-${crypto.randomBytes(6).toString('hex')}${DELETED_DOMAIN}`;
+const deletedBefore = async (email) => !!(await User.findOne({ where: { email: { [Op.startsWith]: `deleted-${deletedTag(email)}-` } }, attributes: ['id'] }));
 
 // An access JWT stays cryptographically valid until it expires, so the user row is the only thing
 // that can revoke it: a deleted account is rejected here on every request. `allowDeleted` is for
 // DELETE /user/account alone, so a retry after a lost response is answered "already deleted".
+//
+// These 401s must NEVER carry a `reason`. The frontend refreshes the token and replays a 401 unless it
+// is an answer with a reason (wrong_password); a reason here would stop sessions from refreshing.
 const load = (allowDeleted) => async (req, res, next) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
@@ -50,4 +67,4 @@ const optionalAuth = async (req, res, next) => {
   next();
 };
 
-module.exports = { auth, adminAuth, optionalAuth, authAllowDeleted, isDeleted, DELETED_DOMAIN };
+module.exports = { auth, adminAuth, optionalAuth, authAllowDeleted, isDeleted, notDeleted, DELETED_DOMAIN, deletedEmailFor, deletedBefore };

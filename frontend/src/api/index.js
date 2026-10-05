@@ -38,9 +38,10 @@ api.interceptors.response.use(
       return Promise.reject(err);
     }
 
-    // A 401 that carries a `reason` is an answer, not an expired session (a wrong password on
-    // account deletion): refreshing and replaying it would spend a second password attempt.
-    if (err.response?.status === 401 && !original._retry && !err.response?.data?.reason) {
+    // A wrong password on account deletion is an answer, not an expired session: refreshing and
+    // replaying it would spend a second password attempt. Only that exact reason is exempt; the auth
+    // middleware's own 401s never carry a reason (backend/middleware/auth.js).
+    if (err.response?.status === 401 && !original._retry && err.response?.data?.reason !== 'wrong_password') {
       original._retry = true;
       const refresh = localStorage.getItem('pp_refresh_token');
 
@@ -60,6 +61,8 @@ api.interceptors.response.use(
         // Only the auth keys — localStorage.clear() also threw away the theme
         localStorage.removeItem('pp_access_token');
         localStorage.removeItem('pp_refresh_token');
+        // As logout() does: a paper in progress must not be handed to the next person on this device.
+        localStorage.removeItem('pp_active_exam');
         if (!/\/(login|register|forgot-password|reset-password)/.test(window.location.pathname)) {
           window.location.href = '/login';
         }
