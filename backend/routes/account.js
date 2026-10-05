@@ -76,7 +76,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
     const oldEmail = row.email;
     const scrambled = await bcrypt.hash(uuidv4() + uuidv4(), BCRYPT_ROUNDS);
 
-    const already = await M.sequelize.transaction(async (transaction) => {
+    const run = () => M.sequelize.transaction(async (transaction) => {
       const t = { transaction };
       const u = await M.User.findByPk(uid, { ...t, lock: transaction.LOCK.UPDATE, attributes: ['id', 'email'] });
       if (!u || isDeleted(u)) return true; // a concurrent double-tap already did it
@@ -135,6 +135,16 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
       }, { where: { id: uid }, ...t });
       return false;
     });
+    // A double-tap sends two of these at once. On MySQL/TiDB the row lock above serialises them, but a
+    // deadlock (1213) or lock-wait timeout (1205) is still possible, and SQLite answers the second
+    // writer with SQLITE_BUSY. Each is a rolled-back transaction, so retrying is safe, and the retry
+    // re-reads the row under the lock and answers "already deleted".
+    const lockError = (e) => e?.name === 'SequelizeTimeoutError' || [1205, 1213].includes(e?.parent?.errno);
+    let already;
+    for (let i = 1; ; i++) {
+      try { already = await run(); break; }
+      catch (e) { if (i >= 3 || !lockError(e)) throw e; await new Promise(r => setTimeout(r, 50 * i + Math.random() * 100)); }
+    }
 
     clearRankingCache(); // their attempts are gone; the cached top lists must not show them for another minute
     if (!already) {
@@ -154,3 +164,4 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
 });
 
 module.exports = router;
+module.exports.optional = optional; // for tests
