@@ -141,6 +141,7 @@ app.use('/api/exams', olympiadStudent); // /olympiad/spec and /attempts/:id/flag
 app.use('/api/exams', examRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/user', userRouter);
+app.use('/api/user', require('./routes/account')); // DELETE /account only; its own file so misc.js stays untouched
 app.use('/api/contests', contestRouter);
 app.use('/api/forum', forumRouter);
 app.use('/api/study', studyRouter);
