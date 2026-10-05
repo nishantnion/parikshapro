@@ -298,7 +298,9 @@ fallback — but it costs latency, not money.
 | annual | ₹299 | 100 | 365d | ₹2.99 |
 | **elite** | **₹499** | **9,999** | **365d** | **→ ₹0.46 at 3/day** |
 
-GST 18% is added on top (`GST_RATE = 0.18`, payments.js:23) and collected from the user, so
+> **Update:** the business is not GST-registered, so checkout currently adds NO GST (`GST_RATE` env, default 0, `utils/tax.js`). The gross-charged figures below assume 18% and apply only after GST is switched on; until then gross = list price and Razorpay's 2.36% comes out of the full amount.
+
+GST 18% is added on top (formerly `GST_RATE = 0.18` in payments.js; now the `GST_RATE` env, default 0) and collected from the user, so
 it is not revenue. Razorpay takes **2% + 18% GST on the fee = 2.36% of the gross charged**
 ([razorpay.com pricing](https://razorpay.com/blog/razorpay-payment-gateway-pricing-explained/)).
 

@@ -1,0 +1,260 @@
+// DELETE /api/user/account against the SQLite harness (foreign keys ON, so child-first ordering is
+// exercised too). Fake @example.test users only. The rate-limit tests run last: the per-IP budget is
+// shared by every request in this file.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'account-delete-'));
+process.env.QA_SQLITE_FILE = path.join(scratch, 'qa.sqlite');
+process.env.JWT_SECRET = 'x'; process.env.JWT_REFRESH_SECRET = 'y';
+process.env.BCRYPT_ROUNDS = '4'; process.env.EMAIL_USER = ''; process.env.EMAIL_PASS = '';
+require('./sqlite-db.js');
+const M = require('../models');
+const express = require('express');
+
+let server, base, n = 0;
+const call = async (method, url, { token, body } = {}) => {
+  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await r.text();
+  let json = null; try { json = JSON.parse(text); } catch {}
+  return { status: r.status, json, text };
+};
+const del = (token, body) => call('DELETE', '/user/account', { token, body });
+// A real account through /register, so the password hash is a real bcrypt hash.
+const signup = async (password = 'correct-horse-1') => {
+  n++;
+  const email = `student${n}@example.test`;
+  const r = await call('POST', '/auth/register', { body: { name: `Test Student${'abcdefghij'[n % 10]}`, email, password } });
+  assert.strictEqual(r.status, 201, r.text);
+  return { id: r.json.user.id, email, password, access: r.json.tokens.access, refresh: r.json.tokens.refresh };
+};
+const attempt = async (uid, pct) => {
+  const s = await M.ScheduledExam.create({ user_id: uid, exam_category_id: 'jee', scheduled_at: new Date(), status: 'completed' });
+  const g = await M.GeneratedExam.create({ scheduled_exam_id: s.id, exam_data: { sections: [] }, total_marks: 4, total_questions: 1 });
+  const a = await M.ExamAttempt.create({ user_id: uid, generated_exam_id: g.id, exam_category_id: 'jee', status: 'submitted', percentage: pct, submitted_at: new Date(), answers: { '0-0': 'A' } });
+  return { s, g, a };
+};
+const counts = async (uid) => ({
+  scheduled: await M.ScheduledExam.count({ where: { user_id: uid } }),
+  attempts: await M.ExamAttempt.count({ where: { user_id: uid } }),
+  enrolments: await M.ContestEnrollment.count({ where: { user_id: uid } }),
+  posts: await M.ForumPost.count({ where: { user_id: uid } }),
+  replies: await M.ForumReply.count({ where: { user_id: uid } }),
+  votes: await M.ForumVote.count({ where: { user_id: uid } }),
+  notes: await M.StudyNote.count({ where: { created_by: uid } }),
+  notifications: await M.Notification.count({ where: { user_id: uid } }),
+  devices: await M.DeviceToken.count({ where: { user_id: uid } }),
+  mentor: await M.MentorRequest.count({ where: { user_id: uid } }),
+  flags: await M.QuestionFlag.count({ where: { user_id: uid } }),
+  badges: await M.UserBadge.count({ where: { user_id: uid } }),
+  referrals: await M.Referral.count({ where: { referrer_id: uid } }) + await M.Referral.count({ where: { referee_id: uid } }),
+  usage: await M.UsageCounter.count({ where: { scope: uid } }),
+});
+
+before(async () => {
+  await M.sequelize.sync();
+  await M.ExamCategory.create({ id: 'jee', name: 'JEE Main' });
+  const app = express(); app.use(express.json());
+  app.use('/api/auth', require('../routes/auth'));
+  app.use('/api/user', require('../routes/account'));
+  app.use('/api/rankings', require('../routes/rankings').router);
+  server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+after(async () => { server.close(); await M.sequelize.close(); try { fs.rmSync(scratch, { recursive: true, force: true }); } catch {} });
+
+test('wrong password is 401 wrong_password and changes nothing', async () => {
+  const c = await signup();
+  const post = await M.ForumPost.create({ user_id: c.id, title: 't', body: 'b' });
+  await attempt(c.id, 50);
+  const before1 = await counts(c.id);
+  const r = await del(c.access, { password: 'not-my-password' });
+  assert.strictEqual(r.status, 401, r.text);
+  assert.strictEqual(r.json.reason, 'wrong_password');
+  const u = await M.User.findByPk(c.id);
+  assert.strictEqual(u.email, c.email);
+  assert.notStrictEqual(u.name, 'Deleted user');
+  assert.ok(u.refresh_token);
+  assert.ok(await M.ForumPost.findByPk(post.id));
+  assert.deepStrictEqual(await counts(c.id), before1);
+  assert.strictEqual((await call('GET', '/auth/me', { token: c.access })).status, 200, 'still signed in');
+});
+
+test('password that is an array, an object, missing or empty is 400 and is never echoed back', async () => {
+  const c = await signup();
+  for (const password of [[c.password, 'x'], { $ne: 1 }, undefined, '']) {
+    const r = await del(c.access, password === undefined ? {} : { password });
+    assert.strictEqual(r.status, 400, `${JSON.stringify(password)} -> ${r.text}`);
+    assert.ok(!r.text.includes(c.password), 'the submitted value must not be in the response');
+  }
+  assert.strictEqual((await M.User.findByPk(c.id)).email, c.email);
+});
+
+test('no token is 401; an admin account is refused with 403', async () => {
+  assert.strictEqual((await del(null, { password: 'x' })).status, 401);
+  const a = await signup();
+  await M.User.update({ role: 'admin' }, { where: { id: a.id } });
+  const r = await del(a.access, { password: a.password });
+  assert.strictEqual(r.status, 403, r.text);
+  assert.strictEqual((await M.User.findByPk(a.id)).email, a.email);
+});
+
+test('correct password: anonymised, data deleted, payments kept without personal fields, sessions dead, rankings exclude, idempotent', async () => {
+  const a = await signup();
+  const b = await signup();
+  await M.User.update({ state: 'Delhi', avatar_url: 'https://example.test/a.png' }, { where: { id: a.id } });
+  const oldCode = (await M.User.findByPk(a.id)).referral_code;
+
+  // Exams + rankings: both students ranked in JEE.
+  const ea = await attempt(a.id, 90);
+  const eb = await attempt(b.id, 40);
+  const r0 = await call('GET', '/rankings?exam=jee', { token: b.access });
+  assert.strictEqual(r0.status, 200, r0.text);
+  const t0 = r0.json.total; // earlier tests' students are ranked too
+  assert.ok(r0.json.top.some(t => t.score === 90), 'A (the only 90%) is ranked before');
+
+  // Forum: A's post with B's reply and B's vote under it; A's reply and votes on B's post.
+  const pA = await M.ForumPost.create({ user_id: a.id, title: 'A post', body: 'A body', reply_count: 1, upvotes: 1 });
+  const rB1 = await M.ForumReply.create({ post_id: pA.id, user_id: b.id, body: 'B on A' });
+  await M.ForumVote.create({ user_id: b.id, target_id: pA.id, target_type: 'post', vote: 'up' });
+  await M.ForumVote.create({ user_id: b.id, target_id: rB1.id, target_type: 'reply', vote: 'up' });
+  const pB = await M.ForumPost.create({ user_id: b.id, title: 'B post', body: 'B body', reply_count: 2, upvotes: 1, downvotes: 0 });
+  const rA1 = await M.ForumReply.create({ post_id: pB.id, user_id: a.id, body: 'A on B' });
+  const rB2 = await M.ForumReply.create({ post_id: pB.id, user_id: b.id, body: 'B on B', upvotes: 1 });
+  await M.ForumVote.create({ user_id: a.id, target_id: pB.id, target_type: 'post', vote: 'up' });
+  await M.ForumVote.create({ user_id: a.id, target_id: rB2.id, target_type: 'reply', vote: 'up' });
+
+  // Everything else that is A's.
+  const contest = await M.Contest.create({ title: 'C' });
+  await M.ContestEnrollment.create({ contest_id: contest.id, user_id: a.id, attempt_id: ea.a.id, score: 10 });
+  await M.StudyNote.create({ topic: 'Optics', created_by: a.id, is_public: false });
+  await M.DeviceToken.create({ user_id: a.id, token: 'fcm-token-a', platform: 'android' });
+  const mentor = await M.Mentor.create({ name: 'Mentor' });
+  await M.MentorRequest.create({ user_id: a.id, mentor_id: mentor.id, message: 'hello, my school is ...', pending_key: `${a.id}:${mentor.id}` });
+  await M.QuestionFlag.create({ bank_question_id: ea.g.id, user_id: a.id, attempt_id: ea.a.id, reason: 'wrong_answer', note: 'my note' });
+  await M.UserBadge.create({ user_id: a.id, badge_type: 'helper' });
+  await M.Referral.create({ referrer_id: a.id, referee_id: b.id });
+  await M.UsageCounter.create({ scope: a.id, metric: 'ai_requests', day: '2026-10-05', count: 2 });
+  const tx = await M.Transaction.create({ user_id: a.id, razorpay_order_id: 'order_TEST1', razorpay_payment_id: 'pay_TEST1', amount: 49, amount_with_gst: 57.82, status: 'success', invoice_number: 'PP-1', metadata: { plan_id: 'monthly', description: 'Monthly Pro', razorpay_invoice_url: 'https://rzp.example.test/i/1', email: a.email } });
+  const sub = await M.Subscription.create({ user_id: a.id, plan_type: 'monthly', razorpay_subscription_id: 'sub_TEST1', status: 'active', amount_paid: 49 });
+  const bBefore = await counts(b.id);
+
+  const r = await del(a.access, { password: a.password });
+  assert.strictEqual(r.status, 200, r.text);
+  assert.strictEqual(r.json.deleted, true);
+  assert.ok(!r.json.already);
+  assert.deepStrictEqual(r.json.retained, ['transactions', 'subscriptions']);
+  assert.ok(!r.text.includes(a.email));
+
+  // The row: anonymised, not deleted.
+  const u = await M.User.findByPk(a.id);
+  assert.strictEqual(u.name, 'Deleted user');
+  assert.match(u.email, /^deleted-[0-9a-f-]{36}@deleted\.invalid$/);
+  for (const k of ['avatar_url', 'state', 'referral_code', 'refresh_token', 'otp', 'reset_token', 'google_id']) assert.strictEqual(u[k], null, k);
+  assert.strictEqual(u.rank_hidden, true);
+  assert.strictEqual(u.tests_remaining, 0);
+  assert.strictEqual(await M.User.count({ where: { referral_code: oldCode } }), 0, 'referral code released');
+
+  // A's data: all gone.
+  for (const [k, v] of Object.entries(await counts(a.id))) assert.strictEqual(v, 0, k);
+  assert.strictEqual(await M.GeneratedExam.count({ where: { scheduled_exam_id: ea.s.id } }), 0);
+
+  // Forum: A's post took B's reply and votes with it; B's own post lost exactly A's reply and votes.
+  assert.strictEqual(await M.ForumPost.findByPk(pA.id), null);
+  assert.strictEqual(await M.ForumReply.findByPk(rB1.id), null);
+  assert.strictEqual(await M.ForumVote.count({ where: { target_id: [pA.id, rB1.id] } }), 0);
+  assert.strictEqual(await M.ForumReply.findByPk(rA1.id), null);
+  const pB2 = await M.ForumPost.findByPk(pB.id); const rB2b = await M.ForumReply.findByPk(rB2.id);
+  assert.strictEqual(pB2.reply_count, 1);
+  assert.strictEqual(pB2.upvotes, 0);
+  assert.strictEqual(rB2b.upvotes, 0);
+
+  // Payments kept, detached.
+  const tx2 = await M.Transaction.findByPk(tx.id);
+  assert.ok(tx2, 'transaction kept');
+  assert.strictEqual(tx2.razorpay_order_id, 'order_TEST1');
+  assert.strictEqual(tx2.razorpay_payment_id, 'pay_TEST1');
+  assert.strictEqual(tx2.amount, 49);
+  assert.strictEqual(tx2.invoice_number, 'PP-1');
+  const meta = typeof tx2.metadata === 'string' ? JSON.parse(tx2.metadata) : tx2.metadata;
+  assert.deepStrictEqual(meta, { plan_id: 'monthly', description: 'Monthly Pro' });
+  const sub2 = await M.Subscription.findByPk(sub.id);
+  assert.ok(sub2, 'subscription kept');
+  assert.strictEqual(sub2.status, 'cancelled');
+  assert.strictEqual(sub2.razorpay_subscription_id, 'sub_TEST1');
+
+  // B untouched apart from the referral row that linked them to A.
+  const bAfter = await counts(b.id);
+  assert.deepStrictEqual({ ...bAfter, referrals: 0, votes: 0, replies: 0 }, { ...bBefore, referrals: 0, votes: 0, replies: 0 });
+  assert.ok(await M.ExamAttempt.findByPk(eb.a.id));
+
+  // Sessions: the old access JWT, the old refresh token and the old password are all dead.
+  assert.strictEqual((await call('GET', '/auth/me', { token: a.access })).status, 401);
+  assert.strictEqual((await call('POST', '/auth/refresh', { body: { refresh_token: a.refresh } })).status, 401);
+  assert.strictEqual((await call('POST', '/auth/login', { body: { email: a.email, password: a.password } })).status, 401);
+  assert.strictEqual((await call('POST', '/auth/register', { body: { name: 'Sneaky', email: 'deleted-x@deleted.invalid', password: 'whatever1' } })).status, 400, 'nobody can register into the marker domain');
+
+  // Rankings: A is gone at once (the 60s cache is cleared), B is still there.
+  const r1 = await call('GET', '/rankings?exam=jee', { token: b.access });
+  assert.strictEqual(r1.status, 200, r1.text);
+  assert.strictEqual(r1.json.total, t0 - 1);
+  assert.ok(!r1.json.top.some(t => t.score === 90), 'A is no longer listed');
+  assert.ok(r1.json.top.some(t => t.is_you), 'B still is');
+
+  // Idempotent: a retry with the same session is a 200, and changes nothing.
+  const emailAfter = u.email;
+  const again = await del(a.access, { password: a.password });
+  assert.strictEqual(again.status, 200, again.text);
+  assert.strictEqual(again.json.already, true);
+  assert.strictEqual((await M.User.findByPk(a.id)).email, emailAfter);
+  assert.ok(await M.Transaction.findByPk(tx.id));
+
+  // The email address is free again.
+  const reuse = await call('POST', '/auth/register', { body: { name: 'Fresh Start', email: a.email, password: 'another-pass-2' } });
+  assert.strictEqual(reuse.status, 201, reuse.text);
+});
+
+test('atomic: a failure late in the transaction rolls everything back, and the 500 does not leak err.message', async () => {
+  const c = await signup();
+  const post = await M.ForumPost.create({ user_id: c.id, title: 't', body: 'b' });
+  const ex = await attempt(c.id, 70);
+  await M.Subscription.create({ user_id: c.id, plan_type: 'monthly', status: 'active', amount_paid: 49 });
+  const real = M.Subscription.update;
+  M.Subscription.update = async () => { throw new Error(`boom for ${c.email}`); };
+  let r;
+  try { r = await del(c.access, { password: c.password }); } finally { M.Subscription.update = real; }
+  assert.strictEqual(r.status, 500, r.text);
+  assert.ok(!r.text.includes('boom') && !r.text.includes(c.email));
+  assert.strictEqual((await M.User.findByPk(c.id)).email, c.email);
+  assert.ok(await M.ForumPost.findByPk(post.id), 'forum post restored by rollback');
+  assert.ok(await M.ExamAttempt.findByPk(ex.a.id), 'attempt restored by rollback');
+  assert.strictEqual((await call('GET', '/auth/me', { token: c.access })).status, 200);
+});
+
+test('harness check: SQLite enforces foreign keys here, so the delete order above is really exercised', async () => {
+  const [row] = await M.sequelize.query('PRAGMA foreign_keys', { type: require('sequelize').QueryTypes.SELECT });
+  assert.strictEqual(Number(row.foreign_keys), 1, JSON.stringify(row));
+});
+
+test('per-user limit: the 6th attempt in 15 minutes is 429 delete_rate_limited, even with the right password', async () => {
+  const c = await signup();
+  for (let i = 0; i < 5; i++) assert.strictEqual((await del(c.access, { password: 'wrong' })).status, 401);
+  const r = await del(c.access, { password: c.password });
+  assert.strictEqual(r.status, 429, r.text);
+  assert.strictEqual(r.json.reason, 'delete_rate_limited');
+  assert.strictEqual((await M.User.findByPk(c.id)).email, c.email, 'not deleted');
+});
+
+test('per-IP limit: fresh accounts from one IP stop at 20 attempts an hour', async () => {
+  // Earlier tests in this file already spent part of this IP's budget; keep going until it runs out.
+  let limited = null;
+  for (let k = 0; k < 10 && !limited; k++) {
+    const c = await signup();
+    for (let i = 0; i < 3 && !limited; i++) { const r = await del(c.access, { password: 'wrong' }); if (r.status === 429) limited = r; else assert.strictEqual(r.status, 401); }
+  }
+  assert.ok(limited, 'the IP limit was reached');
+  assert.strictEqual(limited.json.reason, 'delete_rate_limited');
+});

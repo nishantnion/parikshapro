@@ -39,7 +39,9 @@ api.interceptors.response.use(
       return Promise.reject(err);
     }
 
-    if (err.response?.status === 401 && !original._retry) {
+    // A 401 that carries a `reason` is an answer, not an expired session (a wrong password on
+    // account deletion): refreshing and replaying it would spend a second password attempt.
+    if (err.response?.status === 401 && !original._retry && !err.response?.data?.reason) {
       original._retry = true;
       const refresh = localStorage.getItem('pp_refresh_token');
 
@@ -85,7 +87,6 @@ export const userAPI = {
   profile: () => api.get('/user/profile'),
   updateProfile: d => api.put('/user/profile', d),
   dashboard: () => api.get('/user/dashboard'),
-  referrals: () => api.get('/user/referrals'),
   notifications: () => api.get('/user/notifications'),
   markRead: id => api.put(`/user/notifications/${id}/read`),
   markAllRead: () => api.put('/user/notifications/all/read'),
@@ -94,6 +95,8 @@ export const userAPI = {
   // backend, keyed by token, so re-registering the same device is harmless.
   registerDevice: token => api.post('/user/device-token', { token, platform: 'android' }),
   unregisterDevice: token => api.delete('/user/device-token', { data: { token } }),
+  // 200 { deleted, already?, retained, note } / 400 / 401 { reason: 'wrong_password' } / 403 { reason: 'not_student' } / 429 { reason: 'delete_rate_limited' }
+  deleteAccount: password => api.delete('/user/account', { data: { password } }),
 };
 
 // Exams
@@ -185,6 +188,22 @@ export const adminAPI = {
   analytics: () => api.get('/admin/analytics'),
   forumPosts: () => api.get('/admin/forum/posts'),
   updateForumPost: (id, d) => api.put(`/admin/forum/posts/${id}`, d),
+};
+
+// Olympiad question bank — the admin side (backend/routes/olympiad.js). These work while the
+// student flag is off: the bank is built and reviewed before launch. Errors are { error, reason? }.
+//   build   202 { job_id, planned_provider_calls } / 409 build_in_flight / 429 build_cap /
+//           503 global_ceiling | no_provider | verifier_unavailable
+//   job     { job: { status: running|done|failed, result } } (in server memory: 404 after a restart)
+//   update  { question }; 409 { reason: 'open_flags' } on re-approving a suspended question
+export const bankAPI = {
+  build: d => api.post('/admin/bank/build', d),
+  job: id => api.get(`/admin/bank/jobs/${encodeURIComponent(id)}`),
+  list: (params) => api.get('/admin/bank', { params }),
+  coverage: (params) => api.get('/admin/bank/coverage', { params }),
+  update: (id, d) => api.patch(`/admin/bank/${encodeURIComponent(id)}`, d),
+  flags: (params) => api.get('/admin/flags', { params }),
+  resolveFlag: (id, status) => api.patch(`/admin/flags/${encodeURIComponent(id)}`, { status }),
 };
 
 // A 503 from the deep check still carries the body we want to display, so don't

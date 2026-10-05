@@ -110,7 +110,9 @@ const emailTemplates = {
     </div>`
   }),
 
-  results: (name, examName, score, percentage) => ({
+  // `/results` alone is not a route (only /results/:id is), so it landed on the dashboard. Link to this
+  // attempt's own result when we have its id, else to the list of finished tests.
+  results: (name, examName, score, percentage, attemptId) => ({
     subject: `📊 Your ${examName} Results are Ready!`,
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
@@ -120,28 +122,34 @@ const emailTemplates = {
         <div style="font-size:56px;font-weight:800;color:${percentage >= 60 ? '#00d4aa' : percentage >= 40 ? '#f7b731' : '#ff4757'};">${percentage}%</div>
         <p style="color:#7070a0;">Score: ${score}</p>
       </div>
-      <a href="${process.env.FRONTEND_URL}/results" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">View Detailed Analysis →</a>
+      <a href="${process.env.FRONTEND_URL}${/^[0-9a-f-]{36}$/i.test(String(attemptId || '')) ? '/results/' + attemptId : '/my-tests'}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">View Detailed Analysis →</a>
     </div>`
   }),
 
-  invoice: (name, invoice) => ({
-    subject: `🧾 Payment Confirmed — Invoice ${invoice.number} | ParikshaPro`,
+  // A GST line and the word "invoice" appear only when tax was actually charged (invoice.gst > 0). The business is
+  // unregistered until GST_RATE is set, so by default this is a plain payment receipt.
+  invoice: (name, invoice) => { const taxed = Number(invoice.gst) > 0;
+    // Totals are rounded to whole rupees, so the GST amount is only approximately rate x price. Print "(x%)" only when
+    // it is exactly that (rate = the one stored on the order); otherwise show the amount alone rather than claim a rate.
+    const pct = taxed && invoice.gstRate > 0 && Math.abs(invoice.amount * invoice.gstRate - invoice.gst) < 0.005 ? Math.round(invoice.gstRate * 10000) / 100 : 0;
+    const doc = taxed ? 'Invoice' : 'Receipt'; return ({
+    subject: `🧾 Payment Confirmed — ${doc} ${invoice.number} | ParikshaPro`,
     html: `
     <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
       <h1 style="color:#f7b731;font-size:28px;margin-bottom:4px;">ParikshaPro</h1>
       <p style="color:#7070a0;margin-bottom:24px;font-size:13px;">हर परीक्षा। हर बार। AI से तैयार।</p>
       <h2 style="margin-bottom:4px;">Payment Confirmed! ✅</h2>
-      <p style="color:#7070a0;margin-bottom:24px;">Hi ${name}, your payment was successful. Here's your invoice.</p>
+      <p style="color:#7070a0;margin-bottom:24px;">Hi ${name}, your payment was successful. Here's your ${doc.toLowerCase()}.</p>
 
       <div style="background:#1a1a26;border:1px solid #2a2a3d;border-radius:8px;padding:24px;margin-bottom:20px;">
         <table style="width:100%;border-collapse:collapse;font-size:14px;">
-          <tr><td style="color:#7070a0;padding:6px 0;">Invoice No.</td><td style="text-align:right;font-weight:700;color:#f7b731;">${invoice.number}</td></tr>
+          <tr><td style="color:#7070a0;padding:6px 0;">${doc} No.</td><td style="text-align:right;font-weight:700;color:#f7b731;">${invoice.number}</td></tr>
           <tr><td style="color:#7070a0;padding:6px 0;">Date</td><td style="text-align:right;">${new Date(invoice.date).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' })}</td></tr>
           <tr><td style="color:#7070a0;padding:6px 0;">Plan</td><td style="text-align:right;">${invoice.description}</td></tr>
           <tr><td style="color:#7070a0;padding:6px 0;">Tests Added</td><td style="text-align:right;color:#00d4aa;font-weight:700;">${invoice.testsAdded}</td></tr>
           <tr><td style="color:#7070a0;padding:6px 0;">Valid Till</td><td style="text-align:right;">${invoice.validTill}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">Subtotal</td><td style="text-align:right;">₹${invoice.amount}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">GST (18%)</td><td style="text-align:right;">₹${invoice.gst}</td></tr>
+          ${taxed ? `<tr><td style="color:#7070a0;padding:6px 0;">Subtotal</td><td style="text-align:right;">₹${invoice.amount}</td></tr>
+          <tr><td style="color:#7070a0;padding:6px 0;">GST${pct ? ` (${pct}%)` : ''}</td><td style="text-align:right;">₹${invoice.gst}</td></tr>` : ''}
           <tr style="border-top:1px solid #2a2a3d;">
             <td style="padding-top:12px;font-weight:700;font-size:16px;">Total Paid</td>
             <td style="text-align:right;font-weight:800;font-size:18px;color:#f7b731;padding-top:12px;">₹${invoice.total}</td>
@@ -155,14 +163,14 @@ const emailTemplates = {
 
       ${invoice.razorpayInvoiceUrl ? `
       <div style="background:#1a1a26;border:1px solid #2a2a3d;border-radius:8px;padding:16px;margin-bottom:24px;text-align:center;">
-        <p style="color:#7070a0;font-size:13px;margin:0 0 10px;">Download your official Razorpay invoice</p>
-        <a href="${invoice.razorpayInvoiceUrl}" target="_blank" style="background:#2a2a3d;color:#f7b731;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;">📄 View / Download Invoice</a>
+        <p style="color:#7070a0;font-size:13px;margin:0 0 10px;">Download your ${taxed ? 'official Razorpay invoice' : 'payment receipt'}</p>
+        <a href="${invoice.razorpayInvoiceUrl}" target="_blank" style="background:#2a2a3d;color:#f7b731;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;">📄 View / Download ${doc}</a>
       </div>` : ''}
 
       <a href="${process.env.FRONTEND_URL}/dashboard" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;">Start Preparing →</a>
       <p style="color:#7070a0;font-size:12px;margin-top:24px;">Keep this email as your payment receipt. For support, reply to this email.</p>
     </div>`
-  }),
+  }); },
 
   contestResult: (name, contestName, rank, prize) => ({
     subject: `🏆 ${contestName} — You ranked #${rank}!`,

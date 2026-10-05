@@ -572,7 +572,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
 
     // Send result email (non-blocking)
     const user = await User.findByPk(req.user.id);
-    sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, score, percentage) })
+    sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, score, percentage, attempt.id) })
       .catch(e => console.error('[Result email]', e.message));
 
     // Check badges

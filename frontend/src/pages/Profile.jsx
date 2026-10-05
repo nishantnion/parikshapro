@@ -10,6 +10,7 @@ import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
+import DeleteAccount from '../components/DeleteAccount';
 import { useCatalogue } from '../lib/catalogue';
 import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
 import toast from 'react-hot-toast';
@@ -301,7 +302,6 @@ export default function Profile() {
 
           <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
-
         {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
             works signed out. */}
         <section aria-labelledby="me-legal">
@@ -316,6 +316,8 @@ export default function Profile() {
             ))}
           </div>
         </section>
+
+        <DeleteAccount />
       </div>
     </div>
   );
