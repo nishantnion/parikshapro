@@ -61,7 +61,7 @@ several things in it have since been fixed — where that matters it is noted.
 
 | Fact | Where |
 |---|---|
-| Plans: Starter ₹9/5 tests/30d, Monthly ₹49/20/30d, Semester ₹59/15/60d, Annual ₹299/100/365d, Elite ₹499/9999/365d. 18% GST on top. | `backend/routes/payments.js:25-33` |
+| Plans: Starter ₹9/5 tests/30d, Monthly ₹49/20/30d, Semester ₹59/15/60d, Annual ₹299/100/365d, Elite ₹499/9999/365d. No GST is charged (not GST-registered yet): the listed price is the price paid. | `backend/routes/payments.js:25-33` |
 | **Nothing is purchasable.** Razorpay live keys are deliberately deferred; with no keys and `ALLOW_MOCK_PAYMENTS` off, `/payments/create-order` returns 503 "Payments are temporarily unavailable". | `backend/routes/payments.js:23`, `:189-192` |
 | The Billing page still lists "Leaderboard & rank comparison" (monthly), "Contest entries (5 free)" (annual), "1-on-1 doubt support" and "Unlimited contest entries" (elite). None of these exist. | `frontend/src/pages/index.jsx:1236,1261,1276,1275` |
 | Contests can be listed and paid for, but **cannot be played** — no endpoint hands an enrolled candidate a contest paper; `contests.generated_exam_id` is never written; the leaderboard is permanently empty. | `backend/routes/misc.js:103-155`; no counterpart in `backend/routes/exams.js` |
