@@ -69,6 +69,9 @@ export default function DeleteAccount() {
 
   const credits = user?.tests_remaining ?? 0;
 
+  // The API refuses admin accounts (403 not_student); offering them a button that cannot work is worse.
+  if (user?.role !== 'student') return null;
+
   return (
     <section className="me-card da" id="delete-account" ref={ref} aria-labelledby="da-title">
       <h2 className="me-card-title" id="da-title">Danger zone</h2>
