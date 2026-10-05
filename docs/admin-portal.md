@@ -207,26 +207,7 @@ Action names (v1): `user.update`, `user.role`, `user.plan`, `broadcast.send`, `c
 `GET /admin/audit?actor_id&target_type&target_id&action&page&limit` (as built in PR #47: `page` 1..10000, `limit` 1..100, newest first, response `{entries,total,page,limit}`; offset paging, so a row written between two page loads can shift a page by one. A `before=<created_at>` cursor is a later option if the log gets large) — admin sees own rows, superadmin all. No PUT/DELETE route exists.
 Account deletion (`routes/account.js`) must **not** touch audit rows (they hold ids, no PII).
 
-Migration: the real file is `docs/migrations/2026-10-admin-audit.sql` (PR #44). It is the source of truth; the earlier DDL sketch in this spec was dropped because it differed (no `updated_at`, `DATETIME(3)`, `CHAR(36) BINARY` ids).sql
-CREATE TABLE IF NOT EXISTS admin_audit_log (
-  id CHAR(36) NOT NULL PRIMARY KEY,
-  actor_id CHAR(36) NOT NULL,
-  actor_role VARCHAR(20) NOT NULL,
-  action VARCHAR(48) NOT NULL,
-  target_type VARCHAR(32) NOT NULL,
-  target_id VARCHAR(64) NULL,
-  changes JSON NULL,
-  reason VARCHAR(255) NULL,
-  created_at DATETIME NOT NULL,
-  updated_at DATETIME NOT NULL
-);
-CREATE INDEX ix_audit_created ON admin_audit_log (created_at);
-CREATE INDEX ix_audit_actor ON admin_audit_log (actor_id, created_at);
-CREATE INDEX ix_audit_target ON admin_audit_log (target_type, target_id);
-```
-
-Verify: `SHOW TABLES LIKE 'admin_audit_log';` and `SHOW INDEX FROM admin_audit_log;`. Rollback: `DROP TABLE admin_audit_log;` (only before PR5 is deployed).
-Add row 9 to `docs/migrations/README.md`: "needed by PR5 `feat/admin-audit`; if skipped, every audited money/role action returns 500 (fail closed)". Model `AdminAudit` in `models/index.js`, `underscored: true`. dev-backend to check the column types match how the other UUID tables were created in `docs/migrations/*.sql`.
+Migration: the real file is `docs/migrations/2026-10-admin-audit.sql` (PR #44). It is the source of truth; the earlier DDL sketch in this spec was dropped because it differed (no `updated_at`, `DATETIME(3)`, `CHAR(36) BINARY` ids).
 
 ## 6. Security checklist (reviewer-security uses this per PR)
 
