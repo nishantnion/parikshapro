@@ -10,12 +10,14 @@ export default function AdminForum() {
     adminAPI.forumPosts().then(r => setPosts(r.data.posts)).catch(() => {});
   }, []);
 
+  // The server accepts only { is_pinned: boolean } and/or { status: 'active' | 'removed' | 'flagged' }; anything else is a 400.
   const moderate = async (id, action) => {
+    const patch = action === 'remove' ? { status: 'removed' } : { is_pinned: action === 'pin' };
     try {
-      await adminAPI.updateForumPost(id, { status: action, is_pinned: action === 'pin' });
-      toast.success(`Post ${action}ed`);
-      setPosts(ps => ps.map(p => p.id === id ? { ...p, status: action === 'remove' ? 'removed' : p.status, is_pinned: action === 'pin' } : p));
-    } catch { toast.error('Failed'); }
+      await adminAPI.updateForumPost(id, patch);
+      toast.success(`Post ${action === 'remove' ? 'removed' : action === 'pin' ? 'pinned' : 'unpinned'}`);
+      setPosts(ps => ps.map(p => p.id === id ? { ...p, ...patch } : p));
+    } catch (err) { toast.error(err.response?.data?.error || 'Failed'); }
   };
 
   return (
