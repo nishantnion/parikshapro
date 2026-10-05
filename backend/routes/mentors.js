@@ -14,6 +14,7 @@ const { auth, adminAuth } = require('../middleware/auth');
 const { User, ExamCategory, Mentor, MentorRequest } = require('../models');
 const { notify } = require('../utils/notify');
 const { mentorshipEnabled } = require('../utils/settings');
+const { audit } = require('../utils/audit');
 
 const fail = (res, err) => (console.error('[mentors]', err), res.status(500).json({ error: 'Something went wrong' }));
 const STATUSES = ['pending', 'accepted', 'declined', 'completed'];
@@ -124,7 +125,9 @@ adminRouter.post('/mentors', adminAuth, async (req, res) => {
   try {
     const { error, data } = await parseMentor(req.body, false);
     if (error) return res.status(400).json({ error });
-    res.status(201).json({ mentor: await Mentor.create(data) });
+    const mentor = await Mentor.create(data);
+    await audit(req, { action: 'mentor.create', target_type: 'mentor', target_id: mentor.id, before: {}, after: mentor.get({ clone: true }) });
+    res.status(201).json({ mentor });
   } catch (err) { fail(res, err); }
 });
 
@@ -134,7 +137,9 @@ adminRouter.put('/mentors/:id', adminAuth, async (req, res) => {
     if (!mentor) return res.status(404).json({ error: 'Not found' });
     const { error, data } = await parseMentor(req.body, true);
     if (error) return res.status(400).json({ error });
+    const before = mentor.get({ clone: true });
     await mentor.update(data);
+    await audit(req, { action: 'mentor.update', target_type: 'mentor', target_id: mentor.id, before, after: mentor.get({ clone: true }) });
     res.json({ mentor });
   } catch (err) { fail(res, err); }
 });
@@ -180,11 +185,13 @@ adminRouter.put('/mentor-requests/:id', adminAuth, async (req, res) => {
       // re-takes it if the founder puts it back to pending.
       patch.pending_key = status === 'pending' ? `${request.user_id}:${request.mentor_id}` : null;
     }
+    const before = { status: request.status, admin_note: request.admin_note };
     try { await request.update(patch); } catch (err) {
       if (err instanceof UniqueConstraintError) return res.status(409).json({ error: 'That student already has another pending request with this mentor.' });
       throw err;
     }
 
+    await audit(req, { action: 'mentor_request.update', target_type: 'mentor_request', target_id: request.id, before, after: { status: request.status, admin_note: request.admin_note } });   // the note itself is never stored
     let notified = false;
     if (changed && status !== 'pending') {
       const copy = STATUS_COPY[status](request.Mentor?.name || 'the mentor');
