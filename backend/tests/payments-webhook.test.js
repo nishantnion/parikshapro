@@ -104,6 +104,14 @@ test('a bad-signature /verify racing a good one cannot flip success back: one ac
   } finally { process.env.ALLOW_MOCK_PAYMENTS = realMock; delete process.env.RAZORPAY_KEY_SECRET; }
 });
 
+test('a NULL test balance is credited, not left NULL', async () => {
+  const u = await signup();
+  const o = await order(u);
+  await M.User.update({ tests_remaining: null }, { where: { id: u.id } });
+  assert.strictEqual((await hook('payment.captured', o.order_id, 'pay_NULLBAL')).status, 200);
+  assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 20);
+});
+
 // ── paid after deletion ──────────────────────────────────────────────────────
 const meta = (tx) => (typeof tx.metadata === 'string' ? JSON.parse(tx.metadata) : tx.metadata) || {};
 const del = (u) => call('DELETE', '/user/account', { token: u.access, body: { password: u.password } });

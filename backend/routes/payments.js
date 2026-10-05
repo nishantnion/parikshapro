@@ -153,11 +153,16 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   expiresAt.setDate(expiresAt.getDate() + plan.validity_days);
 
   // The credit first, and only onto a live row (see PAID AFTER DELETION). Incremented in SQL rather
-  // than from the possibly stale instance the caller loaded.
+  // than from the possibly stale instance the caller loaded; COALESCE because NULL + N is NULL.
+  //
+  // `credited` is MySQL's affected-rows count, which by default means rows CHANGED, not matched. This
+  // relies on the SET always changing a live row: plan_expiry is a fresh timestamp and tests_remaining
+  // grows by plan.tests. A plan with 0 tests bought twice within the same second could match and change
+  // nothing, read as 0, and be mistaken for a deleted account. Keep every plan's `tests` above 0.
   const [credited] = await User.update({
     plan_type: metadata.plan_id,
     plan_expiry: expiresAt,
-    tests_remaining: sequelize.literal(`tests_remaining + ${Number(plan.tests)}`),
+    tests_remaining: sequelize.literal(`COALESCE(tests_remaining, 0) + ${Number(plan.tests)}`),
   }, { where: { id: user.id, ...LIVE } });
   if (credited !== 1) {
     await markRefundDue(transaction, paymentId, user.id);
