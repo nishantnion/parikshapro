@@ -6,6 +6,7 @@ const { User, Transaction, Subscription, ContestEnrollment, Contest } = require(
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { contestsEnabled } = require('../utils/settings');
+const { gstRate, amountWithTax } = require('../utils/tax');
 
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID === 'your_razorpay_key_id') {
@@ -46,8 +47,6 @@ const dailyCapFor = (user) => {
   const active = plan && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
   return active ? plan.daily_cap : FREE_DAILY_CAP;
 };
-
-const GST_RATE = 0.18;
 
 // Flip the transaction to success and report whether THIS call was the one that
 // did it. Reading the status and then writing it leaves a window where two
@@ -202,7 +201,7 @@ router.post('/create-order', auth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid order type' });
     }
 
-    const amountWithGST = Math.round(amount * (1 + GST_RATE));
+    const amountWithGST = amountWithTax(amount); // equals amount while the business is unregistered (GST_RATE unset)
     const invoiceNumber = `PP-${Date.now()}-${req.user.id.slice(0, 6).toUpperCase()}`;
 
     const razorpay = getRazorpay();
@@ -492,7 +491,7 @@ router.get('/invoice/:id', auth, async (req, res) => {
 
 // ── GET PLANS ─────────────────────────────────────────────────────────────────
 router.get('/plans', (req, res) => {
-  res.json({ plans: PLANS, gst_rate: GST_RATE });
+  res.json({ plans: PLANS, gst_rate: gstRate() });
 });
 
 module.exports = router;
