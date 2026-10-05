@@ -1,6 +1,12 @@
-// DELETE /api/user/account against the SQLite harness (foreign keys ON, so child-first ordering is
-// exercised too). Fake @example.test users only. The rate-limit tests run last: the per-IP budget is
-// shared by every request in this file.
+// DELETE /api/user/account against the SQLite harness. Fake @example.test users only.
+//
+// Foreign keys are ON here, but Sequelize gives every non-null association FK `ON DELETE CASCADE`
+// (generated_exams -> scheduled_exams, forum_replies -> forum_posts), and production has no FK
+// constraints at all. So a passing count here does not prove the route deletes those children itself:
+// the full-deletion test asserts the explicit destroy calls directly instead of trusting the cascade.
+//
+// Every request goes out with its own random X-Forwarded-For (trust proxy 1, as server.js), so the
+// per-IP delete limit is exercised only where a test pins one IP on purpose.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -23,8 +29,9 @@ const mailed = [];
 require('../utils/email').sendMail = async ({ subject }) => { mailed.push(subject); return { sent: false, reason: 'test' }; };
 
 let server, base, n = 0;
-const call = async (method, url, { token, body } = {}) => {
-  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+const rnd = () => 1 + crypto.randomInt(250);
+const call = async (method, url, { token, body, ip } = {}) => {
+  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip || `10.${rnd()}.${rnd()}.${rnd()}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
   let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text };
@@ -65,6 +72,7 @@ before(async () => {
   await M.sequelize.sync();
   await M.ExamCategory.create({ id: 'jee', name: 'JEE Main' });
   const app = express();
+  app.set('trust proxy', 1);
   app.use('/api/payments/webhook', express.raw({ type: 'application/json' })); // as server.js: signed raw bytes
   app.use(express.json());
   app.use('/api/auth', require('../routes/auth'));
@@ -162,7 +170,8 @@ test('correct password: anonymised, data deleted, payments kept without personal
   // The row: anonymised, not deleted.
   const u = await M.User.findByPk(a.id);
   assert.strictEqual(u.name, 'Deleted user');
-  assert.match(u.email, /^deleted-[0-9a-f-]{36}@deleted\.invalid$/);
+  assert.match(u.email, /^deleted-[0-9a-f]{32}-[0-9a-f]{12}@deleted\.invalid$/);
+  assert.ok(!u.email.includes(a.email.split('@')[0]), 'the old address is not readable in the placeholder');
   for (const k of ['avatar_url', 'state', 'referral_code', 'refresh_token', 'otp', 'reset_token', 'google_id']) assert.strictEqual(u[k], null, k);
   assert.strictEqual(u.rank_hidden, true);
   assert.strictEqual(u.tests_remaining, 0);
@@ -225,6 +234,43 @@ test('correct password: anonymised, data deleted, payments kept without personal
   // The email address is free again.
   const reuse = await call('POST', '/auth/register', { body: { name: 'Fresh Start', email: a.email, password: 'another-pass-2' } });
   assert.strictEqual(reuse.status, 201, reuse.text);
+});
+
+test('delete + re-register with the same address: a working account with no free tests, no contest credit, no referral bonus', async () => {
+  const referrer = await signup();
+  const r0 = await M.User.findByPk(referrer.id);
+  const x = await signup();
+  assert.strictEqual((await del(x.access, { password: x.password })).status, 200);
+
+  // Same address, typed differently (case): normalised the same way as at sign-up.
+  const back = await call('POST', '/auth/register', { body: { name: 'Back Again', email: x.email.toUpperCase(), password: 'back-again-1', referral_code: r0.referral_code } });
+  assert.strictEqual(back.status, 201, back.text);
+  assert.strictEqual(back.json.user.tests_remaining, 0);
+  const xb = await M.User.findByPk(back.json.user.id);
+  assert.strictEqual(xb.tests_remaining, 0);
+  assert.strictEqual(xb.contest_credits, 0);
+  assert.strictEqual(xb.referred_by, null, 'referral code not applied');
+  assert.strictEqual(await M.Referral.count({ where: { referee_id: xb.id } }), 0);
+  assert.strictEqual((await M.User.findByPk(referrer.id)).tests_remaining, r0.tests_remaining, 'referrer not credited');
+
+  // The same address can delete again: the placeholder stays unique.
+  assert.strictEqual((await del(back.json.tokens.access, { password: 'back-again-1' })).status, 200);
+  const tag = (await M.User.findByPk(x.id)).email.split('-')[1];
+  assert.strictEqual(await M.User.count({ where: { email: { [require('sequelize').Op.startsWith]: `deleted-${tag}-` } } }), 2);
+
+  // A different, never-deleted address still gets the normal gift and the referral.
+  const fresh = await call('POST', '/auth/register', { body: { name: 'New Person', email: `never-deleted-${n}@example.test`, password: 'new-person-1', referral_code: r0.referral_code } });
+  assert.strictEqual(fresh.status, 201, fresh.text);
+  assert.strictEqual(fresh.json.user.tests_remaining, 7);
+  assert.strictEqual(await M.Referral.count({ where: { referee_id: fresh.json.user.id, referrer_id: referrer.id } }), 1);
+});
+
+test('a row deleted before the tag existed (deleted-<uuid>) does not block anyone', async () => {
+  const old = await signup();
+  await M.User.update({ email: `deleted-${crypto.randomUUID()}@deleted.invalid`, name: 'Deleted user' }, { where: { id: old.id } });
+  const again = await call('POST', '/auth/register', { body: { name: 'Old Address', email: old.email, password: 'old-address-1' } });
+  assert.strictEqual(again.status, 201, again.text);
+  assert.strictEqual(again.json.user.tests_remaining, 5, 'nothing links an untagged row to an address');
 });
 
 test('atomic: a failure late in the transaction rolls everything back, and the 500 does not leak err.message', async () => {
@@ -314,13 +360,15 @@ test('per-user limit: the 6th attempt in 15 minutes is 429 delete_rate_limited, 
   assert.strictEqual((await M.User.findByPk(c.id)).email, c.email, 'not deleted');
 });
 
-test('per-IP limit: fresh accounts from one IP stop at 20 attempts an hour', async () => {
-  // Earlier tests in this file already spent part of this IP's budget; keep going until it runs out.
-  let limited = null;
-  for (let k = 0; k < 10 && !limited; k++) {
+test('per-IP limit: fresh accounts from one IP get exactly 20 attempts an hour', async () => {
+  // Every other request in this file comes from its own random IP; this one IP is used only here.
+  const ip = '10.200.200.200';
+  let allowed = 0, limited = null;
+  for (let k = 0; k < 8 && !limited; k++) {
     const c = await signup();
-    for (let i = 0; i < 3 && !limited; i++) { const r = await del(c.access, { password: 'wrong' }); if (r.status === 429) limited = r; else assert.strictEqual(r.status, 401); }
+    for (let i = 0; i < 3 && !limited; i++) { const r = await call('DELETE', '/user/account', { token: c.access, body: { password: 'wrong' }, ip }); if (r.status === 429) limited = r; else { assert.strictEqual(r.status, 401); allowed++; } }
   }
+  assert.strictEqual(allowed, 20);
   assert.ok(limited, 'the IP limit was reached');
   assert.strictEqual(limited.json.reason, 'delete_rate_limited');
 });
