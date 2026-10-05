@@ -9,11 +9,12 @@ import { apiError, STATUS_LABEL, STATUS_BADGE, LETTERS, bareOption, isTyping, FL
 // No optimistic UI: a question leaves the queue only after the server has answered 200.
 
 const LIMIT = 50;
+const ARM_MS = 600;   // a question that has just appeared cannot be approved for this long: a held key or a double tap must not reach the next one
 const STATUS_WORD = { draft: 'drafts', suspended: 'suspended', rejected: 'rejected', approved: 'approved' };
 const optionsOf = (row) => { let o = row.options; if (typeof o === 'string') { try { o = JSON.parse(o); } catch { o = []; } } return Array.isArray(o) ? o : []; };
 
 // The question, its options with the key marked, and the worked solution. Used by the review card and by flags.
-export function QuestionView({ row, compact, metaOnly }) {
+export function QuestionView({ row, metaOnly }) {
   const opts = optionsOf(row);
   return (
     <div>
@@ -42,13 +43,13 @@ export function QuestionView({ row, compact, metaOnly }) {
           );
         })}
       </div>}
-      {!metaOnly && !compact && row.solution && <div className="qb-sol"><span className="qb-sol-h">Solution</span>{row.solution}</div>}
+      {!metaOnly && row.solution && <div className="qb-sol"><span className="qb-sol-h">Solution</span>{row.solution}</div>}
       {row.review_status === 'rejected' && row.reject_reason && <div className="qb-note bad mt-12"><b>Rejected:</b> {row.reject_reason}</div>}
     </div>
   );
 }
 
-export default function BankReview({ series, cls, sections, section, setSection, initialStatus, onChanged, goFlags }) {
+export default function BankReview({ series, cls, sections, section, setSection, initialStatus, onChanged, onBusy, goFlags }) {
   const [status, setStatus] = useState(initialStatus || 'draft');
   const [reloadN, setReloadN] = useState(0);
   const key = `${series.id}|${cls}|${section}|${status}|${reloadN}`;
@@ -62,6 +63,13 @@ export default function BankReview({ series, cls, sections, section, setSection,
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);         // { message, reason }
   const busyRef = useRef(false);
+  const [skipped, setSkipped] = useState(() => new Set());   // ids skipped this session; they sit at the back of the queue
+  const keyRef = useRef(key);
+  useEffect(() => { keyRef.current = key; }, [key]);
+  const [fetching, setFetching] = useState(false);  // fetching more rows into the queue
+  const [moreErr, setMoreErr] = useState('');
+  const [armedId, setArmedId] = useState(null);     // the head row that has been on screen long enough to be approved
+  const [headId, setHeadId] = useState(null);
 
   useEffect(() => {
     let dead = false;
@@ -71,23 +79,55 @@ export default function BankReview({ series, cls, sections, section, setSection,
     return () => { dead = true; };
   }, [key, series.id, cls, section, status]);
 
-  const loading = res.key !== key;
+  const loading = res.key !== key || fetching;
   // A new answer from the server replaces the local queue (adjusting state while rendering, not in an effect).
-  if (!loading && applied !== res) { setApplied(res); setQueue(res.rows || []); setTotal(res.total || 0); setMode('view'); setErr(null); }
+  if (!loading && applied !== res) { setApplied(res); setQueue(res.rows || []); setTotal(res.total || 0); setSkipped(new Set()); setMoreErr(''); setMode('view'); setReason(''); setForm(null); setErr(null); }
 
-  const row = queue[0] || null;
+  const row = loading ? null : (queue[0] || null);
   const reload = () => { setApplied(null); setReloadN(n => n + 1); };
+  const locked = busy || loading;
+  // A different head row starts from a clean slate: no half-typed reason or edit carries over to it.
+  if ((row ? row.id : null) !== headId) { setHeadId(row ? row.id : null); setArmedId(null); setMode('view'); setReason(''); setForm(null); }
+  const armed = !!row && armedId === row.id;
+  const headKey = row ? row.id : null;
+  useEffect(() => {
+    if (headKey === null) return undefined;
+    const t = setTimeout(() => setArmedId(headKey), ARM_MS);
+    return () => clearTimeout(t);
+  }, [headKey]);
+  useEffect(() => { if (onBusy) onBusy(locked); }, [locked, onBusy]);
+  useEffect(() => () => { if (onBusy) onBusy(false); }, [onBusy]);
 
-  // The acted-on question leaves the queue; if the loaded page ran out but the server has more, fetch the next page.
+  // Skipped rows sit at the back, so when only skipped rows remain but the server has more, fetch the next rows:
+  // every loaded row is still on the server in the same order, so the unseen ones start at offset rows.length.
+  const fetchMore = async (rows, tot, skp) => {
+    if (tot <= rows.length || !rows.every(x => skp.has(x.id))) return;
+    const k = rows.length;
+    const lim = k === 0 ? LIMIT : [...Array(LIMIT)].map((_, i) => LIMIT - i).find(l => k % l === 0);
+    const at = keyRef.current;
+    setFetching(true); setMoreErr('');
+    try {
+      const { data } = await bankAPI.list({ series_id: series.id, class_level: cls, ...(section ? { section_name: section } : {}), review_status: status, page: k / lim + 1, limit: lim });
+      if (keyRef.current !== at) return;
+      const have = new Set(rows.map(x => x.id));
+      const fresh = (data.questions || []).filter(x => !have.has(x.id));
+      setQueue([...fresh, ...rows]); setTotal(data.total || tot);
+      if (!fresh.length && (data.total || 0) > rows.length) setMoreErr('The next questions did not load. Press Reload.');
+    } catch (e) { if (keyRef.current === at) setMoreErr(apiError(e).message); }
+    finally { setFetching(false); }
+  };
+
+  // The acted-on question leaves the queue; the count follows it.
   const removeHead = (id) => {
     const rest = queue.filter(q => q.id !== id);
-    setQueue(rest); setTotal(t => Math.max(0, t - 1)); setMode('view'); setReason(''); setForm(null); setErr(null);
+    setQueue(q => q.filter(x => x.id !== id)); setTotal(t => Math.max(0, t - 1)); setMode('view'); setReason(''); setForm(null); setErr(null);
+    const skp = new Set(skipped); skp.delete(id); setSkipped(skp);
     onChanged();
-    if (rest.length === 0 && total - 1 > 0) reload();
+    fetchMore(rest, total - 1, skp);
   };
 
   const run = async (fn) => {
-    if (busyRef.current || !row) return null;
+    if (busyRef.current || loading || !row) return null;
     busyRef.current = true; setBusy(true); setErr(null);
     try { return await fn(); }
     catch (e) {
@@ -99,7 +139,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
   };
 
   const approve = async () => {
-    if (!row || row.review_status === 'approved') return;
+    if (!row || !armed || loading || busyRef.current || row.review_status === 'approved') return;
     const r = await run(() => bankAPI.update(row.id, { review_status: 'approved' }));
     if (r) { toast.success('Approved. It can now appear in student papers.', { id: 'bank-act' }); removeHead(row.id); }
   };
@@ -109,10 +149,18 @@ export default function BankReview({ series, cls, sections, section, setSection,
     const r = await run(() => bankAPI.update(row.id, { review_status: 'rejected', reject_reason: why }));
     if (r) { toast.success('Rejected. It will never be served.', { id: 'bank-act' }); removeHead(row.id); }
   };
-  const skip = () => { if (queue.length > 1 && !busy) { setQueue(q => [...q.slice(1), q[0]]); setMode('view'); setErr(null); } };
+  const skip = () => {
+    if (queue.length < 2 || locked || !row) return;
+    const skp = new Set(skipped).add(row.id); setSkipped(skp);
+    const next = [...queue.slice(1), queue[0]];
+    setQueue(next); setMode('view'); setReason(''); setErr(null);
+    fetchMore(next, total, skp);
+  };
+  const toView = () => { setMode('view'); setReason(''); setForm(null); setErr(null); };
+  const openReject = () => { if (!row || locked || row.review_status === 'rejected') return; setReason(''); setMode('reject'); setErr(null); };
 
   const startEdit = () => {
-    if (!row || busy) return;
+    if (!row || locked) return;
     setForm({ question: row.question, options: optionsOf(row).map(bareOption), correct: row.correct, solution: row.solution || '', topic: row.topic || '' });
     setMode('edit'); setErr(null);
   };
@@ -133,20 +181,22 @@ export default function BankReview({ series, cls, sections, section, setSection,
     const r = await run(() => bankAPI.update(row.id, andApprove ? { ...patch, review_status: 'approved' } : patch));
     if (!r) return;
     const q = r.data.question;
-    toast.success(andApprove ? 'Saved and approved. It can now appear in student papers.' : wasLive ? 'Saved. It was live, so it is back in Draft: students no longer get it until you approve it again.' : 'Saved. The second-AI tick is cleared because the text changed.', { id: 'bank-act' });
+    const topicOnly = Object.keys(patch).every(k => k === 'topic');
+    toast.success(andApprove ? 'Saved and approved. It can now appear in student papers.' : wasLive ? 'Saved. It was live, so it is back in Draft: students no longer get it until you approve it again.' : topicOnly ? 'Saved. Only the topic changed, but any edit clears the second-AI tick.' : 'Saved. The second-AI tick is cleared because the text changed.', { id: 'bank-act' });
     if (q.review_status !== status) removeHead(row.id);
     else { setQueue(qs => qs.map(x => (x.id === q.id ? q : x))); setMode('view'); setForm(null); onChanged(); }
   };
 
-  // Keyboard: a approve, r reject, e edit, s skip, Esc back. Ignored while typing in a field.
+  // Keyboard: a approve, r reject, e edit, s skip, Esc back. Ignored while typing in a field, while a
+  // request or a refresh is in flight, and for auto-repeat (a held key must never approve a second question).
   useEffect(() => {
     const h = (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (ev.key === 'Escape' && mode !== 'view') { setMode('view'); setErr(null); return; }
-      if (isTyping(ev.target) || mode !== 'view' || busy || !row) return;
+      if (ev.key === 'Escape' && mode !== 'view') { toView(); return; }
+      if (ev.repeat || isTyping(ev.target) || mode !== 'view' || busy || loading || !row) return;
       const k = ev.key.toLowerCase();
       if (k === 'a') { ev.preventDefault(); approve(); }
-      else if (k === 'r') { ev.preventDefault(); setMode('reject'); setErr(null); }
+      else if (k === 'r') { ev.preventDefault(); openReject(); }
       else if (k === 'e') { ev.preventDefault(); startEdit(); }
       else if (k === 's') { ev.preventDefault(); skip(); }
     };
@@ -163,14 +213,14 @@ export default function BankReview({ series, cls, sections, section, setSection,
       <div className="qb-pickers">
         <div>
           <label className="label" htmlFor="qb-r-sec">Section</label>
-          <select id="qb-r-sec" className="input select" value={section} onChange={e => setSection(e.target.value)}>
+          <select id="qb-r-sec" className="input select" disabled={locked} value={section} onChange={e => setSection(e.target.value)}>
             <option value="">All sections</option>
             {sections.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div>
           <label className="label" htmlFor="qb-r-status">Show</label>
-          <select id="qb-r-status" className="input select" value={status} onChange={e => setStatus(e.target.value)}>
+          <select id="qb-r-status" className="input select" disabled={locked} value={status} onChange={e => setStatus(e.target.value)}>
             <option value="draft">Drafts to review</option>
             <option value="suspended">Suspended (flagged)</option>
             <option value="rejected">Rejected</option>
@@ -183,15 +233,15 @@ export default function BankReview({ series, cls, sections, section, setSection,
         <div className="qb-counter" aria-live="polite">
           {loading ? 'Loading…' : status === 'draft' || status === 'suspended' ? `${total} ${STATUS_WORD[status]} left in ${where}` : `${total} ${STATUS_WORD[status]} in ${where}`}
         </div>
-        <button className="btn btn-secondary btn-sm" onClick={reload} disabled={busy}>Reload</button>
+        <button className="btn btn-secondary btn-sm" onClick={reload} disabled={locked}>Reload</button>
       </div>
 
       {loading && <div className="loading-center"><div className="spinner" /></div>}
-      {!loading && res.error && (
-        <div className="qb-note bad" role="alert">{res.error} <button className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} onClick={reload}>Retry</button></div>
+      {!loading && (res.error || moreErr) && (
+        <div className="qb-note bad" role="alert">{res.error || moreErr} <button className="btn btn-secondary btn-sm" style={{ marginLeft: 8 }} onClick={reload}>Retry</button></div>
       )}
 
-      {!loading && !res.error && !row && (
+      {!loading && !res.error && !moreErr && !row && (
         <div className="qb-empty"><b>{status === 'draft' ? `No drafts left in ${where}.` : `Nothing ${STATUS_WORD[status]} in ${where}.`}</b>{status === 'draft' ? 'Build more drafts, or check Coverage to see what is still short.' : 'Try another filter.'}</div>
       )}
 
@@ -210,8 +260,8 @@ export default function BankReview({ series, cls, sections, section, setSection,
           {mode === 'view' && (
             <>
               <div className="qb-acts">
-                {row.review_status !== 'approved' && <button className="btn btn-primary qb-approve" disabled={busy} onClick={approve}>{busy ? 'Saving…' : 'Approve'}<kbd>A</kbd></button>}
-                {row.review_status !== 'rejected' && <button className="btn btn-danger" disabled={busy} onClick={() => { setMode('reject'); setErr(null); }}>Reject<kbd>R</kbd></button>}
+                {row.review_status !== 'approved' && <button className="btn btn-primary qb-approve" disabled={busy || !armed} onClick={approve}>{busy ? 'Saving…' : 'Approve'}<kbd>A</kbd></button>}
+                {row.review_status !== 'rejected' && <button className="btn btn-danger" disabled={busy} onClick={openReject}>Reject<kbd>R</kbd></button>}
                 <button className="btn btn-secondary" disabled={busy} onClick={startEdit}>Edit<kbd>E</kbd></button>
                 <button className="btn btn-ghost" disabled={busy || queue.length < 2} onClick={skip}>Skip<kbd>S</kbd></button>
               </div>
@@ -227,7 +277,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
               <textarea id="qb-reason" className="input" autoFocus maxLength={255} value={reason} onChange={e => setReason(e.target.value)} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') reject(); }} placeholder="e.g. Key is wrong: 12 + 30 = 42, not 40" />
               <div className="qb-reject-row">
                 <button className="btn qb-btn-bad" disabled={busy || !reason.trim()} onClick={reject}>{busy ? 'Saving…' : 'Reject this question'}</button>
-                <button className="btn btn-secondary" disabled={busy} onClick={() => { setMode('view'); setErr(null); }}>Cancel</button>
+                <button className="btn btn-secondary" disabled={busy} onClick={toView}>Cancel</button>
               </div>
             </div>
           )}
@@ -237,7 +287,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
               <div className={`qb-note ${row.review_status === 'approved' ? 'warn' : 'info'} mb-16`}>
                 {row.review_status === 'approved'
                   ? <><b>This question is live.</b> Saving an edit pulls it back to Draft: students stop getting it until you approve it again.</>
-                  : <>Saving keeps it as <b>{STATUS_LABEL[row.review_status].toLowerCase()}</b>, and clears the second-AI tick because the text is no longer what was checked.</>}
+                  : <>Saving keeps it as <b>{STATUS_LABEL[row.review_status].toLowerCase()}</b>. Any edit clears the second-AI tick, because what is stored is no longer what was checked.</>}
               </div>
               <div className="form-group">
                 <label className="label" htmlFor="qb-e-q">Question</label>
@@ -261,7 +311,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
               <div className="qb-reject-row">
                 <button className="btn btn-primary" disabled={busy || nothingChanged} onClick={() => save(false)}>{busy ? 'Saving…' : row.review_status === 'approved' ? 'Save and pull back to Draft' : 'Save changes'}</button>
                 {row.review_status !== 'approved' && <button className="btn btn-secondary" disabled={busy || nothingChanged} onClick={() => save(true)}>Save and approve</button>}
-                <button className="btn btn-ghost" disabled={busy} onClick={() => { setMode('view'); setForm(null); setErr(null); }}>Cancel</button>
+                <button className="btn btn-ghost" disabled={busy} onClick={toView}>Cancel</button>
               </div>
               <div className="qb-hint mt-8">Only the question, options, key, solution and topic can be edited. The server re-checks the edit like a fresh draft and refuses it if it is malformed or duplicates another question.</div>
             </div>
@@ -294,12 +344,12 @@ export function BankFlags({ onChanged, goReview }) {
   // Resolving the last flag on the last page leaves that page empty: step back to the one before it.
   if (!loading && res.flags && res.flags.length === 0 && page > 1) setPage(p => p - 1);
 
-  const resolve = async (flag, status) => {
+  const resolve = async (flag, status, was) => {
     if (busyId !== null) return;
     setBusyId(flag.id);
     try {
       await bankAPI.resolveFlag(flag.id, status);
-      toast.success(status === 'upheld' ? 'Flag upheld. The question is suspended and out of papers.' : 'Flag dismissed. The question is left as it was.', { id: 'bank-act' });
+      toast.success(status === 'upheld' ? (was === 'approved' ? 'Flag upheld. The question is suspended and out of papers.' : `Flag upheld. The question was already ${(STATUS_LABEL[was] || 'not live').toLowerCase()}, so its status did not change.`) : 'Flag dismissed. The question is left as it was.', { id: 'bank-act' });
       onChanged(); reload();
     } catch (e) { toast.error(apiError(e).message); }
     finally { setBusyId(null); }
@@ -331,7 +381,7 @@ export function BankFlags({ onChanged, goReview }) {
               <div className="qb-flag-top"><b>{FLAG_REASON[f.reason] || f.reason}</b><span className="text-muted text-xs">{new Date(f.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span></div>
               {f.note && <div className="qb-flag-note">"{f.note}"</div>}
               <div className="qb-flag-acts">
-                <button className="btn qb-btn-bad" disabled={busyId !== null} onClick={() => resolve(f, 'upheld')}>{busyId === f.id ? 'Saving…' : 'Uphold: suspend the question'}</button>
+                <button className="btn qb-btn-bad" disabled={busyId !== null} onClick={() => resolve(f, 'upheld', g.question && g.question.review_status)}>{busyId === f.id ? 'Saving…' : 'Uphold: suspend the question'}</button>
                 <button className="btn btn-secondary" disabled={busyId !== null} onClick={() => resolve(f, 'dismissed')}>Dismiss: report is wrong</button>
               </div>
             </div>

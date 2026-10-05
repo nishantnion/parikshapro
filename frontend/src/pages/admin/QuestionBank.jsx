@@ -34,6 +34,7 @@ export default function QuestionBank() {
   const [section, setSection] = useState('');    // section chosen there ('' = every section, Review only)
   const [revStatus, setRevStatus] = useState('draft');
   const [flagCount, setFlagCount] = useState(null);
+  const [reviewBusy, setReviewBusy] = useState(false);   // a review action or refresh is in flight: the pickers hold still
   const dirty = useRef(false);                   // the bank changed since Coverage last loaded
   const [cov, setCov] = useState({});            // class -> { loading, error, data }
 
@@ -83,14 +84,14 @@ export default function QuestionBank() {
             <div className="qb-pickers">
               <div>
                 <label className="label" htmlFor="qb-series">Series</label>
-                <select id="qb-series" className="input select" value={cur.id} onChange={e => { reset(); setSeriesId(e.target.value); setVariant(null); setCls(null); setSection(''); }}>
+                <select id="qb-series" className="input select" disabled={reviewBusy} value={cur.id} onChange={e => { reset(); setSeriesId(e.target.value); setVariant(null); setCls(null); setSection(''); }}>
                   {series.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
               {(tab === 'build' || tab === 'review') && (
                 <div>
                   <label className="label" htmlFor="qb-class">Class</label>
-                  <select id="qb-class" className="input select" value={curClass} onChange={e => { setCls(Number(e.target.value)); setSection(''); }}>
+                  <select id="qb-class" className="input select" disabled={reviewBusy} value={curClass} onChange={e => { setCls(Number(e.target.value)); setSection(''); }}>
                     {cur.classes.map(c => <option key={c} value={c}>Class {c}</option>)}
                   </select>
                 </div>
@@ -117,7 +118,7 @@ export default function QuestionBank() {
             {/* Kept mounted (hidden) so a running build's progress survives a change of tab. */}
             <BankBuild hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} sectionsError={secsError}
               section={secs.includes(section) ? section : ''} setSection={setSection} onBuilt={loadCoverage} onReview={(c, sec) => go('review', c, sec)} />
-            {tab === 'review' && <BankReview series={cur} cls={curClass} sections={secs} section={secs.includes(section) ? section : ''} setSection={setSection} initialStatus={revStatus} onChanged={changed} goFlags={() => openTab('flags')} />}
+            {tab === 'review' && <BankReview series={cur} cls={curClass} sections={secs} section={secs.includes(section) ? section : ''} setSection={setSection} initialStatus={revStatus} onChanged={changed} onBusy={setReviewBusy} goFlags={() => openTab('flags')} />}
             {tab === 'flags' && <BankFlags onChanged={() => { changed(); loadFlagCount(); }} goReview={(c, sec) => go('review', c, sec, 'suspended')} />}
           </>
         )}
