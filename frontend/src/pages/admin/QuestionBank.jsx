@@ -99,7 +99,7 @@ export default function QuestionBank() {
               {(cur.variants || []).length > 1 && (
                 <div>
                   <label className="label" htmlFor="qb-variant">Level</label>
-                  <select id="qb-variant" className="input select" value={curVariant} onChange={e => { reset(); setVariant(e.target.value); }}>
+                  <select id="qb-variant" className="input select" disabled={reviewBusy} value={curVariant} onChange={e => { reset(); setVariant(e.target.value); }}>
                     {cur.variants.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
                   </select>
                 </div>
