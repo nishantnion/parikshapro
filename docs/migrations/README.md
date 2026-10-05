@@ -12,7 +12,7 @@ statements that were reviewed, not as whatever Sequelize decides the diff is.
 
 ## Order
 
-Apply in this order. 1-6, 9 and 10 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
+Apply in this order. 1-6, 9, 10 and 11 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
 
 | # | File | What it adds | Needed by | If it is skipped |
 |---|---|---|---|---|
@@ -26,6 +26,7 @@ Apply in this order. 1-6, 9 and 10 are additive and safe to run on a live databa
 | 8 | `2026-10-mask-notification-names.sql` | nothing — a one-off **DELETE** of old `referral_bonus` and forum-reply notifications that embed a full name. **Run AFTER the privacy PR is deployed** (not before), after editing `@deployed_at`. The only file here that removes data | privacy fix for child users | old inbox rows keep showing other students' full names; nothing breaks |
 | 9 | `2026-10-admin-audit.sql` | `admin_audit_log` (append-only; ids and field-level before/after, no names or emails) | **`feat/admin-audit`**: every audited admin write. Run it **before deploying that code** | **user PATCH (role / plan / credits / verified) returns 500 and changes nothing** (fail closed: no audit row, no change). Contest, forum, broadcast, bank (review, edit, build), flag and mentor writes still work and only log the error. Safe to run early: nothing reads the table until that code ships |
 | 10 | `2026-10-api-metrics.sql` | `api_metrics_hourly`: per-route hourly hit, error and latency counters (route pattern only, no user data) | the API-monitoring **collector PR** (a later PR; it does not exist yet) | **nothing breaks**: the collector drops a failed flush and logs it, and the monitoring screen shows no data. Safe to run early: nothing reads or writes the table today |
+| 11 | `2026-10-device-tokens.sql` | `device_tokens` (FCM push targets). Idempotent: skips if the table already exists | push registration and the push half of every notification | device registration fails and **admin broadcast could not look up devices (it now skips push instead of failing)**. Push never reaches a phone without it. Safe to run any time |
 
 ## After applying
 
@@ -57,6 +58,7 @@ SHOW TABLES LIKE 'admin_audit_log';                           -- #9
 SHOW INDEX FROM admin_audit_log WHERE Key_name <> 'PRIMARY';  -- ix_audit_created, ix_audit_actor, ix_audit_target
 SHOW TABLES LIKE 'api_metrics_hourly';                        -- #10
 SHOW INDEX FROM api_metrics_hourly WHERE Key_name = 'uq_apim_bucket';   -- unique (hour_start, method, route, status)
+SHOW TABLES LIKE 'device_tokens';                             -- #11
 ```
 
 The unique index on `usage_counters` is load-bearing: the quota's `findOrCreate` relies on a
