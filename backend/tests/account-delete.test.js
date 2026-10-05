@@ -384,7 +384,7 @@ test('double DELETE at the same moment: both 200, exactly one did the work', asy
 
 test('admin: total_users, plan distribution, the user list and broadcasts leave deleted accounts out', async () => {
   const admin = await signup();
-  await M.User.update({ role: 'admin' }, { where: { id: admin.id } });
+  await M.User.update({ role: 'superadmin' }, { where: { id: admin.id } });
   const gone = await signup();
   assert.strictEqual((await del(gone.access, { password: gone.password })).status, 200);
   const live = await M.User.count({ where: { email: { [require('sequelize').Op.notLike]: '%@deleted.invalid' } } });
@@ -396,7 +396,7 @@ test('admin: total_users, plan distribution, the user list and broadcasts leave 
   const an = await call('GET', '/admin/analytics', { token: admin.access });
   assert.strictEqual(an.status, 200, an.text);
   assert.strictEqual(an.json.plan_distribution.reduce((s, p) => s + Number(p.count), 0), live);
-  const list = await call('GET', '/admin/users?limit=500', { token: admin.access });
+  const list = await call('GET', '/admin/users?limit=100', { token: admin.access });
   assert.strictEqual(list.status, 200, list.text);
   assert.strictEqual(list.json.total, live);
   assert.ok(list.json.users.every(u => !u.email.endsWith('@deleted.invalid')));

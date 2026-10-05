@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
-const { body, validationResult } = require('express-validator');
-const { auth, adminAuth, optionalAuth, notDeleted } = require('../middleware/auth');
+const { body, query, param, validationResult } = require('express-validator');
+const { auth, adminAuth, superadminAuth, optionalAuth, notDeleted, isDeleted } = require('../middleware/auth');
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
@@ -14,7 +14,7 @@ const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter } = require('../middleware/limiters');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -510,34 +510,84 @@ adminRouter.get('/stats', adminAuth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-adminRouter.get('/users', adminAuth, async (req, res) => {
+const aInvalid = (req, res) => { const e = validationResult(req); if (e.isEmpty()) return false; res.status(400).json({ error: e.array()[0].msg }); return true; };
+const aFail = (res) => (err) => (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' }));
+const likeEsc = (v) => String(v).replace(/[!%_]/g, c => '!' + c); // `!` is the ESCAPE char: backslash means different things in MySQL and SQLite string literals
+
+adminRouter.get('/users', adminAuth, [
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(),
+  query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 100 }).toInt(),
+  query('search').optional().isString().isLength({ max: 100 }),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
+    const { sequelize } = require('../models');
     const { page = 1, limit = 20, search } = req.query;
     const where = { ...notDeleted }; // deleted accounts are not listed (they hold no person to manage)
-    if (search) where[Op.or] = [{ name: { [Op.like]: `%${search}%` } }, { email: { [Op.like]: `%${search}%` } }];
+    if (search) { const like = sequelize.escape(`%${likeEsc(search)}%`); where[Op.or] = [sequelize.literal(`name LIKE ${like} ESCAPE '!'`), sequelize.literal(`email LIKE ${like} ESCAPE '!'`)]; }
     const users = await User.findAndCountAll({
       where, order: [['created_at', 'DESC']],
-      limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
+      limit, offset: (page - 1) * limit,
       attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] },
     });
     res.json({ users: users.rows, total: users.count });
-  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+  } catch (err) { aFail(res)(err); }
 });
 
-adminRouter.put('/users/:id', adminAuth, async (req, res) => {
+// Replaced by PATCH below: the PUT took role/plan_type from any admin, unvalidated, on any row.
+adminRouter.put('/users/:id', adminAuth, (req, res) => res.status(410).json({ error: 'Use PATCH /api/admin/users/:id' }));
+
+// Allow-list: plan_type, tests_remaining, is_verified, role; anything else in the body is ignored. role and plan_type are
+// superadmin-only, but only when the value actually changes (the UI form sends all four fields back unchanged).
+const PLANS = ['free', 'starter', 'monthly', 'semester', 'annual', 'elite'];
+adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
+  param('id').isString().isUUID(),
+  body('plan_type').optional().isString().isIn(PLANS),
+  body('tests_remaining').optional().not().isArray().bail().isInt({ min: 0, max: 10000 }).toInt(),
+  body('is_verified').optional().not().isArray().bail().isBoolean({ strict: true }).toBoolean(),
+  body('role').optional().isString().isIn(['student', 'admin', 'superadmin']),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
-    const { plan_type, tests_remaining, role, is_verified } = req.body;
-    const user = await User.findByPk(req.params.id);
-    if (!user) return res.status(404).json({ error: 'Not found' });
-    await user.update({ plan_type, tests_remaining, role, is_verified });
+    const { sequelize } = require('../models');
+    const fields = ['plan_type', 'tests_remaining', 'is_verified', 'role'].filter(k => req.body[k] !== undefined);
+    if (!fields.length) return res.status(400).json({ error: 'Nothing to update' });
+    const out = await sequelize.transaction(async (t) => {
+      const user = await User.findByPk(req.params.id, { transaction: t, lock: t.LOCK.UPDATE });
+      if (!user) return { code: 404, body: { error: 'Not found' } };
+      if (isDeleted(user)) return { code: 409, body: { error: 'Account is deleted', reason: 'account_deleted' } };
+      const changes = {}; for (const k of fields) if (user[k] !== req.body[k]) changes[k] = req.body[k];
+      if (('plan_type' in changes || 'role' in changes) && req.user.role !== 'superadmin') return { code: 403, body: { error: 'Superadmin access required', reason: 'superadmin_required' } };
+      // A plain admin may grant at most 500 credits, never to their own account (spec §4.3); superadmin is uncapped (10000 via validator).
+      if ('tests_remaining' in changes && req.user.role !== 'superadmin') {
+        if (user.id === req.user.id) return { code: 403, body: { error: 'You cannot change your own credits', reason: 'own_credits' } };
+        if (changes.tests_remaining > 500) return { code: 403, body: { error: 'Superadmin access required above 500 credits', reason: 'superadmin_required' } };
+      }
+      if ('role' in changes) {
+        if (user.id === req.user.id) return { code: 403, body: { error: 'You cannot change your own role', reason: 'own_role' } };
+        if (user.role === 'superadmin') { // lock the superadmin rows so two concurrent demotions cannot leave none
+          const others = (await User.findAll({ where: { role: 'superadmin', id: { [Op.ne]: user.id }, ...notDeleted }, attributes: ['id'], transaction: t, lock: t.LOCK.UPDATE })).length;
+          if (!others) return { code: 409, body: { error: 'Cannot remove the last superadmin', reason: 'last_superadmin' } };
+        }
+      }
+      if (Object.keys(changes).length) await user.update(changes, { transaction: t, fields: Object.keys(changes) });
+      return { code: 200 };
+    });
+    if (out.code !== 200) return res.status(out.code).json(out.body);
     // Re-read without the credentials — the raw instance carries password_hash,
     // refresh_token and otp, and refresh_token is a live impersonation token.
-    const safe = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] } });
+    const safe = await User.findByPk(req.params.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] } });
     res.json({ user: safe });
-  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+  } catch (err) { aFail(res)(err); }
 });
 
-adminRouter.get('/transactions', adminAuth, async (req, res) => {
+adminRouter.get('/transactions', adminAuth, [
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(),
+  query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 100 }).toInt(),
+  query('status').optional().isString().isIn(['pending', 'success', 'failed', 'refunded']),
+  query('refund_due').optional().isString().isIn(['true', 'false']),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
     const { Transaction: Tx, sequelize } = require('../models');
     const { page = 1, limit = 20, status, refund_due } = req.query;
@@ -549,31 +599,52 @@ adminRouter.get('/transactions', adminAuth, async (req, res) => {
     if (refund_due === 'true') where[Op.and] = [sequelize.where(sequelize.fn('JSON_EXTRACT', sequelize.col('Transaction.metadata'), sequelize.literal("'$.refund_due_at'")), { [Op.ne]: null })];
     const transactions = await Tx.findAndCountAll({
       where, order: [['created_at', 'DESC']],
-      limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
+      limit, offset: (page - 1) * limit,
       include: [{ model: User, attributes: ['name', 'email'] }],
     });
     res.json({ transactions: transactions.rows.map(t => ({ ...t.toJSON(), refund_due: refundDue(t) })), total: transactions.count });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-adminRouter.post('/contests', adminAuth, async (req, res) => {
+// Contest fields an admin may set. PUT leaves out enrollment_fee (money for people already enrolled), generated_exam_id and
+// results_published (set by the contest flow itself); POST sets the fee once, at creation.
+const contestRules = (create) => [
+  body('title')[create ? 'exists' : 'optional']().isString().trim().isLength({ min: 1, max: 200 }),
+  body('exam_category_id').optional().isString().isLength({ min: 1, max: 30 }),
+  body('scheduled_at')[create ? 'exists' : 'optional']().isString().isISO8601(),
+  body('duration_minutes').optional().not().isArray().bail().isInt({ min: 1, max: 600 }).toInt(),
+  ...(create ? [body('enrollment_fee').optional().not().isArray().bail().isInt({ min: 0, max: 100000 }).toInt()] : [body('status').optional().isString().isIn(['upcoming', 'registration_open', 'live', 'completed', 'cancelled']), body('max_participants').optional().not().isArray().bail().isInt({ min: 1, max: 1000000 }).toInt()]),
+  body('prize_description').optional({ nullable: true }).custom(v => typeof v === 'string' ? v.length <= 2000 : (v && typeof v === 'object' && JSON.stringify(v).length <= 2000)).withMessage('prize_description too long or invalid'),
+];
+adminRouter.post('/contests', adminAuth, contestRules(true), async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
     const { title, exam_category_id, scheduled_at, duration_minutes, enrollment_fee, prize_description } = req.body;
     const contest = await Contest.create({ title, exam_category_id, scheduled_at, duration_minutes: duration_minutes || 60, enrollment_fee: enrollment_fee || 11, prize_description, status: 'upcoming' });
     res.status(201).json({ contest });
-  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+  } catch (err) { aFail(res)(err); }
 });
 
-adminRouter.put('/contests/:id', adminAuth, async (req, res) => {
+adminRouter.put('/contests/:id', adminAuth, [param('id').isString().isUUID(), ...contestRules(false)], async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
     const contest = await Contest.findByPk(req.params.id);
     if (!contest) return res.status(404).json({ error: 'Not found' });
-    await contest.update(req.body);
+    const fields = ['title', 'exam_category_id', 'scheduled_at', 'duration_minutes', 'status', 'max_participants', 'prize_description'].filter(k => req.body[k] !== undefined);
+    await contest.update(Object.fromEntries(fields.map(k => [k, req.body[k]])), { fields });
     res.json({ contest });
-  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+  } catch (err) { aFail(res)(err); }
 });
 
-adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
+// Superadmin only: one call writes a row for, and pushes to, every user.
+adminRouter.post('/notifications/broadcast', superadminAuth, adminWriteLimiter, [
+  body('title').isString().trim().isLength({ min: 1, max: 100 }),
+  body('body').isString().trim().isLength({ min: 1, max: 500 }),
+  body('type').optional().isString().isIn(['exam_reminder', 'result_ready', 'contest_result', 'plan_expiry', 'referral_bonus', 'badge_earned', 'system', 'exam_ready', 'test_unfinished']),
+  body('user_filter').optional({ nullable: true }).isObject(),
+  body('user_filter.plan').optional().isString().isIn(PLANS),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
     const { title, body, type = 'system', user_filter } = req.body;
     const where = { ...notDeleted }; // never write notifications for deleted accounts
@@ -681,11 +752,18 @@ adminRouter.get('/forum/posts', adminAuth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-adminRouter.put('/forum/posts/:id', adminAuth, async (req, res) => {
+// Moderation only: status and is_pinned. Author, text, votes and counts are not editable here.
+adminRouter.put('/forum/posts/:id', adminAuth, [
+  param('id').isString().isUUID(),
+  body('status').optional().isString().isIn(['active', 'removed', 'flagged']),
+  body('is_pinned').optional().not().isArray().bail().isBoolean({ strict: true }).toBoolean(),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
   try {
     const post = await ForumPost.findByPk(req.params.id);
     if (!post) return res.status(404).json({ error: 'Not found' });
-    await post.update(req.body);
+    const fields = ['status', 'is_pinned'].filter(k => req.body[k] !== undefined);
+    await post.update(Object.fromEntries(fields.map(k => [k, req.body[k]])), { fields });
     res.json({ post });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
