@@ -177,14 +177,13 @@ export default function AppRoutes() {
             entry points are hidden by the server flag `mentorship_enabled`
             (docs/mentorship.md). With it off the list is empty and requests 403. */}
         <Route path="/mentors" element={page(<Mentors />)} />
-        {/* Billing stays in the APK. Cutting it was my call and it was the wrong
-            one: without it there is no way to buy anything from the app at all,
-            which is worse than a page that currently says a plan cannot be
-            activated. */}
-        <Route path="/billing" element={page(<Billing />)} />
-        {/* Admin is the one thing still excluded from the APK, and for a
-            different reason: it was a static import, so every student was
-            downloading seven admin tabs and their chart library. */}
+        {/* Billing is web-only. The Android app sells nothing through Razorpay and does not point
+            at where to buy (Play policy), so the route is not registered there, and every link
+            to it is hidden by IS_NATIVE (config.js). A stray /billing falls through to the
+            dashboard. */}
+        {!IS_NATIVE && <Route path="/billing" element={page(<Billing />)} />}
+        {/* Admin is excluded from the APK for a different reason: it was a static import, so
+            every student was downloading seven admin tabs and their chart library. */}
         {!IS_NATIVE && (
           <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
         )}

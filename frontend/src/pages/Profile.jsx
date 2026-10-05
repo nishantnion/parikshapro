@@ -11,7 +11,7 @@ import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
 import { useCatalogue } from '../lib/catalogue';
-import { MULTI_LANGUAGE } from '../config';
+import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
 import toast from 'react-hot-toast';
 import '../styles/screens-result.css';
 import '../styles/screens-rankings.css';
@@ -266,7 +266,7 @@ export default function Profile() {
           )}
 
           <Row icon={Bell} label="Notifications" onClick={() => navigate('/notifications')} />
-          <Row icon={CreditCard} label="Plan & billing" onClick={() => navigate('/billing')} />
+          {!IS_NATIVE && <Row icon={CreditCard} label="Plan & billing" onClick={() => navigate('/billing')} />}
           {mentorship && <Row icon={UsersRound} label="Mentors" onClick={() => navigate('/mentors')} />}
 
           <Row icon={UserRound} label="Account" expandable expanded={open === 'account'} onClick={() => toggle('account')} />

@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 // Hindi is switched off across the app for now — everything runs in English.
 //
 // The machinery behind it still works: papers can be generated bilingually,
@@ -42,7 +44,7 @@ export function notificationDestination(type, metadata = {}) {
     case 'contest_result':
       return '/contests';
     case 'plan_expiry':
-      return '/billing';
+      return IS_NATIVE ? '/notifications' : '/billing';
     case 'referral_bonus':
     case 'badge_earned':
       return '/profile';
@@ -61,10 +63,16 @@ export function notificationDestination(type, metadata = {}) {
 // ever returns.
 export const canGenerate = () => true;
 
-// Payments return a 503 until Razorpay is live, and purchase UI is out of scope
-// for the APK. Anything that links to /billing has to check this first, or a
-// student is sent to a page that cannot sell them anything.
+// Payments return a 503 until Razorpay is live. Anything on the web that offers a purchase
+// has to check this first, or a student is sent to a page that cannot sell them anything.
 export const PAYMENTS_LIVE = false;
+
+// The Android app sells nothing and says nothing about where to buy (Play policy: no in-app
+// digital purchases through Razorpay, and no steering to another payment route). Every link to
+// /billing is hidden there and the route itself is not registered (routes.jsx). Purchasing
+// exists only on the web, and only once PAYMENTS_LIVE is true.
+export const IS_NATIVE = Capacitor.isNativePlatform();
+export const CAN_BUY = PAYMENTS_LIVE && !IS_NATIVE;
 
 // A rank among 1 or 2 students is true and means nothing, so Home waits until
 // there is a small cohort to be ranked in. (Percentiles have their own, higher
