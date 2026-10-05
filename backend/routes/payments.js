@@ -294,7 +294,10 @@ router.post('/verify', auth, async (req, res) => {
         console.error('[payments] RAZORPAY_KEY_SECRET is not configured — cannot verify');
         return res.status(503).json({ error: 'Payments are temporarily unavailable. Please try again later.' });
       }
-      const body = razorpay_order_id + '|' + razorpay_payment_id;
+      // The signature must be over THIS transaction's own Razorpay order. Hashing the client's order id let one paid
+      // (order, payment, signature) triple redeem any other pending order the same user owned (Rs 9 paid, elite activated).
+      if (!transaction.razorpay_order_id || razorpay_order_id !== transaction.razorpay_order_id) return res.status(400).json({ error: 'Payment verification failed' });
+      const body = transaction.razorpay_order_id + '|' + razorpay_payment_id;
       const expectedSig = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(body).digest('hex');
       const given = Buffer.from(String(razorpay_signature || ''));
       const want = Buffer.from(expectedSig);
