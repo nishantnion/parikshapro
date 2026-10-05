@@ -317,6 +317,10 @@ const forumPostView = (post, viewerId) => {
   return j;
 };
 
+// Replying or voting on a removed / flagged post is a 404 for everyone but admins (reading is also open to the author, see GET /posts/:id).
+const isAdmin = (u) => ['admin', 'superadmin'].includes(u?.role);
+const forumOpen = (post, user) => post.status === 'active' || isAdmin(user);
+
 forumRouter.get('/posts', auth, async (req, res) => {
   try {
     const { exam_id, page = 1, limit = 20, sort = 'latest' } = req.query;
@@ -356,7 +360,7 @@ forumRouter.get('/posts/:id', auth, async (req, res) => {
     });
     if (!post) return res.status(404).json({ error: 'Not found' });
     // Removed / flagged posts are moderation decisions: only their author and admins can still open them.
-    if (post.status !== 'active' && post.user_id !== req.user.id && !['admin', 'superadmin'].includes(req.user.role)) return res.status(404).json({ error: 'Not found' });
+    if (post.status !== 'active' && post.user_id !== req.user.id && !isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
     res.json({ post: forumPostView(post, req.user.id) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
@@ -366,7 +370,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
     const { body } = req.body;
     if (!body) return res.status(400).json({ error: 'Body required' });
     const post = await ForumPost.findByPk(req.params.id);
-    if (!post) return res.status(404).json({ error: 'Post not found' });
+    if (!post || !forumOpen(post, req.user)) return res.status(404).json({ error: 'Post not found' });
     const reply = await ForumReply.create({ post_id: post.id, user_id: req.user.id, body });
     await post.increment('reply_count');
     // Notify post author
@@ -382,7 +386,7 @@ forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
     const { vote } = req.body; // 'up' or 'down'
     if (vote !== 'up' && vote !== 'down') return res.status(400).json({ error: "vote must be 'up' or 'down'" });
     const post = await ForumPost.findByPk(req.params.id);
-    if (!post) return res.status(404).json({ error: 'Not found' });
+    if (!post || !forumOpen(post, req.user)) return res.status(404).json({ error: 'Not found' });
     const existing = await ForumVote.findOne({ where: { user_id: req.user.id, target_id: post.id, target_type: 'post' } });
     if (existing) {
       if (existing.vote === vote) { await existing.destroy(); }
@@ -403,7 +407,8 @@ forumRouter.post('/posts/:id/vote', auth, async (req, res) => {
 forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
   try {
     const reply = await ForumReply.findByPk(req.params.id);
-    if (!reply) return res.status(404).json({ error: 'Not found' });
+    const parent = reply && await ForumPost.findByPk(reply.post_id);
+    if (!reply || !parent || !forumOpen(parent, req.user) || (reply.status !== 'active' && !isAdmin(req.user))) return res.status(404).json({ error: 'Not found' });
     const existing = await ForumVote.findOne({ where: { user_id: req.user.id, target_id: reply.id, target_type: 'reply' } });
     if (existing) { await existing.destroy(); await decrementFloored(reply, 'upvotes'); }
     else { await ForumVote.create({ user_id: req.user.id, target_id: reply.id, target_type: 'reply', vote: 'up' }); await reply.increment('upvotes'); }

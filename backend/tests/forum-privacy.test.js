@@ -90,3 +90,26 @@ test('removed and flagged posts are 404 for other students, still open for the a
   }
   assert.strictEqual((await get(`/posts/${post.id}`, meera.token)).status, 200, 'active post still readable');
 });
+
+const send = async (p, token, body) => (await fetch(`${base}${p}`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })).status;
+
+test('reply and both vote endpoints are 404 on a removed/flagged post (and its replies) for non-admins', async () => {
+  const admin = await mk('Admin Two'); await admin.u.update({ role: 'admin' });
+  for (const status of ['removed', 'flagged']) {
+    const p = await M.ForumPost.create({ user_id: asha.u.id, title: `Closed ${status}`, body: 'x', status });
+    const rep = await M.ForumReply.create({ post_id: p.id, user_id: ravi.u.id, body: 'y' });
+    for (const t of [meera.token, asha.token]) { // the author is not exempt from writes either
+      assert.strictEqual(await send(`/posts/${p.id}/reply`, t, { body: 'hi' }), 404, `${status} reply`);
+      assert.strictEqual(await send(`/posts/${p.id}/vote`, t, { vote: 'up' }), 404, `${status} post vote`);
+      assert.strictEqual(await send(`/replies/${rep.id}/vote`, t), 404, `${status} reply vote`);
+    }
+    assert.strictEqual(await M.ForumReply.count({ where: { post_id: p.id } }), 1, 'no reply was written');
+    assert.strictEqual(await send(`/posts/${p.id}/reply`, admin.token, { body: 'mod note' }), 201, `${status} admin reply`);
+  }
+  // a removed reply on an active post cannot be voted on either
+  const gone = await M.ForumReply.create({ post_id: post.id, user_id: ravi.u.id, body: 'spam', status: 'removed' });
+  assert.strictEqual(await send(`/replies/${gone.id}/vote`, meera.token), 404);
+  // active still works
+  assert.strictEqual(await send(`/posts/${post.id}/vote`, meera.token, { vote: 'up' }), 200);
+  assert.strictEqual(await send(`/posts/${post.id}/reply`, meera.token, { body: 'fine' }), 201);
+});
