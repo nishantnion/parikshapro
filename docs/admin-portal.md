@@ -22,7 +22,7 @@ hand-run `UPDATE transactions`; (b) "user paid, no plan" support answered from o
 | Own layout at `/admin`: sidebar + topbar, "Admin panel", zero student nav | A separate app, subdomain or Vercel project |
 | Existing 7 tabs + Question bank moved in, behaviour unchanged | Redesigning the existing screens (move first, polish later) |
 | Dashboard home with only numbers the backend can produce | DAU, retention, conversion, MRR charts (backend cannot produce them; ask analyst-data) |
-| Refunds: refund-due list, order lookup, manual close-out | Calling Razorpay's Refund API from our backend (refund stays manual in the Razorpay dashboard) |
+| Payments: order lookup, read-only refund-due list (close-out dropped, §10 #3) | Calling Razorpay's Refund API from our backend (refund stays manual in the Razorpay dashboard) |
 | Olympiad bank: coverage, flags, review, admin series list | Bulk approve; any LLM call outside the existing `POST /admin/bank/build` |
 | User detail + support, deleted accounts listed separately | Searching deleted accounts by email (email is gone by design), CSV export, impersonation / "login as user" |
 | System: health, mail, push, AI quota and spend, flags (read-only) | Toggling `app_settings` flags from the UI (stays SQL in v1, see Q4) |
@@ -108,7 +108,7 @@ Stories: *As superadmin, I see every payment we owe back, refund it in Razorpay,
 |---|---|---|---|---|
 | GET | `/admin/transactions` | admin | `status` isString+isIn(4 values), `refund_due` isIn('true'), `user_id` isUUID, page/limit caps | exists; **harden** (P3) + add `user_id` filter |
 | GET | `/admin/transactions/lookup?q=` | admin | `q` isString, trim, 6-64 chars, `^[A-Za-z0-9_-]+$` | **new**. Exact match on `razorpay_order_id`, `razorpay_payment_id`, `invoice_number` or `id`. No LIKE. Max 5 rows |
-| POST | `/admin/transactions/:id/refund-close` | **superadmin** | `id` isUUID; `refund_ref` isString, `^rfnd_[A-Za-z0-9]{8,30}$`; `note` optional isString ≤255 | **new**. Conditional UPDATE `WHERE id=? AND status='success'` and refund_due set; sets `status='refunded'`, adds `metadata.refunded_at / refunded_by / refund_ref`. Audit row in the **same DB transaction**. 409 `not_refundable` otherwise |
+| ~~POST~~ | ~~`/admin/transactions/:id/refund-close`~~ **DROPPED, see §10 #3 (no refund system in the app)** | ~~superadmin~~ | `id` isUUID; `refund_ref` isString, `^rfnd_[A-Za-z0-9]{8,30}$`; `note` optional isString ≤255 | **new**. Conditional UPDATE `WHERE id=? AND status='success'` and refund_due set; sets `status='refunded'`, adds `metadata.refunded_at / refunded_by / refund_ref`. Audit row in the **same DB transaction**. 409 `not_refundable` otherwise |
 
 Screens: Payments list (filters: status, refund-due, user) + lookup box on top. Refunds queue = refund-due & status success, oldest first, showing date, amount incl. GST, Razorpay payment id (copy button), "Deleted user" or name, age in days.
 Close-out = modal: paste `rfnd_…` id, optional note, confirm. Empty: "No refunds owed." Error: show server `error`; 409 → "Already closed or not refund-due, reload."
@@ -158,6 +158,27 @@ Empty: "No user matches." Error: server text.
 Screen: health strip, "Check mail" / "Check push" buttons, AI table (day, calls/cap, fallback ₹/cap, builds/cap), flags as on/off pills with the SQL to change them shown as text.
 Honesty: `fallback_paise` is our **estimate** reserved before the call (`utils/ai.js`), not a provider bill — label it "estimated". The quota "day" boundary is whatever `utils/quota.js` uses (unverified whether IST or UTC; dev-backend to state it in the response).
 
+### 4.5 API monitoring (new, founder request)
+
+**What the founder wants to see:** which API is slow, which fails, how many hits each gets.
+
+**Data source:** none exists today (only `morgan` text logs on Northflank, not queryable). Needs a request-metrics collector.
+
+**Design (cheap on free-tier TiDB, no PII):**
+- Express middleware mounted before the routers: on `res.on('finish')` record `method`, **route pattern** (`req.baseUrl + req.route.path`, e.g. `/api/exams/:id/start`, never the real URL, never query string, never user id, IP, body or headers), status code, duration ms. Unmatched requests (scanners, 404s) go into one bucket `unmatched`, so route cardinality stays bounded; cap the in-memory map at ~500 keys.
+- Aggregate **in memory** per hour bucket: `count`, `total_ms`, `max_ms`, and 6 latency buckets (<100, <300, <1000, <3000, <10000, ≥10000 ms). p50/p95 are **estimates from these buckets**, labelled as such.
+- Flush every 60 s (and on SIGTERM) with an upsert that **adds** to the row, so multiple instances and restarts do not double count. Lose at most ~60 s on a crash; say so in the UI.
+- Table `api_metrics_hourly`: unique `(hour_start, method, route, status)`; a daily cron deletes rows older than 30 days (`API_METRICS_RETENTION_DAYS`, new env var, add to `.env.example` and DEPLOYMENT.md). Expected size: routes (~150) × statuses (~4) × 24 h × 30 d is the ceiling, in practice far less.
+- Exclude `/api/health*` and the metrics endpoints themselves from recording.
+
+| Method | Path | Authz | Notes |
+|---|---|---|---|
+| GET | `/admin/system/api-metrics?hours=24&sort=hits\|slow\|errors&route=` | admin | `hours` 1-168 (clamped), `sort` allow-list, `route` substring escaped for LIKE, ≤ 200 rows. Returns per route: hits, error count (5xx), client-error count (4xx), error rate, avg ms, estimated p95, max ms. |
+| GET | `/admin/system/api-metrics/series?route=&hours=24` | admin | hourly points for one route: hits, 5xx, avg ms (≤ 168 points). |
+
+Screen: tabs **Busiest / Slowest / Failing**, time range 1h/24h/7d, route search, a sparkline per route, row click opens the hourly chart. Honesty: "Counts from the moment collection was deployed; the last minute may be missing; p95 is estimated." No individual requests, no error messages, no user data are shown or stored.
+Security: admin-only, read-only, no new write path from the client; the collector must never throw into the request path (try/catch, drop on error) and must not add more than a few µs per request.
+
 ## 5. Roles and audit log
 
 **Role model.** Today `admin` = `superadmin` everywhere. Proposed: add `superadminAuth` next to `adminAuth` in `middleware/auth.js`.
@@ -169,52 +190,31 @@ Honesty: `fallback_paise` is our **estimate** reserved before the call (`utils/a
 | Grant test credits, mark verified | yes (audited, reason) | yes |
 | Change plan / plan_expiry | no | yes |
 | Change any `role` | no | yes (never own row, never the last superadmin) |
-| Refund close-out | no | yes |
+| Refund close-out | dropped (no refund system in the app, §10 #3) | dropped |
 | Broadcast | no (see Q1) | yes |
 | Read audit log | own entries | all |
 
 Frontend hides superadmin buttons for admins; the server is what refuses (403 `superadmin_required`).
 
 **Audit log.** Append-only table; written by a helper `audit(req, { action, target_type, target_id, changes, reason }, t)`.
-Money and role/plan actions write it **inside the same transaction** as the change (fail closed: no audit row, no change).
+Role / plan / credit / verified changes on a user write it **inside the same transaction** as the change (fail closed: no audit row, no change).
 Bank/forum/contest actions write it after the change (fail open, log the error) — they are not money.
 `changes` holds `{ field: [before, after] }` for changed fields only and **never** names, emails, message bodies or tokens; ids are enough.
 No IP or user agent stored (PII minimisation; reconsider if more admins join).
 
-Action names (v1): `user.update`, `user.role`, `user.plan`, `txn.refund_close`, `broadcast.send`, `contest.create`, `contest.update`, `forum.moderate`, `bank.review`, `bank.edit`, `flag.resolve`.
+Action names (v1): `user.update`, `user.role`, `user.plan`, `broadcast.send`, `contest.create`, `contest.update`, `forum.moderate`, `bank.review`, `bank.edit`, `bank.build`, `flag.resolve`, `mentor.create`, `mentor.update`, `mentor_request.update` (later: `setting.update` with the flag toggle). `txn.refund_close` was dropped with the refund close-out. Only user PATCH (role / plan / credits / verified) fails closed; everything else is best-effort.
 
-`GET /admin/audit?actor_id&target_type&target_id&action&before=<created_at cursor>&limit≤50` — admin sees own rows, superadmin all. No PUT/DELETE route exists.
+`GET /admin/audit?actor_id&target_type&target_id&action&page&limit` (as built in PR #47: `page` 1..10000, `limit` 1..100, newest first, response `{entries,total,page,limit}`; offset paging, so a row written between two page loads can shift a page by one. A `before=<created_at>` cursor is a later option if the log gets large) — admin sees own rows, superadmin all. No PUT/DELETE route exists.
 Account deletion (`routes/account.js`) must **not** touch audit rows (they hold ids, no PII).
 
-Migration sketch — `docs/migrations/2026-10-admin-audit.sql`, one statement each (TiDB), additive, safe on a live DB:
-
-```sql
-CREATE TABLE IF NOT EXISTS admin_audit_log (
-  id CHAR(36) NOT NULL PRIMARY KEY,
-  actor_id CHAR(36) NOT NULL,
-  actor_role VARCHAR(20) NOT NULL,
-  action VARCHAR(48) NOT NULL,
-  target_type VARCHAR(32) NOT NULL,
-  target_id VARCHAR(64) NULL,
-  changes JSON NULL,
-  reason VARCHAR(255) NULL,
-  created_at DATETIME NOT NULL,
-  updated_at DATETIME NOT NULL
-);
-CREATE INDEX ix_audit_created ON admin_audit_log (created_at);
-CREATE INDEX ix_audit_actor ON admin_audit_log (actor_id, created_at);
-CREATE INDEX ix_audit_target ON admin_audit_log (target_type, target_id);
-```
-
-Verify: `SHOW TABLES LIKE 'admin_audit_log';` and `SHOW INDEX FROM admin_audit_log;`. Rollback: `DROP TABLE admin_audit_log;` (only before PR5 is deployed).
-Add row 9 to `docs/migrations/README.md`: "needed by PR5 `feat/admin-audit`; if skipped, every audited money/role action returns 500 (fail closed)". Model `AdminAudit` in `models/index.js`, `underscored: true`. dev-backend to check the column types match how the other UUID tables were created in `docs/migrations/*.sql`.
+Migration: the real file is `docs/migrations/2026-10-admin-audit.sql` (PR #44). It is the source of truth; the earlier DDL sketch in this spec was dropped because it differed (no `updated_at`, `DATETIME(3)`, `CHAR(36) BINARY` ids).
 
 ## 6. Security checklist (reviewer-security uses this per PR)
 
 - [ ] Every `/api/admin/*` route has `adminAuth`/`superadminAuth` **on the route**. Extend the smoke test (`backend/tests/smoke.test.js:124`) into a matrix: no token → 401, student → 403, admin on superadmin route → 403, for every route.
 - [ ] IDOR: every `:id` is `isString().isUUID()`; admin may read any user by design, so the guard is role + allow-listed fields, not ownership.
 - [ ] Mass assignment: no `update(req.body)` anywhere under admin (P2). Explicit field lists.
-- [ ] Rate limits: new `adminLimiter` 120/min per user on admin reads; 10/min on money writes (`refund-close`, plan/role); `diagnosticLimiter` unchanged.
+- [ ] Rate limits: new `adminLimiter` 120/min per user on admin reads; 10/min on money writes (plan/role); `diagnosticLimiter` unchanged.
 - [ ] Validation order: `.isString()` / `.not().isArray()` before `isEmail`/`isIn`/`isUUID`; caps on `limit`, `page`, `search` length; LIKE wildcards escaped.
 - [ ] PII: `SAFE_USER` allow-list (no `password_hash`, `otp`, `refresh_token`, `reset_token`, `google_id`); attempts without `answers`; flags without reporter identity; no CSV export.
 - [ ] Nothing about a student leaves our server from the admin portal: no LLM, no analytics SDK, no third-party error tracker with user payloads. Logs carry ids, not names/emails.
@@ -234,14 +234,17 @@ Add row 9 to `docs/migrations/README.md`: "needed by PR5 `feat/admin-audit`; if 
 | 3 | `fix/admin-forum-moderation` | P4 (after qa confirms) | FE | no | no | 0.25 | 1 |
 | 4 | `chore/migration-admin-audit` | SQL file + README row 9 | docs | — (founder runs it on test, then prod, **before PR5 deploys**) | no | 0.25 | — |
 | 5 | `feat/admin-audit` | model, `audit()` helper, wired into existing writes, `GET /admin/audit` | BE | **yes, #4 applied** | **yes** | 1.5 | 2, 4 |
-| 6 | `feat/admin-refunds-api` | lookup + refund-close | BE | yes (#4) | **yes** | 1 | 5 |
-| 7 | `feat/admin-refunds-ui` | refunds queue, lookup box, close-out modal | FE | no | **yes** (money) | 1 | 1, 6 |
+| 6 | `feat/admin-payments-api` | order lookup + read-only refund-due list. **No refund-close** (founder: no refund system in the app) | BE | yes (#4) | **yes** | 0.5 | 5 |
+| 7 | `feat/admin-payments-ui` | payments page, lookup box, read-only refund-due list | FE | no | **yes** (money data) | 0.75 | 1, 6 |
 | 8 | `feat/admin-user-detail-api` | user detail, user txns/attempts, deleted list | BE | no | **yes** | 1 | 5 |
 | 9 | `feat/admin-user-detail-ui` | detail page, adjust form, deleted list | FE | no | **yes** (user data) | 1.5 | 1, 8 |
 | 10 | `feat/admin-system` | `/admin/system/usage`, `/admin/settings`, `/admin/bank/series` + System page + bank uses series | BE+FE | no | **yes** (new endpoints) | 1 | 1 |
-| 11 | `feat/admin-dashboard` | dashboard cards per §4.0 + audit log page | FE | no | no (reads only) | 1 | 5, 10 |
+| 11 | `feat/admin-dashboard` | dashboard home leads with app analytics (signups, actives, attempts, revenue), then the cards in §4.0, plus the audit log page | FE | no | no (reads only) | 1 | 5, 10 |
+| 12 | `chore/migration-api-metrics` | SQL for `api_metrics_hourly` + README row | docs | founder runs it **before PR13 deploys** | no | 0.25 | — |
+| 13 | `feat/admin-api-metrics` | collector middleware + flush + retention cron + the two endpoints + API monitoring page | BE+FE | **yes, #12 applied** | **yes** (new middleware on every request, new endpoints) | 2 | 1, 12 |
+| 14 | `feat/admin-flag-toggle` | `PUT /admin/settings/:key` (whitelist of 3 keys, audited) + toggle UI | BE+FE | no | **yes** | 0.75 | 5, 10 |
 
-Total ≈ 12 dev days (guess). If time runs short, **stop after PR7**: shell + hardening + audit + refunds is the part with money risk. PRs 8-11 are convenience.
+Total ≈ 14 dev days (guess). If time runs short, **stop after PR7**: shell + hardening + audit + payments view is the part with money risk. PR13 (API monitoring) is the founder's second priority after the shell. PRs 8-11 are convenience.
 Every PR: branch from `master`, PR to `master`, CI green, reviewer-logic always.
 
 ## 8. Who does what (max 2 agents at a time)
@@ -264,10 +267,13 @@ devops-deploy: migration #4 on the TiDB test cluster, then prod, before PR5 reac
 - `/admin/stats` loads every successful transaction into memory for revenue; fine now, slow at large volume (threshold unverified).
 - Superadmin split adds friction if the founder is the only admin forever → see Q1.
 
-## 10. Open questions for the founder (recommended default in bold)
+## 10. Founder decisions (2026-10-05) — these override the defaults above
 
-1. **Who else gets admin in the next 6 months?** Default: **assume one content reviewer; build the admin/superadmin split as in §5; broadcast is superadmin-only.**
-2. **After login on web, should an admin land on `/admin` or the student dashboard?** Default: **`/admin`, with an "Open student app" link in the topbar.**
-3. **Refunds: record only, or call Razorpay's Refund API?** Default: **record only (refund in Razorpay dashboard, paste the `rfnd_` id). Revisit if refunds exceed ~5/month.**
-4. **Feature flags (contests/mentorship/olympiad): read-only or toggle from UI?** Default: **read-only in v1; toggling (superadmin, audited) is a later PR.**
-5. **Audit retention.** Default: **keep forever; rows hold ids and field diffs only, no names or emails.**
+| # | Question | Decision | What it changes |
+|---|---|---|---|
+| 1 | Who else gets admin? | Not now, maybe later | Build the admin/superadmin split anyway (§5): it costs little and the P1 role-escalation hole needs it. Founder is superadmin. |
+| 2 | Landing after login | **Admin lands on the admin dashboard, showing app analytics** | PR1 redirect to `/admin`; dashboard home (§4.0) leads with usage analytics (signups, active users, attempts, revenue from existing `/admin/stats` and `/admin/analytics`), not with a to-do list. |
+| 3 | Refunds | **The app has no refund system** | Drop the refund close-out endpoint and modal (old PR6/PR7 close-out part). Keep only a **read-only** "Payment captured, account deleted" list and order lookup, because #35 already writes `refund_due` and someone must see it. Refunds themselves stay manual in the Razorpay dashboard. Open point: with no close-out, rows stay listed forever; add a note/clear action later only if the list is ever non-empty. |
+| 4 | Feature flags | **Admin can toggle them from the UI** | New `PUT /admin/settings/:key`, admin-only, **whitelist of three keys** (`contests_enabled`, `mentorship_enabled`, `olympiad_enabled`), value `'true'|'false'` only, every change audited (who, key, old, new). Payment switches (`PAYMENTS_LIVE`, Razorpay keys) are env vars and are **never** toggleable here. |
+| 5 | Audit retention | **Keep forever** | No cleanup job on `admin_audit_log`. Rows hold ids and field diffs only. |
+| 6 | API logs | **Show per-API latency, failures and hit counts** | New module §4.5 and PRs 12-13. Retention for metrics is a separate, shorter decision (default 30 days). |
