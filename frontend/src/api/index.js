@@ -1,5 +1,6 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { isPublicPath } from '../publicPaths';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -58,7 +59,7 @@ api.interceptors.response.use(
         // Only the auth keys — localStorage.clear() also threw away the theme
         localStorage.removeItem('pp_access_token');
         localStorage.removeItem('pp_refresh_token');
-        if (!/\/(login|register|forgot-password|reset-password)/.test(window.location.pathname)) {
+        if (!isPublicPath(window.location.pathname)) {
           window.location.href = '/login';
         }
       }
