@@ -37,8 +37,9 @@ export default function AdminUsers() {
     if (editForm.plan_type !== editing.plan_type) diff.plan_type = editForm.plan_type;
     if (editForm.role !== editing.role) diff.role = editForm.role;
     if (editForm.is_verified !== !!editing.is_verified) diff.is_verified = editForm.is_verified;
-    const tr = editForm.tests_remaining === '' ? NaN : Number(editForm.tests_remaining);
-    if (tr !== editing.tests_remaining) {
+    // Compared as the string the form opened with (a NULL balance opens as ''), so an untouched credits field is never validated or sent.
+    if (editForm.tests_remaining !== String(editing.tests_remaining ?? '')) {
+      const tr = editForm.tests_remaining === '' ? NaN : Number(editForm.tests_remaining);
       if (!Number.isInteger(tr) || tr < 0 || tr > cap) return toast.error(`Tests remaining must be a whole number from 0 to ${cap}`);
       diff.tests_remaining = tr;
     }
@@ -85,7 +86,7 @@ export default function AdminUsers() {
                   <td><span className={`badge ${u.is_verified ? 'badge-green' : 'badge-red'}`}>{u.is_verified ? '✓' : '✗'}</span></td>
                   <td className="text-xs text-muted">{new Date(u.created_at).toLocaleDateString('en-IN')}</td>
                   <td>
-                    <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(u); setEditForm({ plan_type: u.plan_type, tests_remaining: String(u.tests_remaining), role: u.role, is_verified: !!u.is_verified }); }}>Edit</button>
+                    <button className="btn btn-secondary btn-sm" onClick={() => { setEditing(u); setEditForm({ plan_type: u.plan_type, tests_remaining: String(u.tests_remaining ?? ''), role: u.role, is_verified: !!u.is_verified }); }}>Edit</button>
                   </td>
                 </tr>
               ))}
