@@ -58,12 +58,13 @@ api.interceptors.response.use(
         localStorage.setItem('pp_refresh_token', data.tokens.refresh);
         original.headers.Authorization = `Bearer ${data.tokens.access}`;
         return api(original);
-      } catch {
+      } catch (e) {
         // Only the auth keys — localStorage.clear() also threw away the theme
         localStorage.removeItem('pp_access_token');
         localStorage.removeItem('pp_refresh_token');
-        // As logout() does: a paper in progress must not be handed to the next person on this device.
-        localStorage.removeItem('pp_active_exam');
+        // As logout() does, a paper in progress must not go to the next person on this device — but only when the server
+        // really rejected the session (401). A network error, timeout, 5xx or refresh-rotation race must not wipe a student's local answers mid-exam.
+        if (e?.response?.status === 401) localStorage.removeItem('pp_active_exam');
         if (!isPublicPath(window.location.pathname)) {
           window.location.href = '/login';
         }

@@ -199,7 +199,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `DB_SSL` | `true` | `true` |
 | `DB_SYNC` | `alter` | `none` (pehli baar `alter`) |
 | `DB_POOL_MAX` | `5` | `5` |
-| `JWT_SECRET` / `JWT_REFRESH_SECRET` | test secrets | **alag** prod secrets |
+| `JWT_SECRET` / `JWT_REFRESH_SECRET` | test secrets | **alag** prod secrets. `JWT_SECRET` rotate karne par deleted-account email tags reset ho jaate hain — purane deleted emails dobara free tests/referral le sakte hain |
 | `GEMINI_API_KEY` | same key chalega | same |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
 | `FREE_DAILY_CAP` | `1` | `1` — papers a free account can generate per day, resets 06:00 IST |

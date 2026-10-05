@@ -103,7 +103,7 @@ router.post('/register', [
 
     res.status(201).json({
       message: 'Account created. Please verify your email.',
-      user: { id: user.id, name, email, plan_type: user.plan_type, tests_remaining: user.tests_remaining, referral_code: referralCodeNew, is_verified: false },
+      user: { id: user.id, name, email, role: user.role, plan_type: user.plan_type, tests_remaining: user.tests_remaining, referral_code: referralCodeNew, is_verified: false },
       email_sent: emailSent,
       tokens: { access, refresh },
     });
