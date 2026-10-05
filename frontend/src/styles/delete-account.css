@@ -1,5 +1,6 @@
-/* Profile → Danger zone (components/DeleteAccount.jsx). Builds on the .me-* rules in screens-result.css. */
-.da { border-color: var(--bad); scroll-margin-top: var(--s5); }
+/* Profile → Danger zone (components/DeleteAccount.jsx). Builds on the .me-* rules in screens-result.css,
+   which load AFTER this file (Profile imports the component first), so overrides are doubled-up classes. */
+.me-card.da { border-color: var(--bad); scroll-margin-top: var(--s5); }
 .da-open { width: 100%; }
 .da-form { display: flex; flex-direction: column; gap: var(--s3); }
 .da-warn { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s3); border-radius: var(--rad); background: var(--bad-soft); color: var(--bad-ink); font-size: var(--f-sub); font-weight: var(--w-semi); }
@@ -12,4 +13,4 @@
 .da-error { padding: var(--s3); border-radius: var(--rad); background: var(--bad-soft); color: var(--bad-ink); font-size: var(--f-sub); }
 .da-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .da-actions .me-btn { flex: 1 1 140px; }
-.da-go { background: var(--bad-ink); border-color: var(--bad-ink); color: #fff; }
+.me-btn.da-go { background: var(--bad-ink); border-color: var(--bad-ink); color: #fff; font-weight: var(--w-bold); }

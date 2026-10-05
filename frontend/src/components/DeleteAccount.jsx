@@ -109,7 +109,7 @@ export default function DeleteAccount() {
           {error && <div className="da-error" role="alert">{error}</div>}
           <div className="da-actions">
             <button type="button" className="me-btn" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setConfirm(''); setError(''); }}>Cancel</button>
-            <button type="submit" className="me-btn da-go" disabled={!ready}>{busy ? 'Deleting…' : 'Delete my account'}</button>
+            <button type="submit" className="me-btn da-go" disabled={!ready}>{busy ? 'Deleting…' : 'Delete forever'}</button>
           </div>
         </form>
       )}
