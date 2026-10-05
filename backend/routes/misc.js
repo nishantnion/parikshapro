@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { Op } = require('sequelize');
 const { body, validationResult } = require('express-validator');
-const { auth, adminAuth, optionalAuth } = require('../middleware/auth');
+const { auth, adminAuth, optionalAuth, notDeleted } = require('../middleware/auth');
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
@@ -497,7 +497,7 @@ adminRouter.get('/stats', adminAuth, async (req, res) => {
     const { sequelize } = require('../models');
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const [totalUsers, newToday, totalAttempts, attemptsToday, activeContests, totalRevenue] = await Promise.all([
-      User.count(),
+      User.count({ where: notDeleted }), // deleted (anonymised) rows are not users; new_users_today stays a signup count
       User.count({ where: { created_at: { [Op.gte]: today } } }),
       ExamAttempt.count({ where: { status: 'submitted' } }),
       ExamAttempt.count({ where: { status: 'submitted', submitted_at: { [Op.gte]: today } } }),
@@ -513,7 +513,7 @@ adminRouter.get('/stats', adminAuth, async (req, res) => {
 adminRouter.get('/users', adminAuth, async (req, res) => {
   try {
     const { page = 1, limit = 20, search } = req.query;
-    const where = {};
+    const where = { ...notDeleted }; // deleted accounts are not listed (they hold no person to manage)
     if (search) where[Op.or] = [{ name: { [Op.like]: `%${search}%` } }, { email: { [Op.like]: `%${search}%` } }];
     const users = await User.findAndCountAll({
       where, order: [['created_at', 'DESC']],
@@ -576,7 +576,7 @@ adminRouter.put('/contests/:id', adminAuth, async (req, res) => {
 adminRouter.post('/notifications/broadcast', adminAuth, async (req, res) => {
   try {
     const { title, body, type = 'system', user_filter } = req.body;
-    const where = {};
+    const where = { ...notDeleted }; // never write notifications for deleted accounts
     if (user_filter?.plan) where.plan_type = user_filter.plan;
     const users = await User.findAll({ where, attributes: ['id'] });
     const ids = users.map(u => u.id);
@@ -658,6 +658,7 @@ adminRouter.get('/analytics', adminAuth, async (req, res) => {
       raw: true,
     });
     const planDistribution = await User.findAll({
+      where: notDeleted, // a deleted row is reset to 'free' and would inflate it
       attributes: ['plan_type', [sequelize.fn('COUNT', '*'), 'count']],
       group: ['plan_type'], raw: true,
     });

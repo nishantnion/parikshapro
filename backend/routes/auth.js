@@ -6,7 +6,7 @@ const { body, validationResult } = require('express-validator');
 const { User, Referral } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
-const { auth, isDeleted, DELETED_DOMAIN } = require('../middleware/auth');
+const { auth, isDeleted, DELETED_DOMAIN, deletedBefore } = require('../middleware/auth');
 const { maskName } = require('./rankings');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
@@ -57,8 +57,13 @@ router.post('/register', [
     const otp = generateOTP();
     const referralCodeNew = generateReferralCode();
 
+    // An address that deleted an account before (middleware/auth.js deletedBefore) gets a working
+    // account but no sign-up gift: no free tests, no contest credit, and its referral code is not
+    // applied, so nobody is paid twice for the same person. Delete-and-re-register is not a refill.
+    const returning = await deletedBefore(email);
+
     // Look the referrer up first — a made-up code must not grant the bonus.
-    const referrer = referral_code ? await User.findOne({ where: { referral_code } }) : null;
+    const referrer = referral_code && !returning ? await User.findOne({ where: { referral_code } }) : null;
 
     const user = await User.create({
       name, email, password_hash,
@@ -66,7 +71,8 @@ router.post('/register', [
       referral_code: referralCodeNew,
       otp,
       otp_expires: new Date(Date.now() + 10 * 60 * 1000),
-      tests_remaining: referrer ? 7 : 5, // +2 bonus for a real referral
+      tests_remaining: returning ? 0 : referrer ? 7 : 5, // +2 bonus for a real referral
+      ...(returning ? { contest_credits: 0 } : {}),
     });
 
     if (referrer) {
@@ -77,7 +83,8 @@ router.post('/register', [
 
     // Send welcome + OTP email in the background — a slow/unreachable SMTP
     // server must not fail signup or delete the account. resend-otp covers it.
-    sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
+    // Not to a returning address: the template promises "5 Free Mock Tests activated".
+    if (!returning) sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
 
     // The code is the one mail the student is waiting on, so wait for it — briefly — and
     // tell the client whether it went. Without that the verify screen says "we sent a code"
@@ -89,7 +96,7 @@ router.post('/register', [
     ]);
 
     // Notification
-    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
+    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
