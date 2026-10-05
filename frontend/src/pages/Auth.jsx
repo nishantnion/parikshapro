@@ -122,7 +122,7 @@ const readDraft = () => {
     };
   } catch { return BLANK_FORM; }
 };
-const writeDraft = (f) => { try { const { password: _p, ...rest } = f; sessionStorage.setItem(DRAFT_KEY, JSON.stringify(rest)); } catch { /* storage unavailable */ } };
+const writeDraft = (f) => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name: f.name, email: f.email, target_exams: f.target_exams, referral_code: f.referral_code })); } catch { /* storage unavailable */ } };
 const clearDraft = () => { try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ } };
 
 // ── REGISTER ──────────────────────────────────────────────────────────────────
