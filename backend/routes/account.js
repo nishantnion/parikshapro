@@ -17,7 +17,11 @@
 //                      reset tokens cleared, credits and plan zeroed, rank_hidden on
 //   transactions       KEPT (accounting): ids, amounts, GST, status, invoice number, Razorpay order and
 //                      payment ids. metadata cut down to plan_id / contest_id / description (the
-//                      Razorpay invoice link, which shows name and email, is dropped from our copy)
+//                      Razorpay invoice link, which shows name and email, is dropped from our copy).
+//                      A `pending` one becomes `failed` (bookkeeping only). A late capture is kept
+//                      off this row by isDeleted + the conditional credit in routes/payments.js,
+//                      which marks it refund_due instead.
+//                      Razorpay keeps its own record of every payment; that is outside our control.
 //   subscriptions      KEPT (accounting): no personal fields; an active one is marked cancelled
 //   exam_attempts, scheduled_exams, generated_exams (theirs), contest_enrollments, forum posts with
 //   every reply and vote under them, their replies and votes elsewhere (counters corrected),
@@ -41,9 +45,10 @@ let dummy; const dummyHash = () => (dummy ||= bcrypt.hashSync('no-password-timin
 
 const RETAINED = {
   retained: ['transactions', 'subscriptions'],
-  note: 'Payment records are kept for accounting, detached from your name and email. Everything else has been deleted.',
+  note: 'In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
 };
-const KEEP_META = ['plan_id', 'contest_id', 'description'];
+// refund_due / refund_due_at (routes/payments.js) are kept so a refund owed is never erased.
+const KEEP_META = ['plan_id', 'contest_id', 'description', 'refund_due', 'refund_due_at'];
 
 // Tables added by a hand-run migration may not exist on an older database. A missing table holds
 // none of this user's data, so skipping it is correct; any other error still aborts the transaction.
@@ -105,7 +110,12 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
       await optional(M.MentorRequest.destroy({ where: { user_id: uid }, ...t }));
       await optional(M.UsageCounter.destroy({ where: { scope: uid }, ...t }));
 
-      // Payments: kept for accounting, detached from the person.
+      // Payments: kept for accounting, detached from the person. An order still open in another tab
+      // is marked failed so the books say it never completed. That flip is NOT what stops a late
+      // capture being credited (a capture still claims a failed order): the protection is the
+      // marker email written below plus the conditional credit in routes/payments.js (PAID AFTER
+      // DELETION), which credits only a live row and otherwise writes metadata.refund_due.
+      await M.Transaction.update({ status: 'failed' }, { where: { user_id: uid, status: 'pending' }, ...t });
       for (const tx of await M.Transaction.findAll({ where: { user_id: uid }, attributes: ['id', 'metadata'], ...t })) {
         let meta = tx.metadata; if (typeof meta === 'string') { try { meta = JSON.parse(meta); } catch { meta = {}; } }
         const kept = Object.fromEntries(KEEP_META.filter(k => meta && meta[k] !== undefined).map(k => [k, meta[k]]));
@@ -130,14 +140,14 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
       sendMail({
         to: oldEmail,
         subject: 'ParikshaPro — your account has been deleted',
-        html: '<div style="font-family:sans-serif;padding:24px;"><h2>Your ParikshaPro account has been deleted</h2><p>Your profile, tests, answers, notes and forum posts have been removed. Payment records are kept for accounting, without your name or email.</p><p>If you did not do this, reply to this email.</p></div>',
+        html: '<div style="font-family:sans-serif;padding:24px;"><h2>Your ParikshaPro account has been deleted</h2><p>Your profile, tests, answers, notes and forum posts have been removed. In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment.</p><p>If you did not do this, reply to this email.</p></div>',
       }).catch(() => console.error(`[account] deletion email failed for user ${uid}`));
     }
     res.json({ deleted: true, ...(already ? { already: true } : {}), ...RETAINED });
   } catch (err) {
     // err.message can carry an email (a unique-constraint value); the id and the error class are enough.
     console.error(`[account/delete] user ${uid} failed: ${err?.name} ${err?.parent?.code || ''}`);
-    res.status(500).json({ error: 'Could not delete your account right now. Nothing was changed. Please try again.' });
+    res.status(500).json({ error: 'Could not delete your account right now. Please try again; a retry is safe.' });
   }
 });
 

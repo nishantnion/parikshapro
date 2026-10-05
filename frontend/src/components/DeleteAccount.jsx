@@ -90,7 +90,7 @@ export default function DeleteAccount() {
           </div>
           <div className="da-block">
             <div className="da-h">Kept</div>
-            <p>Payment records (amount, date, invoice number, Razorpay payment id), because the law requires them for accounting. They are detached from your name and email.</p>
+            <p>In our own records, payment records (amount, date, invoice number, Razorpay payment id) are kept for accounting, without your name or email. The payment processor (Razorpay) keeps its own record of the payment.</p>
           </div>
           <div className="da-block">
             <div className="da-h">Lost</div>

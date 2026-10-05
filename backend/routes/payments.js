@@ -1,8 +1,8 @@
 const router = require('express').Router();
 const crypto = require('crypto');
-const { auth } = require('../middleware/auth');
+const { auth, DELETED_DOMAIN } = require('../middleware/auth');
 const { Op } = require('sequelize');
-const { User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
+const { sequelize, User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { contestsEnabled } = require('../utils/settings');
@@ -53,10 +53,17 @@ const dailyCapFor = (user) => {
 // concurrent requests both see `pending` and both activate — /verify racing the
 // webhook is the likeliest pair, since they are triggered by the same payment.
 // The conditional UPDATE is the lock.
+//
+// Only `pending` or `failed` can be claimed (a failed attempt followed by a captured retry is normal).
+// Never `success` (already done) and never `refunded`: a replayed capture must not re-open a closed
+// order. That is also how a refund_due row is closed: after refunding it by hand in the Razorpay
+// dashboard, the founder sets it refunded, e.g.
+//   UPDATE transactions SET status = 'refunded' WHERE id = '<txn id>';
+// (/admin/transactions?refund_due=true lists them; the refund_due marker stays in metadata as history.)
 const claimTransaction = async (transaction, paymentId) => {
   const [rows] = await Transaction.update(
     { status: 'success', razorpay_payment_id: paymentId },
-    { where: { id: transaction.id, status: { [Op.ne]: 'success' } } }
+    { where: { id: transaction.id, status: { [Op.in]: ['pending', 'failed'] } } }
   );
   return rows === 1;
 };
@@ -65,6 +72,35 @@ const claimTransaction = async (transaction, paymentId) => {
 const readMeta = (row) => {
   const raw = row && row.metadata;
   return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
+};
+
+// ── PAID AFTER DELETION ───────────────────────────────────────────────────────
+// A payment captured AFTER the account was deleted (routes/account.js): checkout left open in another
+// tab, a late webhook. The money is real, so the caller still claims the transaction (`success` with
+// its payment id, which accounting and the refund need), but nothing is credited to the anonymised row.
+//
+// A read-then-credit check is not enough: a deletion committing in between would still be credited.
+// So the CREDIT ITSELF is the check: a conditional write on the user row that only matches a live
+// account. On MySQL/TiDB it waits for the deletion's row lock and re-evaluates after commit. If it
+// matches nothing, the transaction gets a durable refund marker and nothing else happens.
+const LIVE = { email: { [Op.notLike]: `%${DELETED_DOMAIN}` } };
+const markRefundDue = async (transaction, paymentId, userId) => {
+  const fresh = await Transaction.findByPk(transaction.id, { attributes: ['id', 'metadata'] });
+  await Transaction.update({ metadata: { ...readMeta(fresh), refund_due: true, refund_due_at: new Date().toISOString() } }, { where: { id: transaction.id } });
+  console.error(`[payments] payment for deleted account ${transaction.id} (payment ${paymentId}, user ${userId}), needs manual refund`);
+};
+
+// Contest entry, conditional the same way: the live-row lock and the insert are one transaction, so a
+// deletion either runs first (no enrolment, refund marker) or after (and deletes the enrolment).
+const enrolIfLive = async ({ user, transaction, metadata, paymentId }) => {
+  const ok = await sequelize.transaction(async (t) => {
+    const live = await User.findOne({ where: { id: user.id, ...LIVE }, attributes: ['id'], lock: t.LOCK.UPDATE, transaction: t });
+    if (!live) return false;
+    await ContestEnrollment.findOrCreate({ where: { contest_id: metadata.contest_id, user_id: user.id }, defaults: { payment_id: paymentId }, transaction: t });
+    return true;
+  });
+  if (!ok) await markRefundDue(transaction, paymentId, user.id);
+  return ok;
 };
 
 // Create a Razorpay invoice for a completed payment and return its short_url.
@@ -123,17 +159,28 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + plan.validity_days);
 
+  // The credit first, and only onto a live row (see PAID AFTER DELETION). Incremented in SQL rather
+  // than from the possibly stale instance the caller loaded; COALESCE because NULL + N is NULL.
+  //
+  // `credited` is MySQL's affected-rows count, which by default means rows CHANGED, not matched. This
+  // relies on the SET always changing a live row: plan_expiry is a fresh timestamp and tests_remaining
+  // grows by plan.tests. A plan with 0 tests bought twice within the same second could match and change
+  // nothing, read as 0, and be mistaken for a deleted account. Keep every plan's `tests` above 0.
+  const [credited] = await User.update({
+    plan_type: metadata.plan_id,
+    plan_expiry: expiresAt,
+    tests_remaining: sequelize.literal(`COALESCE(tests_remaining, 0) + ${Number(plan.tests)}`),
+  }, { where: { id: user.id, ...LIVE } });
+  if (credited !== 1) {
+    await markRefundDue(transaction, paymentId, user.id);
+    return { plan, expiresAt: null, razorpayInvoiceUrl: null, skipped: true };
+  }
+
   await Subscription.create({
     user_id: user.id, plan_type: metadata.plan_id,
     starts_at: new Date(), expires_at: expiresAt,
     tests_included: plan.tests, tests_used: 0,
     status: 'active', amount_paid: transaction.amount,
-  });
-
-  await user.update({
-    plan_type: metadata.plan_id,
-    plan_expiry: expiresAt,
-    tests_remaining: user.tests_remaining + plan.tests,
   });
 
   await notify({
@@ -299,7 +346,9 @@ router.post('/verify', auth, async (req, res) => {
       const given = Buffer.from(String(razorpay_signature || ''));
       const want = Buffer.from(expectedSig);
       if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
-        await transaction.update({ status: 'failed' });
+        // Only a still-pending order. A bad-signature request racing a good one used to flip a
+        // `success` back to `failed`, and the client's retry of the good one activated the plan again.
+        await Transaction.update({ status: 'failed' }, { where: { id: transaction.id, status: 'pending' } });
         return res.status(400).json({ error: 'Payment verification failed' });
       }
     }
@@ -312,23 +361,22 @@ router.post('/verify', auth, async (req, res) => {
     const user = await User.findByPk(req.user.id);
     const metadata = readMeta(transaction);
 
-    let razorpayInvoiceUrl = null;
+    // auth already refuses a deleted account; activatePlan / enrolIfLive cover a deletion racing this request.
+    let razorpayInvoiceUrl = null, refundDue = false;
 
     if (transaction.type === 'plan_purchase') {
       const result = await activatePlan({ user, transaction, metadata, paymentId, isMock });
       razorpayInvoiceUrl = result.razorpayInvoiceUrl;
+      refundDue = !!result.skipped;
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
-      await ContestEnrollment.findOrCreate({
-        where: { contest_id: metadata.contest_id, user_id: user.id },
-        defaults: { payment_id: paymentId },
-      });
+      refundDue = !(await enrolIfLive({ user, transaction, metadata, paymentId }));
     }
 
     res.json({
       success: true,
-      message: 'Payment verified',
+      message: refundDue ? 'Payment recorded for a deleted account; it will be refunded' : 'Payment verified',
       invoice: transaction.invoice_number,
       razorpay_invoice_url: razorpayInvoiceUrl,
     });
@@ -372,8 +420,11 @@ router.post('/webhook', async (req, res) => {
     const order = body.payload?.order?.entity;
     const orderId = payment?.order_id || order?.id;
 
+    // Only a pending order can fail. Webhooks arrive out of order and a failed attempt can precede a
+    // successful retry on the same order: flipping a `success` back to `failed` let the next capture
+    // or /verify claim it again and activate the plan a second time.
     if (event === 'payment.failed' && orderId) {
-      await Transaction.update({ status: 'failed' }, { where: { razorpay_order_id: orderId } });
+      await Transaction.update({ status: 'failed' }, { where: { razorpay_order_id: orderId, status: 'pending' } });
     }
 
     // The client calls /verify after checkout closes, but if the tab dies first
@@ -387,14 +438,13 @@ router.post('/webhook', async (req, res) => {
         const paymentId = payment?.id || 'WEBHOOK';
         if (!await claimTransaction(transaction, paymentId)) return res.json({ received: true });
 
+        // A deleted account is not credited and gets a refund marker (PAID AFTER DELETION); Razorpay
+        // still gets 200 so it stops retrying. The refund itself is manual.
         if (user && transaction.type === 'plan_purchase') {
           await activatePlan({ user, transaction, metadata, paymentId, isMock: false });
         }
         if (user && transaction.type === 'contest_enrollment' && metadata.contest_id) {
-          await ContestEnrollment.findOrCreate({
-            where: { contest_id: metadata.contest_id, user_id: user.id },
-            defaults: { payment_id: paymentId },
-          });
+          await enrolIfLive({ user, transaction, metadata, paymentId });
         }
       }
     }
@@ -440,10 +490,7 @@ router.post('/mock-complete', auth, async (req, res) => {
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
-      await ContestEnrollment.findOrCreate({
-        where: { contest_id: metadata.contest_id, user_id: user.id },
-        defaults: { payment_id: paymentId },
-      });
+      await enrolIfLive({ user, transaction, metadata, paymentId });
     }
 
     const updatedUser = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
@@ -503,3 +550,4 @@ router.get('/plans', (req, res) => {
 module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.dailyCapFor = dailyCapFor;
+module.exports.activatePlan = activatePlan; // for tests

@@ -489,6 +489,8 @@ tutorRouter.post('/chat', auth, async (req, res) => {
 // ADMIN ROUTES
 // ════════════════════════════════════════════════════════════════════════════
 const adminRouter = require('express').Router();
+// metadata.refund_due is written by routes/payments.js markRefundDue. metadata is a string on some dialects.
+const refundDue = (t) => { let m = t.metadata; if (typeof m === 'string') { try { m = JSON.parse(m); } catch { m = null; } } return !!(m && m.refund_due); };
 
 adminRouter.get('/stats', adminAuth, async (req, res) => {
   try {
@@ -500,8 +502,9 @@ adminRouter.get('/stats', adminAuth, async (req, res) => {
       ExamAttempt.count({ where: { status: 'submitted' } }),
       ExamAttempt.count({ where: { status: 'submitted', submitted_at: { [Op.gte]: today } } }),
       Contest.count({ where: { status: { [Op.in]: ['live', 'registration_open'] } } }),
-      Transaction.findAll({ where: { status: 'success' }, attributes: ['amount_with_gst'] })
-        .then(rows => rows.reduce((sum, t) => sum + (t.amount_with_gst || 0), 0)),
+      // A payment captured after its account was deleted is owed back (routes/payments.js), not revenue.
+      Transaction.findAll({ where: { status: 'success' }, attributes: ['amount_with_gst', 'metadata'] })
+        .then(rows => rows.reduce((sum, t) => sum + (refundDue(t) ? 0 : (t.amount_with_gst || 0)), 0)),
     ]);
     res.json({ total_users: totalUsers, new_users_today: newToday, total_attempts: totalAttempts, attempts_today: attemptsToday, active_contests: activeContests, total_revenue: totalRevenue });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
@@ -536,16 +539,20 @@ adminRouter.put('/users/:id', adminAuth, async (req, res) => {
 
 adminRouter.get('/transactions', adminAuth, async (req, res) => {
   try {
-    const { Transaction: Tx } = require('../models');
-    const { page = 1, limit = 20, status } = req.query;
+    const { Transaction: Tx, sequelize } = require('../models');
+    const { page = 1, limit = 20, status, refund_due } = req.query;
     const where = {};
     if (status) where.status = status;
+    // ?refund_due=true: payments captured after the account was deleted, to refund by hand. Tested on
+    // refund_due_at (a string) being present, which JSON_EXTRACT answers the same on MySQL, TiDB and SQLite.
+    // The path is a literal: Sequelize escapes a plain '$' string to '$$', which is not a JSON path.
+    if (refund_due === 'true') where[Op.and] = [sequelize.where(sequelize.fn('JSON_EXTRACT', sequelize.col('Transaction.metadata'), sequelize.literal("'$.refund_due_at'")), { [Op.ne]: null })];
     const transactions = await Tx.findAndCountAll({
       where, order: [['created_at', 'DESC']],
       limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
       include: [{ model: User, attributes: ['name', 'email'] }],
     });
-    res.json({ transactions: transactions.rows, total: transactions.count });
+    res.json({ transactions: transactions.rows.map(t => ({ ...t.toJSON(), refund_due: refundDue(t) })), total: transactions.count });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
