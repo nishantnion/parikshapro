@@ -1,0 +1,15 @@
+/* Profile → Danger zone (components/DeleteAccount.jsx). Builds on the .me-* rules in screens-result.css. */
+.da { border-color: var(--bad); scroll-margin-top: var(--s5); }
+.da-open { width: 100%; }
+.da-form { display: flex; flex-direction: column; gap: var(--s3); }
+.da-warn { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s3); border-radius: var(--rad); background: var(--bad-soft); color: var(--bad-ink); font-size: var(--f-sub); font-weight: var(--w-semi); }
+.da-warn svg { flex-shrink: 0; margin-top: 1px; }
+.da-block { font-size: var(--f-sub); color: var(--ink-2); line-height: 1.45; }
+.da-block ul { margin: 0; padding-left: 1.2em; }
+.da-block p { margin: 0; }
+.da-h { font-weight: var(--w-semi); color: var(--ink); margin-bottom: var(--s1); }
+.da-hint { margin: 0; font-size: var(--f-cap); color: var(--ink-3); }
+.da-error { padding: var(--s3); border-radius: var(--rad); background: var(--bad-soft); color: var(--bad-ink); font-size: var(--f-sub); }
+.da-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+.da-actions .me-btn { flex: 1 1 140px; }
+.da-go { background: var(--bad-ink); border-color: var(--bad-ink); color: #fff; }
