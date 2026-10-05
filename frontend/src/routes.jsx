@@ -50,7 +50,6 @@ const Welcome          = lazy(() => import('./pages/Welcome'));
 const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'));
 const Intro            = lazy(() => import('./pages/Intro'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
-const Admin         = lazy(() => import('./pages/admin/index'));
 // Public legal pages — no login, no shell, no onboarding redirect (they are what a payment gateway and the Play Store check).
 const Privacy = lazy(() => import('./legal/Privacy'));
 const Terms   = lazy(() => import('./legal/Terms'));
@@ -58,7 +57,18 @@ const Refund  = lazy(() => import('./legal/Refund'));
 const Contact = lazy(() => import('./legal/Contact'));
 const About   = lazy(() => import('./legal/About'));
 const Pricing = lazy(() => import('./legal/Pricing'));
-const QuestionBank  = lazy(() => import('./pages/admin/QuestionBank'));
+// Admin panel (web only, own layout). Every page is its own lazy chunk, so students never download any of it.
+const AdminLayout    = lazy(() => import('./pages/admin/AdminLayout'));
+const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
+const AdminUsers     = lazy(() => import('./pages/admin/Users'));
+const AdminPayments  = lazy(() => import('./pages/admin/ComingSoonPages').then(m => ({ default: m.PaymentsPage })));
+const AdminBank      = lazy(() => import('./pages/admin/QuestionBank'));
+const AdminContests  = lazy(() => import('./pages/admin/Contests'));
+const AdminForum     = lazy(() => import('./pages/admin/Forum'));
+const AdminBroadcast = lazy(() => import('./pages/admin/Broadcast'));
+const AdminAnalytics = lazy(() => import('./pages/admin/Analytics'));
+const AdminSystem    = lazy(() => import('./pages/admin/ComingSoonPages').then(m => ({ default: m.SystemPage })));
+const AdminAudit     = lazy(() => import('./pages/admin/ComingSoonPages').then(m => ({ default: m.AuditPage })));
 
 const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
 const Register       = lazy(() => import('./pages/Auth').then(m => ({ default: m.Register })));
@@ -94,7 +104,9 @@ function ProtectedRoute({ children }) {
   // exist for existing accounts the day this ships, and sending a student who has
   // taken tests a screen about a first-run flow is exactly wrong. And never from
   // inside a flow that is spending their test credit.
-  const inFlow = ['/welcome', '/exam', '/generating', '/test-instructions', '/verify-email'].includes(pathname);
+  // Admins never get /welcome (it is a student first-run flow, and /admin must be reachable on a fresh account).
+  const isAdmin = ['admin', 'superadmin'].includes(user.role);
+  const inFlow = isAdmin || ['/welcome', '/exam', '/generating', '/test-instructions', '/verify-email'].includes(pathname);
   if (!hasOnboarded() && !inFlow && !(user.total_tests > 0)) {
     return <Navigate to="/welcome" replace />;
   }
@@ -183,13 +195,23 @@ export default function AppRoutes() {
             to it is hidden by IS_NATIVE (config.js). A stray /billing falls through to the
             dashboard. */}
         {!IS_NATIVE && <Route path="/billing" element={page(<Billing />)} />}
-        {/* Admin is excluded from the APK for a different reason: it was a static import, so
-            every student was downloading seven admin tabs and their chart library. */}
+        {/* Admin is excluded from the APK (never registered on native): it is a web console with its own
+            layout, and it was once a static import that made every student download it. */}
         {!IS_NATIVE && (
-          <Route path="/admin/question-bank" element={<ProtectedRoute><AdminRoute><Shell><QuestionBank /></Shell></AdminRoute></ProtectedRoute>} />
-        )}
-        {!IS_NATIVE && (
-          <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><Shell><Admin /></Shell></AdminRoute></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute><AdminRoute><AdminLayout /></AdminRoute></ProtectedRoute>}>
+            <Route index element={<AdminDashboard />} />
+            <Route path="users" element={<AdminUsers />} />
+            <Route path="payments" element={<AdminPayments />} />
+            <Route path="bank" element={<AdminBank />} />
+            <Route path="contests" element={<AdminContests />} />
+            <Route path="forum" element={<AdminForum />} />
+            <Route path="broadcast" element={<AdminBroadcast />} />
+            <Route path="analytics" element={<AdminAnalytics />} />
+            <Route path="system" element={<AdminSystem />} />
+            <Route path="audit" element={<AdminAudit />} />
+            <Route path="question-bank" element={<Navigate to="/admin/bank" replace />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Route>
         )}
 
         <Route path="/" element={<Navigate to="/dashboard" replace />} />

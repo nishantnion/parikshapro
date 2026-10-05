@@ -6,7 +6,7 @@ import BankBuild from './BankBuild';
 import BankReview, { BankFlags } from './BankReview';
 import '../../styles/screens-bank.css';
 
-// Admin-only. Mounted lazily at /admin/question-bank behind AdminRoute (routes.jsx), so a student's
+// Admin-only. Mounted lazily at /admin/bank behind AdminRoute (routes.jsx), so a student's
 // bundle never contains it. Backend: backend/routes/olympiad.js (admin endpoints are NOT behind the
 // student flag, because the bank is built and reviewed before launch).
 
