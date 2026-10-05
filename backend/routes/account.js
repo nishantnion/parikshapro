@@ -48,8 +48,9 @@ const RETAINED = {
   retained: ['transactions', 'subscriptions'],
   note: 'In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
 };
+// gst_rate is the rate charged on that order (PR #32): the receipt and the books need it.
 // refund_due / refund_due_at (routes/payments.js) are kept so a refund owed is never erased.
-const KEEP_META = ['plan_id', 'contest_id', 'description', 'refund_due', 'refund_due_at'];
+const KEEP_META = ['plan_id', 'contest_id', 'description', 'gst_rate', 'refund_due', 'refund_due_at'];
 
 // Tables added by a hand-run migration may not exist on an older database. A missing table holds
 // none of this user's data, so skipping it is correct; any other error still aborts the transaction.

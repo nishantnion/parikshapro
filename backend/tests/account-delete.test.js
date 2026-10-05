@@ -156,7 +156,7 @@ test('correct password: anonymised, data deleted, payments kept without personal
   await M.UserBadge.create({ user_id: a.id, badge_type: 'helper' });
   await M.Referral.create({ referrer_id: a.id, referee_id: b.id });
   await M.UsageCounter.create({ scope: a.id, metric: 'ai_requests', day: '2026-10-05', count: 2 });
-  const tx = await M.Transaction.create({ user_id: a.id, razorpay_order_id: 'order_TEST1', razorpay_payment_id: 'pay_TEST1', amount: 49, amount_with_gst: 57.82, status: 'success', invoice_number: 'PP-1', metadata: { plan_id: 'monthly', description: 'Monthly Pro', razorpay_invoice_url: 'https://rzp.example.test/i/1', email: a.email } });
+  const tx = await M.Transaction.create({ user_id: a.id, razorpay_order_id: 'order_TEST1', razorpay_payment_id: 'pay_TEST1', amount: 49, amount_with_gst: 57.82, status: 'success', invoice_number: 'PP-1', metadata: { plan_id: 'monthly', description: 'Monthly Pro', gst_rate: 0.18, razorpay_invoice_url: 'https://rzp.example.test/i/1', email: a.email } });
   const sub = await M.Subscription.create({ user_id: a.id, plan_type: 'monthly', razorpay_subscription_id: 'sub_TEST1', status: 'active', amount_paid: 49 });
   const bBefore = await counts(b.id);
 
@@ -199,7 +199,7 @@ test('correct password: anonymised, data deleted, payments kept without personal
   assert.strictEqual(tx2.amount, 49);
   assert.strictEqual(tx2.invoice_number, 'PP-1');
   const meta = typeof tx2.metadata === 'string' ? JSON.parse(tx2.metadata) : tx2.metadata;
-  assert.deepStrictEqual(meta, { plan_id: 'monthly', description: 'Monthly Pro' });
+  assert.deepStrictEqual(meta, { plan_id: 'monthly', description: 'Monthly Pro', gst_rate: 0.18 });
   const sub2 = await M.Subscription.findByPk(sub.id);
   assert.ok(sub2, 'subscription kept');
   assert.strictEqual(sub2.status, 'cancelled');
