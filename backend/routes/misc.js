@@ -16,7 +16,7 @@ const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter } = require('../middleware/limiters');
 const { canonicalRegion } = require('../utils/regions');
-const { clearRankingCache } = require('./rankings');
+const { clearRankingCache, maskName } = require('./rankings');
 
 // ════════════════════════════════════════════════════════════════════════════
 // USER ROUTES
@@ -268,7 +268,6 @@ contestRouter.get('/:id', optionalAuth, async (req, res) => {
 contestRouter.get('/:id/leaderboard', auth, async (req, res) => {
   try {
     if (!(await contestsEnabled())) return res.status(404).json({ error: 'Not found' });
-    const { maskName } = require('./rankings');
     const enrollments = await ContestEnrollment.findAll({
       where: { contest_id: req.params.id, score: { [Op.ne]: null } },
       include: [{ model: User, attributes: ['name', 'rank_hidden'], where: { rank_hidden: false } }],
@@ -304,7 +303,19 @@ const decrementFloored = async (instance, field) => {
   if (instance[field] < 0) await instance.update({ [field]: 0 });
 };
 
-forumRouter.get('/posts', optionalAuth, async (req, res) => {
+// Forum authors are often school children. Reads need a signed-in student (they used to be public, with
+// full names and avatar URLs), names go out as "First L." via the rankings maskName, and avatars are not
+// sent at all (no screen shows one). Field names are unchanged: post.User.name / reply.User.name. A signed-in
+// student still sees their own full name on their own posts and replies.
+const forumAuthor = (u, authorId, viewerId) => (u ? { name: authorId === viewerId ? u.name : maskName(u.name) } : u);
+const forumPostView = (post, viewerId) => {
+  const j = post.toJSON();
+  j.User = forumAuthor(j.User, j.user_id, viewerId);
+  if (Array.isArray(j.ForumReplies)) j.ForumReplies = j.ForumReplies.map(r => ({ ...r, User: forumAuthor(r.User, r.user_id, viewerId) }));
+  return j;
+};
+
+forumRouter.get('/posts', auth, async (req, res) => {
   try {
     const { exam_id, page = 1, limit = 20, sort = 'latest' } = req.query;
     const where = { status: 'active' };
@@ -312,9 +323,9 @@ forumRouter.get('/posts', optionalAuth, async (req, res) => {
     const order = sort === 'popular' ? [['upvotes', 'DESC']] : [['is_pinned', 'DESC'], ['created_at', 'DESC']];
     const posts = await ForumPost.findAndCountAll({
       where, order, limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
-      include: [{ model: User, attributes: ['name', 'avatar_url'] }],
+      include: [{ model: User, attributes: ['name'] }],
     });
-    res.json({ posts: posts.rows, total: posts.count });
+    res.json({ posts: posts.rows.map(p => forumPostView(p, req.user.id)), total: posts.count });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -333,16 +344,16 @@ forumRouter.post('/posts', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-forumRouter.get('/posts/:id', optionalAuth, async (req, res) => {
+forumRouter.get('/posts/:id', auth, async (req, res) => {
   try {
     const post = await ForumPost.findByPk(req.params.id, {
       include: [
-        { model: User, attributes: ['name', 'avatar_url'] },
-        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name', 'avatar_url'] }], order: [['upvotes', 'DESC']] },
+        { model: User, attributes: ['name'] },
+        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name'] }], order: [['upvotes', 'DESC']] },
       ],
     });
     if (!post) return res.status(404).json({ error: 'Not found' });
-    res.json({ post });
+    res.json({ post: forumPostView(post, req.user.id) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -356,7 +367,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
     await post.increment('reply_count');
     // Notify post author
     if (post.user_id !== req.user.id) {
-      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${req.user.name} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
+      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${maskName(req.user.name)} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
     }
     res.status(201).json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
