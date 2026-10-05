@@ -22,6 +22,39 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Verified App Links: an https link to the production site opens
+                 in the app when it is installed, in the browser otherwise.
+                 Android checks https://HOST/.well-known/assetlinks.json against
+                 this APK's signing certificate (docs/android-app-links.md).
+                 Only the screens the app has are listed, as exact paths (a
+                 prefix "/dashboard" would also catch "/dashboard-anything");
+                 only /results/ and /roadmap/ take a sub-path. The public legal
+                 pages and the API are left out on purpose, so they stay in the
+                 browser. scripts/deeplink.test.mjs fails if this list and
+                 APP_LINK_* in src/lib/deepLink.js drift apart. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="parikshapro.vercel.app" />
+                <data android:path="/" />
+                <data android:path="/dashboard" />
+                <data android:path="/results" />
+                <data android:path="/my-tests" />
+                <data android:path="/schedule" />
+                <data android:path="/test-instructions" />
+                <data android:path="/verify-email" />
+                <data android:path="/notifications" />
+                <data android:path="/rankings" />
+                <data android:path="/roadmap" />
+                <data android:path="/study" />
+                <data android:path="/mentors" />
+                <data android:path="/forum" />
+                <data android:pathPrefix="/results/" />
+                <data android:pathPrefix="/roadmap/" />
+            </intent-filter>
+
         </activity>
 
         <provider

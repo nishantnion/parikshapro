@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Release signing comes from the environment (CI: the android-signing GitHub
+// environment) and never from a file in the repo. With any of the four unset
+// this is a no-op and the release build stays unsigned, so local and fork
+// builds are unaffected. See docs/android-app-links.md.
+def releaseKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+def releaseSigningReady = releaseKeystorePath && System.getenv('ANDROID_KEYSTORE_PASSWORD') &&
+    System.getenv('ANDROID_KEY_ALIAS') && System.getenv('ANDROID_KEY_PASSWORD')
+
 android {
     namespace "in.parikshapro.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,10 +24,21 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                storeFile file(releaseKeystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (releaseSigningReady) signingConfig signingConfigs.release
         }
     }
 }

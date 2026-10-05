@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:deeplink": "node --test scripts/deeplink.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
