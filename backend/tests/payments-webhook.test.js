@@ -112,6 +112,16 @@ test('a NULL test balance is credited, not left NULL', async () => {
   assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 20);
 });
 
+test('a refunded transaction is never re-claimed by a replayed capture', async () => {
+  const u = await signup();
+  const o = await order(u);
+  await hook('payment.captured', o.order_id, 'pay_THEN_REFUNDED');
+  await M.Transaction.update({ status: 'refunded' }, { where: { id: o.transaction_id } });
+  assert.strictEqual((await hook('payment.captured', o.order_id, 'pay_THEN_REFUNDED')).status, 200);
+  assert.strictEqual((await M.Transaction.findByPk(o.transaction_id)).status, 'refunded');
+  assert.strictEqual(await subs(u.id), 1);
+});
+
 // ── paid after deletion ──────────────────────────────────────────────────────
 const meta = (tx) => (typeof tx.metadata === 'string' ? JSON.parse(tx.metadata) : tx.metadata) || {};
 const del = (u) => call('DELETE', '/user/account', { token: u.access, body: { password: u.password } });

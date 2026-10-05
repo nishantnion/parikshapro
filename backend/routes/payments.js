@@ -53,10 +53,17 @@ const dailyCapFor = (user) => {
 // concurrent requests both see `pending` and both activate — /verify racing the
 // webhook is the likeliest pair, since they are triggered by the same payment.
 // The conditional UPDATE is the lock.
+//
+// Only `pending` or `failed` can be claimed (a failed attempt followed by a captured retry is normal).
+// Never `success` (already done) and never `refunded`: a replayed capture must not re-open a closed
+// order. That is also how a refund_due row is closed: after refunding it by hand in the Razorpay
+// dashboard, the founder sets it refunded, e.g.
+//   UPDATE transactions SET status = 'refunded' WHERE id = '<txn id>';
+// (/admin/transactions?refund_due=true lists them; the refund_due marker stays in metadata as history.)
 const claimTransaction = async (transaction, paymentId) => {
   const [rows] = await Transaction.update(
     { status: 'success', razorpay_payment_id: paymentId },
-    { where: { id: transaction.id, status: { [Op.ne]: 'success' } } }
+    { where: { id: transaction.id, status: { [Op.in]: ['pending', 'failed'] } } }
   );
   return rows === 1;
 };
