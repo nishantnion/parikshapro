@@ -17,7 +17,9 @@
 //                      reset tokens cleared, credits and plan zeroed, rank_hidden on
 //   transactions       KEPT (accounting): ids, amounts, GST, status, invoice number, Razorpay order and
 //                      payment ids. metadata cut down to plan_id / contest_id / description (the
-//                      Razorpay invoice link, which shows name and email, is dropped from our copy)
+//                      Razorpay invoice link, which shows name and email, is dropped from our copy).
+//                      A `pending` one becomes `failed`, so a late capture is refunded, not credited.
+//                      Razorpay keeps its own record of every payment; that is outside our control.
 //   subscriptions      KEPT (accounting): no personal fields; an active one is marked cancelled
 //   exam_attempts, scheduled_exams, generated_exams (theirs), contest_enrollments, forum posts with
 //   every reply and vote under them, their replies and votes elsewhere (counters corrected),
@@ -105,7 +107,10 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
       await optional(M.MentorRequest.destroy({ where: { user_id: uid }, ...t }));
       await optional(M.UsageCounter.destroy({ where: { scope: uid }, ...t }));
 
-      // Payments: kept for accounting, detached from the person.
+      // Payments: kept for accounting, detached from the person. An order still open in another tab
+      // is marked failed, so a capture that arrives later is recognised and refunded by hand, never
+      // credited to this row (routes/payments.js paidAfterDeletion).
+      await M.Transaction.update({ status: 'failed' }, { where: { user_id: uid, status: 'pending' }, ...t });
       for (const tx of await M.Transaction.findAll({ where: { user_id: uid }, attributes: ['id', 'metadata'], ...t })) {
         let meta = tx.metadata; if (typeof meta === 'string') { try { meta = JSON.parse(meta); } catch { meta = {}; } }
         const kept = Object.fromEntries(KEEP_META.filter(k => meta && meta[k] !== undefined).map(k => [k, meta[k]]));

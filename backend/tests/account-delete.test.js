@@ -11,9 +11,16 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'account-delete-'));
 process.env.QA_SQLITE_FILE = path.join(scratch, 'qa.sqlite');
 process.env.JWT_SECRET = 'x'; process.env.JWT_REFRESH_SECRET = 'y';
 process.env.BCRYPT_ROUNDS = '4'; process.env.EMAIL_USER = ''; process.env.EMAIL_PASS = '';
+// Payments: mock orders (no Razorpay keys) and a webhook secret we can sign with.
+process.env.ALLOW_MOCK_PAYMENTS = 'true'; process.env.RAZORPAY_WEBHOOK_SECRET = 'whsec-test';
+delete process.env.RAZORPAY_KEY_ID; delete process.env.RAZORPAY_KEY_SECRET;
 require('./sqlite-db.js');
 const M = require('../models');
 const express = require('express');
+const crypto = require('node:crypto');
+// Every route destructures sendMail at require time, so it is replaced before any route loads.
+const mailed = [];
+require('../utils/email').sendMail = async ({ subject }) => { mailed.push(subject); return { sent: false, reason: 'test' }; };
 
 let server, base, n = 0;
 const call = async (method, url, { token, body } = {}) => {
@@ -57,8 +64,11 @@ const counts = async (uid) => ({
 before(async () => {
   await M.sequelize.sync();
   await M.ExamCategory.create({ id: 'jee', name: 'JEE Main' });
-  const app = express(); app.use(express.json());
+  const app = express();
+  app.use('/api/payments/webhook', express.raw({ type: 'application/json' })); // as server.js: signed raw bytes
+  app.use(express.json());
   app.use('/api/auth', require('../routes/auth'));
+  app.use('/api/payments', require('../routes/payments'));
   app.use('/api/user', require('../routes/account'));
   app.use('/api/rankings', require('../routes/rankings').router);
   server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
@@ -232,6 +242,62 @@ test('atomic: a failure late in the transaction rolls everything back, and the 5
   assert.ok(await M.ForumPost.findByPk(post.id), 'forum post restored by rollback');
   assert.ok(await M.ExamAttempt.findByPk(ex.a.id), 'attempt restored by rollback');
   assert.strictEqual((await call('GET', '/auth/me', { token: c.access })).status, 200);
+});
+
+test('a payment captured after deletion is claimed but credits nothing: pending order -> failed, webhook 200, no plan/subscription/notification/invoice mail, refund log line', async () => {
+  const c = await signup();
+  const order = await call('POST', '/payments/create-order', { token: c.access, body: { type: 'plan_purchase', plan_id: 'monthly' } });
+  assert.strictEqual(order.status, 200, order.text);
+  assert.strictEqual((await M.Transaction.findByPk(order.json.transaction_id)).status, 'pending');
+
+  assert.strictEqual((await del(c.access, { password: c.password })).status, 200);
+  const tx = await M.Transaction.findByPk(order.json.transaction_id);
+  assert.strictEqual(tx.status, 'failed', 'the open order is marked failed by the deletion');
+
+  const mailedBefore = mailed.length;
+  const errors = []; const realError = console.error;
+  console.error = (...a) => { errors.push(a.join(' ')); };
+  let hook;
+  try {
+    const raw = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_LATE1', order_id: order.json.order_id } } } });
+    const sig = crypto.createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+    const r = await fetch(`${base}/payments/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-razorpay-signature': sig }, body: raw });
+    hook = { status: r.status, text: await r.text() };
+  } finally { console.error = realError; }
+  assert.strictEqual(hook.status, 200, hook.text);
+
+  const tx2 = await M.Transaction.findByPk(tx.id);
+  assert.strictEqual(tx2.status, 'success', 'claimed: the money was really captured');
+  assert.strictEqual(tx2.razorpay_payment_id, 'pay_LATE1');
+  const u = await M.User.findByPk(c.id);
+  assert.strictEqual(u.plan_type, 'free');
+  assert.strictEqual(u.tests_remaining, 0);
+  assert.strictEqual(await M.Subscription.count({ where: { user_id: c.id } }), 0);
+  assert.strictEqual(await M.Notification.count({ where: { user_id: c.id } }), 0);
+  assert.deepStrictEqual(mailed.slice(mailedBefore).filter(s => /payment|invoice/i.test(s)), [], 'no invoice mail');
+  const line = errors.find(l => l.includes('[payments] payment for deleted account'));
+  assert.ok(line, `refund log line: ${JSON.stringify(errors)}`);
+  assert.ok(line.includes(tx.id) && line.includes('needs manual refund') && !line.includes('@'), line);
+
+  // A replay of the same capture is a no-op 200.
+  const raw2 = JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { id: 'pay_LATE1', order_id: order.json.order_id } } } });
+  const sig2 = crypto.createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(raw2).digest('hex');
+  assert.strictEqual((await fetch(`${base}/payments/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-razorpay-signature': sig2 }, body: raw2 })).status, 200);
+  assert.strictEqual(await M.Subscription.count({ where: { user_id: c.id } }), 0);
+});
+
+test('activatePlan itself refuses a deleted account (a deletion landing between claim and activation)', async () => {
+  const c = await signup();
+  const order = await call('POST', '/payments/create-order', { token: c.access, body: { type: 'plan_purchase', plan_id: 'monthly' } });
+  const tx = await M.Transaction.findByPk(order.json.transaction_id);
+  const stale = await M.User.findByPk(c.id);      // the row a request loaded before the deletion
+  await M.User.update({ email: `deleted-${crypto.randomUUID()}@deleted.invalid` }, { where: { id: c.id } });
+  const realError = console.error; console.error = () => {};
+  let out;
+  try { out = await require('../routes/payments').activatePlan({ user: stale, transaction: tx, metadata: { plan_id: 'monthly' }, paymentId: 'pay_RACE', isMock: true }); } finally { console.error = realError; }
+  assert.strictEqual(out.skipped, true);
+  assert.strictEqual(await M.Subscription.count({ where: { user_id: c.id } }), 0);
+  assert.strictEqual((await M.User.findByPk(c.id)).plan_type, 'free');
 });
 
 test('harness check: SQLite enforces foreign keys here, so the delete order above is really exercised', async () => {

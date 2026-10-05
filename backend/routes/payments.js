@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const crypto = require('crypto');
-const { auth } = require('../middleware/auth');
+const { auth, isDeleted } = require('../middleware/auth');
 const { Op } = require('sequelize');
 const { User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
@@ -61,6 +61,18 @@ const claimTransaction = async (transaction, paymentId) => {
   return rows === 1;
 };
 
+// A payment captured AFTER the account was deleted (routes/account.js) — checkout left open in
+// another tab, a late webhook. The money is real, so the caller still claims the transaction (it
+// becomes `success` with its payment id, which is what accounting and the refund need), but nothing
+// is credited to the anonymised row: no plan, subscription, enrolment, notification or invoice mail.
+// Re-read fresh, because the row the caller holds may predate the deletion. Ids only in the log.
+const paidAfterDeletion = async (user, transaction, paymentId) => {
+  const fresh = user && await User.findByPk(user.id, { attributes: ['id', 'email'] });
+  if (!fresh || !isDeleted(fresh)) return false;
+  console.error(`[payments] payment for deleted account ${transaction.id} (payment ${paymentId}, user ${fresh.id}), needs manual refund`);
+  return true;
+};
+
 // metadata comes back as a string on some dialects and an object on others
 const readMeta = (row) => {
   const raw = row && row.metadata;
@@ -119,6 +131,8 @@ const createRazorpayInvoice = async ({ user, transaction, plan, expiresAt, payme
 const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) => {
   const plan = PLANS[metadata.plan_id];
   if (!plan) throw new Error(`Plan "${metadata.plan_id}" not found`);
+  // Every caller checks this right after claiming; here again for a deletion that lands in between.
+  if (await paidAfterDeletion(user, transaction, paymentId)) return { plan, expiresAt: null, razorpayInvoiceUrl: null, skipped: true };
 
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + plan.validity_days);
@@ -311,6 +325,8 @@ router.post('/verify', auth, async (req, res) => {
 
     const user = await User.findByPk(req.user.id);
     const metadata = readMeta(transaction);
+    // auth already refuses a deleted account; this covers a deletion racing this request.
+    if (await paidAfterDeletion(user, transaction, paymentId)) return res.json({ success: true, message: 'Payment recorded', invoice: transaction.invoice_number, razorpay_invoice_url: null });
 
     let razorpayInvoiceUrl = null;
 
@@ -386,6 +402,8 @@ router.post('/webhook', async (req, res) => {
         const metadata = readMeta(transaction);
         const paymentId = payment?.id || 'WEBHOOK';
         if (!await claimTransaction(transaction, paymentId)) return res.json({ received: true });
+        // 200 so Razorpay stops retrying; the refund is manual (see paidAfterDeletion).
+        if (await paidAfterDeletion(user, transaction, paymentId)) return res.json({ received: true });
 
         if (user && transaction.type === 'plan_purchase') {
           await activatePlan({ user, transaction, metadata, paymentId, isMock: false });
@@ -434,6 +452,7 @@ router.post('/mock-complete', auth, async (req, res) => {
     }
 
     const metadata = readMeta(transaction);
+    if (await paidAfterDeletion(user, transaction, paymentId)) return res.json({ success: true });
 
     if (transaction.type === 'plan_purchase') {
       await activatePlan({ user, transaction, metadata, paymentId, isMock: true });
@@ -503,3 +522,4 @@ router.get('/plans', (req, res) => {
 module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.dailyCapFor = dailyCapFor;
+module.exports.activatePlan = activatePlan; // for tests
