@@ -2,9 +2,6 @@ import ComingSoon from './ComingSoon';
 import Payments from './Payments';
 
 // Sections whose backend is specified (docs/admin-portal.md) but not built. One lazy chunk for all three.
-export const SystemPage = () => (
-  <ComingSoon title="System health, mail, push and AI quota">Needs backend endpoints that do not exist yet. The API and database status is on the dashboard in the meantime.</ComingSoon>
-);
 export const AuditPage = () => (
   <ComingSoon title="Audit log">Admin writes on money and user data are not recorded yet. This fills in once the audit table and its endpoint ship.</ComingSoon>
 );
