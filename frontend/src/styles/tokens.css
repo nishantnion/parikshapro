@@ -88,3 +88,20 @@
   --header: 52px;
   --tap: 44px;            /* minimum touch target, everywhere */
 }
+
+/* ── Dark theme ───────────────────────────────────────────────────────────────
+ * Opt-in (Sidebar / admin topbar toggle, saved in localStorage as pp_theme). It only re-points the tokens above, so every
+ * component that uses a token follows; the aliases in global.css (--bg, --surface, --text ...) resolve through them.
+ * Contrast of these values was NOT measured like the light set was: check text on --card and --card-2 before relying on it.
+ * Fixed-dark focus screens (splash, generating, result reveal) keep their own --dark tokens. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --blue: #3B82F6; --blue-press: #2563EB; --blue-soft: rgba(59, 130, 246, .16); --blue-ink: #FFFFFF;
+  --page: #0E1522; --card: #16203A; --card-2: #1B2744; --line: #28344F; --line-strong: #3A4967;
+  --ink: #E8EDF5; --ink-2: #AAB6C9; --ink-3: #8C9BB1; --ink-faint: #5F6E86;
+  --good-soft: rgba(16, 185, 129, .15); --good-ink: #34D399;
+  --bad-soft: rgba(239, 68, 68, .15);   --bad-ink: #F87171;
+  --warn-soft: rgba(245, 158, 11, .15); --warn-ink: #FBBF24;
+  --surface3: #223052;
+  --lift-1: 0 1px 2px rgba(0, 0, 0, .4); --lift-2: 0 2px 8px rgba(0, 0, 0, .45); --lift-3: 0 8px 24px rgba(0, 0, 0, .55);
+}

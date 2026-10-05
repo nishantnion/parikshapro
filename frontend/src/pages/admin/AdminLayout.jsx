@@ -1,7 +1,8 @@
 import { useState, useEffect, Suspense } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, CreditCard, BookOpen, Trophy, MessageSquare, Megaphone, BarChart3, Activity, ScrollText, Menu, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, Users, CreditCard, BookOpen, Trophy, MessageSquare, Megaphone, BarChart3, Activity, ScrollText, Menu, X, LogOut, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import useTheme from '../../hooks/useTheme';
 import { systemAPI } from '../../api';
 import '../../styles/admin.css';
 
@@ -27,6 +28,7 @@ const ITEMS = NAV.flatMap(s => s.items);
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [openAt, setOpenAt] = useState(null);   // drawer is open only for the path it was opened on, so any route change closes it
@@ -55,6 +57,7 @@ export default function AdminLayout() {
           <span className="adm-user-name">{user?.name}</span>
           <span className={`badge ${user?.role === 'superadmin' ? 'badge-red' : 'badge-purple'}`}>{user?.role}</span>
         </div>
+        <button className="btn btn-secondary btn-sm" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}</button>
         <Link className="btn btn-secondary btn-sm" to="/dashboard"><span className="adm-hide-sm">Open </span>student app</Link>
         <button className="btn btn-secondary btn-sm" onClick={handleLogout} aria-label="Log out"><LogOut size={16} /><span className="adm-hide-sm">Log out</span></button>
       </header>

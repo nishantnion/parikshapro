@@ -1,14 +1,18 @@
 import { useState } from 'react';
 import { adminAPI } from '../../api';
 import toast from 'react-hot-toast';
+import { useAuth } from '../../hooks/useAuth';
 
 // ── BROADCAST ─────────────────────────────────────────────────────────────────
 export default function AdminBroadcast() {
+  const { user } = useAuth();
+  const canSend = user?.role === 'superadmin';   // the API refuses a plain admin (403 superadmin_required)
   const [form, setForm] = useState({ title: '', body: '', type: 'system', plan_filter: '' });
   const [sending, setSending] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const send = async () => {
+    if (!canSend) { toast.error('Only a superadmin can send broadcasts'); return; }
     if (!form.title || !form.body) { toast.error('Fill title and body'); return; }
     setSending(true);
     try {
@@ -24,6 +28,7 @@ export default function AdminBroadcast() {
   return (
     <div style={{ maxWidth: 600 }}>
       <div className="bold mb-16">📣 Broadcast Notification</div>
+      {!canSend && <div className="card mb-16" style={{ borderColor: 'var(--warn)' }}><div className="bold">Superadmin only</div><div className="text-muted text-sm">Your account is an admin, so the server will refuse a broadcast. Ask the owner to make this account a superadmin.</div></div>}
       <div className="card">
         <div className="form-group">
           <label className="label">Notification Title</label>
@@ -48,7 +53,7 @@ export default function AdminBroadcast() {
             </select>
           </div>
         </div>
-        <button className="btn btn-primary" onClick={send} disabled={sending}>
+        <button className="btn btn-primary" onClick={send} disabled={sending || !canSend}>
           {sending ? '⏳ Sending...' : '📣 Send Notification'}
         </button>
       </div>
