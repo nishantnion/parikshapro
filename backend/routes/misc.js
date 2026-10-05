@@ -355,6 +355,8 @@ forumRouter.get('/posts/:id', auth, async (req, res) => {
       ],
     });
     if (!post) return res.status(404).json({ error: 'Not found' });
+    // Removed / flagged posts are moderation decisions: only their author and admins can still open them.
+    if (post.status !== 'active' && post.user_id !== req.user.id && !['admin', 'superadmin'].includes(req.user.role)) return res.status(404).json({ error: 'Not found' });
     res.json({ post: forumPostView(post, req.user.id) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });

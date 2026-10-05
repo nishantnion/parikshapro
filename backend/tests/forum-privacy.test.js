@@ -77,3 +77,16 @@ test('the reply notification embeds a masked name, not the full one', async () =
   assert.ok(note.body.startsWith('Ravi S. replied to'), note.body);
   assert.ok(!note.body.includes('Kumar') && !note.body.includes('Singh'));
 });
+
+test('removed and flagged posts are 404 for other students, still open for the author and admins', async () => {
+  const admin = await mk('Admin Person'); await admin.u.update({ role: 'admin' });
+  for (const status of ['removed', 'flagged']) {
+    const p = await M.ForumPost.create({ user_id: asha.u.id, title: `Moderated ${status}`, body: 'x', status });
+    assert.strictEqual((await get(`/posts/${p.id}`, meera.token)).status, 404, `${status} as other student`);
+    assert.strictEqual((await get(`/posts/${p.id}`)).status, 401, `${status} unauthenticated`);
+    assert.strictEqual((await get(`/posts/${p.id}`, asha.token)).status, 200, `${status} as author`);
+    assert.strictEqual((await get(`/posts/${p.id}`, admin.token)).status, 200, `${status} as admin`);
+    assert.ok(!(await get('/posts', meera.token)).text.includes(`Moderated ${status}`), 'not in the list either');
+  }
+  assert.strictEqual((await get(`/posts/${post.id}`, meera.token)).status, 200, 'active post still readable');
+});
