@@ -47,7 +47,7 @@ let dummy; const dummyHash = () => (dummy ||= bcrypt.hashSync('no-password-timin
 
 const RETAINED = {
   retained: ['transactions', 'subscriptions'],
-  note: 'In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
+  note: 'In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
 };
 // gst_rate is the rate charged on that order (PR #32): the receipt and the books need it.
 // refund_due / refund_due_at (routes/payments.js) are kept so a refund owed is never erased.
@@ -161,7 +161,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
       sendMail({
         to: oldEmail,
         subject: 'ParikshaPro — your account has been deleted',
-        html: '<div style="font-family:sans-serif;padding:24px;"><h2>Your ParikshaPro account has been deleted</h2><p>Your profile, tests, answers, notes and forum posts have been removed. In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment.</p><p>If you did not do this, reply to this email.</p></div>',
+        html: '<div style="font-family:sans-serif;padding:24px;"><h2>Your ParikshaPro account has been deleted</h2><p>Your profile, tests, answers, notes and forum posts have been removed. In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment.</p><p>If you did not do this, reply to this email.</p></div>',
       }).catch(() => console.error(`[account] deletion email failed for user ${uid}`));
     }
     res.json({ deleted: true, ...(already ? { already: true } : {}), ...RETAINED });
