@@ -142,7 +142,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
   } catch (err) {
     // err.message can carry an email (a unique-constraint value); the id and the error class are enough.
     console.error(`[account/delete] user ${uid} failed: ${err?.name} ${err?.parent?.code || ''}`);
-    res.status(500).json({ error: 'Could not delete your account right now. Nothing was changed. Please try again.' });
+    res.status(500).json({ error: 'Could not delete your account right now. Please try again; a retry is safe.' });
   }
 });
 
