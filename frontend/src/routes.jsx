@@ -67,7 +67,7 @@ const AdminContests  = lazy(() => import('./pages/admin/Contests'));
 const AdminForum     = lazy(() => import('./pages/admin/Forum'));
 const AdminBroadcast = lazy(() => import('./pages/admin/Broadcast'));
 const AdminAnalytics = lazy(() => import('./pages/admin/Analytics'));
-const AdminSystem    = lazy(() => import('./pages/admin/ComingSoonPages').then(m => ({ default: m.SystemPage })));
+const AdminSystem    = lazy(() => import('./pages/admin/System'));
 const AdminAudit     = lazy(() => import('./pages/admin/ComingSoonPages').then(m => ({ default: m.AuditPage })));
 
 const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
