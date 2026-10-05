@@ -388,8 +388,11 @@ router.post('/webhook', async (req, res) => {
     const order = body.payload?.order?.entity;
     const orderId = payment?.order_id || order?.id;
 
+    // Only a pending order can fail. Webhooks arrive out of order and a failed attempt can precede a
+    // successful retry on the same order: flipping a `success` back to `failed` let the next capture
+    // or /verify claim it again and activate the plan a second time.
     if (event === 'payment.failed' && orderId) {
-      await Transaction.update({ status: 'failed' }, { where: { razorpay_order_id: orderId } });
+      await Transaction.update({ status: 'failed' }, { where: { razorpay_order_id: orderId, status: 'pending' } });
     }
 
     // The client calls /verify after checkout closes, but if the tab dies first
