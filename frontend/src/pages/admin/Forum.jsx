@@ -34,7 +34,7 @@ export default function AdminForum() {
             <div className="flex gap-8">
               <span className={`badge ${p.status === 'active' ? 'badge-green' : 'badge-red'}`}>{p.status}</span>
               <button className="btn btn-secondary btn-sm" onClick={() => moderate(p.id, p.is_pinned ? 'unpin' : 'pin')}>{p.is_pinned ? 'Unpin' : 'Pin'}</button>
-              {p.status === 'active' && <button className="btn btn-danger btn-sm" onClick={() => moderate(p.id, 'remove')}>Remove</button>}
+              {p.status !== 'removed' && <button className="btn btn-danger btn-sm" onClick={() => moderate(p.id, 'remove')}>Remove</button>}
             </div>
           </div>
         </div>
