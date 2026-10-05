@@ -1,20 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
+import useTheme from '../hooks/useTheme';
 
 // Web shell — today's sidebar layout, moved out of App.jsx verbatim. Native
 // gets MobileShell instead; routes.jsx is the only place that chooses between
 // them (spec docs/app-redesign.md §2.3).
 export default function AppLayout({ children }) {
-  const [theme, setTheme] = useState(() => localStorage.getItem('pp_theme') || 'dark');
+  const { theme, toggleTheme } = useTheme();
   // Below 768px the sidebar is off-screen, so it needs a way to be opened
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('pp_theme', theme);
-  }, [theme]);
 
   // Close the drawer on any route change, including browser/Android back
   useEffect(() => { setMenuOpen(false); }, [pathname]);
@@ -32,7 +28,7 @@ export default function AppLayout({ children }) {
 
       <Sidebar
         theme={theme}
-        toggleTheme={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
+        toggleTheme={toggleTheme}
         open={menuOpen}
         onNavigate={() => setMenuOpen(false)}
       />
