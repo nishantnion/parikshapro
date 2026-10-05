@@ -67,6 +67,10 @@ const readMeta = (row) => {
   return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
 };
 
+// Tax actually charged on a stored transaction. Read from the row, never recomputed from the current GST_RATE, so
+// old rows keep their own figure and a rate change cannot rewrite history.
+const taxOf = (t) => Math.max(0, (t.amount_with_gst == null ? t.amount : t.amount_with_gst) - t.amount);
+
 // Create a Razorpay invoice for a completed payment and return its short_url.
 // Falls back gracefully if Razorpay keys are absent (mock mode).
 const createRazorpayInvoice = async ({ user, transaction, plan, expiresAt, paymentId }) => {
@@ -83,14 +87,18 @@ const createRazorpayInvoice = async ({ user, transaction, plan, expiresAt, payme
         email: user.email,
         contact: user.phone || '',
       },
+      // Plain receipt while unregistered; the GST line exists only when GST was actually charged on this transaction,
+      // so the invoice total always equals what the customer paid.
+      description: taxOf(transaction) > 0 ? 'Tax invoice' : 'Payment receipt',
       line_items: [
         {
           name: plan.name,
           description: `${plan.tests} mock tests, valid ${plan.validity_days} days`,
-          amount: transaction.amount * 100, // paise, pre-GST
+          amount: transaction.amount * 100, // paise, pre-tax
           currency: 'INR',
           quantity: 1,
         },
+        ...(taxOf(transaction) > 0 ? [{ name: 'GST', amount: Math.round(taxOf(transaction) * 100), currency: 'INR', quantity: 1 }] : []),
       ],
       tax_id: null,
       sms_notify: 0,
@@ -158,7 +166,8 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
     testsAdded: plan.tests,
     validTill: expiresAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     amount: transaction.amount,
-    gst: transaction.amount_with_gst - transaction.amount,
+    gst: taxOf(transaction),
+    gstRate: gstRate(),
     total: transaction.amount_with_gst,
     paymentId,
     razorpayInvoiceUrl,
@@ -476,7 +485,7 @@ router.get('/invoice/:id', auth, async (req, res) => {
         date: transaction.created_at,
         user: { name: user.name, email: user.email },
         amount: transaction.amount,
-        gst: transaction.amount_with_gst - transaction.amount,
+        gst: taxOf(transaction),
         total: transaction.amount_with_gst,
         description: meta.description,
         payment_id: transaction.razorpay_payment_id,
@@ -497,3 +506,4 @@ router.get('/plans', (req, res) => {
 module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.dailyCapFor = dailyCapFor;
+module.exports.taxOf = taxOf;
