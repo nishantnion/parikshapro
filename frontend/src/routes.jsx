@@ -51,6 +51,13 @@ const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'));
 const Intro            = lazy(() => import('./pages/Intro'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 const Admin         = lazy(() => import('./pages/admin/index'));
+// Public legal pages — no login, no shell, no onboarding redirect (they are what a payment gateway and the Play Store check).
+const Privacy = lazy(() => import('./legal/Privacy'));
+const Terms   = lazy(() => import('./legal/Terms'));
+const Refund  = lazy(() => import('./legal/Refund'));
+const Contact = lazy(() => import('./legal/Contact'));
+const About   = lazy(() => import('./legal/About'));
+const Pricing = lazy(() => import('./legal/Pricing'));
 const QuestionBank  = lazy(() => import('./pages/admin/QuestionBank'));
 
 const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
@@ -122,6 +129,12 @@ export default function AppRoutes() {
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
+        <Route path="/refund" element={<Refund />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/pricing" element={<Pricing />} />
 
         {/* No shell: the exam owns the whole viewport and must show no way out. */}
         <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />
@@ -165,14 +178,13 @@ export default function AppRoutes() {
             entry points are hidden by the server flag `mentorship_enabled`
             (docs/mentorship.md). With it off the list is empty and requests 403. */}
         <Route path="/mentors" element={page(<Mentors />)} />
-        {/* Billing stays in the APK. Cutting it was my call and it was the wrong
-            one: without it there is no way to buy anything from the app at all,
-            which is worse than a page that currently says a plan cannot be
-            activated. */}
-        <Route path="/billing" element={page(<Billing />)} />
-        {/* Admin is the one thing still excluded from the APK, and for a
-            different reason: it was a static import, so every student was
-            downloading seven admin tabs and their chart library. */}
+        {/* Billing is web-only. The Android app sells nothing through Razorpay and does not point
+            at where to buy (Play policy), so the route is not registered there, and every link
+            to it is hidden by IS_NATIVE (config.js). A stray /billing falls through to the
+            dashboard. */}
+        {!IS_NATIVE && <Route path="/billing" element={page(<Billing />)} />}
+        {/* Admin is excluded from the APK for a different reason: it was a static import, so
+            every student was downloading seven admin tabs and their chart library. */}
         {!IS_NATIVE && (
           <Route path="/admin/question-bank" element={<ProtectedRoute><AdminRoute><Shell><QuestionBank /></Shell></AdminRoute></ProtectedRoute>} />
         )}

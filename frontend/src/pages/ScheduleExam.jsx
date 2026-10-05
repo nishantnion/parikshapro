@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Info, WifiOff, TriangleAlert, CalendarClock 
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
-import { MULTI_LANGUAGE } from '../config';
+import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
 import { TEST_MODE_CAP, examBadgeStyle, examInitials, num2 } from './shared';
 import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
 import ExamSheet from '../components/ExamSheet';
@@ -260,7 +260,7 @@ function ScheduleForm() {
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
               No tests left on your plan.
-              <button type="button" className="cs-banner-retry" onClick={() => navigate('/billing')}>See plans</button>
+              {!IS_NATIVE && <button type="button" className="cs-banner-retry" onClick={() => navigate('/billing')}>See plans</button>}
             </div>
           </div>
         )}
