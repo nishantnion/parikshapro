@@ -250,3 +250,20 @@ test('an out-of-range GST_RATE is reported loudly at boot and charges no GST; a 
   for (const ok of ['', '0.18']) { const r = run(ok); assert.strictEqual(r.stderr.trim(), ''); }
   assert.strictEqual(run('0.18').stdout.trim(), '0.18 589');
 });
+
+test('verify: a signature from another paid order cannot redeem this transaction (order id must match the stored one)', async () => {
+  const { u, token } = await newUser();
+  const cheap = await order(token, 'starter'), dear = await order(token, 'elite');
+  const pid = 'pay_cross';
+  // Genuine triple for the cheap order, aimed at the elite transaction.
+  const x = await post('/verify', token, { razorpay_order_id: cheap.json.order_id, razorpay_payment_id: pid, razorpay_signature: sign(cheap.json.order_id, pid), transaction_id: dear.json.transaction_id });
+  assert.strictEqual(x.status, 400);
+  const tx = await M.Transaction.findByPk(dear.json.transaction_id);
+  assert.strictEqual(tx.status, 'pending'); // nothing claimed, nothing credited
+  assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 0);
+  // Missing order id is refused too; the right triple still works.
+  const m = await post('/verify', token, { razorpay_payment_id: pid, razorpay_signature: sign('undefined', pid), transaction_id: dear.json.transaction_id });
+  assert.strictEqual(m.status, 400);
+  const ok = await post('/verify', token, { razorpay_order_id: dear.json.order_id, razorpay_payment_id: 'pay_real', razorpay_signature: sign(dear.json.order_id, 'pay_real'), transaction_id: dear.json.transaction_id });
+  assert.strictEqual(ok.status, 200); assert.strictEqual(ok.json.success, true);
+});
