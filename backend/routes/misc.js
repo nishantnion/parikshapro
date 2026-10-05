@@ -558,6 +558,11 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
       if (isDeleted(user)) return { code: 409, body: { error: 'Account is deleted', reason: 'account_deleted' } };
       const changes = {}; for (const k of fields) if (user[k] !== req.body[k]) changes[k] = req.body[k];
       if (('plan_type' in changes || 'role' in changes) && req.user.role !== 'superadmin') return { code: 403, body: { error: 'Superadmin access required', reason: 'superadmin_required' } };
+      // A plain admin may grant at most 500 credits, never to their own account (spec §4.3); superadmin is uncapped (10000 via validator).
+      if ('tests_remaining' in changes && req.user.role !== 'superadmin') {
+        if (user.id === req.user.id) return { code: 403, body: { error: 'You cannot change your own credits', reason: 'own_credits' } };
+        if (changes.tests_remaining > 500) return { code: 403, body: { error: 'Superadmin access required above 500 credits', reason: 'superadmin_required' } };
+      }
       if ('role' in changes) {
         if (user.id === req.user.id) return { code: 403, body: { error: 'You cannot change your own role', reason: 'own_role' } };
         if (user.role === 'superadmin') { // lock the superadmin rows so two concurrent demotions cannot leave none

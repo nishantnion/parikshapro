@@ -188,3 +188,15 @@ test('admin writes are rate limited per user (10/min)', async () => {
   const codes = []; for (let i = 0; i < 12; i++) codes.push((await patch(t.id, tok, { tests_remaining: i })).status);
   assert.deepStrictEqual(codes.slice(0, 10).filter(c => c !== 200), []); assert.deepStrictEqual(codes.slice(10), [429, 429]);
 });
+
+test('a plain admin grants at most 500 credits and never to their own account; superadmin is not capped', async () => {
+  const A = await mk('admin'), S = await mk('superadmin'), t = await mk('student', { tests_remaining: 0 });
+  const before = (await fresh(A.id)).tests_remaining;
+  const own = await patch(A.id, A.token, { tests_remaining: 9000 });
+  assert.strictEqual(own.status, 403); assert.strictEqual(own.json.reason, 'own_credits'); assert.strictEqual((await fresh(A.id)).tests_remaining, before);
+  const big = await patch(t.id, A.token, { tests_remaining: 501 });
+  assert.strictEqual(big.status, 403); assert.strictEqual((await fresh(t.id)).tests_remaining, 0);
+  assert.strictEqual((await patch(t.id, A.token, { tests_remaining: 500 })).status, 200);
+  assert.strictEqual((await patch(t.id, S.token, { tests_remaining: 9000 })).status, 200);
+  assert.strictEqual((await fresh(t.id)).tests_remaining, 9000);
+});
