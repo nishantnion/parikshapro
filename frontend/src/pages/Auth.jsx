@@ -50,9 +50,11 @@ export function Login() {
     e?.preventDefault();
     setLoading(true);
     try {
-      await login(form.email, form.password);
+      const { user: u } = await login(form.email, form.password);
       toast.success('Welcome back! 👋');
-      navigate(safeNext(params.get('next')) || '/dashboard');
+      // On web an admin lands in the admin panel; native never routes there (the APK has no admin routes).
+      const home = !Capacitor.isNativePlatform() && ['admin', 'superadmin'].includes(u?.role) ? '/admin' : '/dashboard';
+      navigate(safeNext(params.get('next')) || home);
     } catch (err) {
       toast.error(err.response?.data?.error || 'Login failed');
     }
