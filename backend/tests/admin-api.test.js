@@ -44,7 +44,8 @@ after(async () => { server.close(); await M.sequelize.close(); try { fs.rmSync(s
 const routes = () => Object.values(routers).flatMap(r => r.stack.filter(l => l.route).flatMap(l => Object.keys(l.route.methods).map(m => [m.toUpperCase(), l.route.path.replace(/:\w+/g, crypto.randomUUID())])));
 test('authz matrix: every admin route is 401 without a token and 403 for a student', async () => {
   const all = routes();
-  assert.ok(all.length >= 26, `expected the full route list, got ${all.length}`);
+  assert.ok(all.length >= 27, `expected the full route list, got ${all.length}`);
+  assert.ok(all.some(([m, p]) => m === 'GET' && p === '/audit'), 'GET /admin/audit must be in the matrix');   // PR feat/admin-audit
   for (const [method, p] of all) {
     const body = method === 'GET' ? undefined : {};
     const none = await call(method, `/admin${p}`, { body });
