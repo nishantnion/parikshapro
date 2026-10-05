@@ -70,6 +70,9 @@ export default function BankReview({ series, cls, sections, section, setSection,
   const [moreErr, setMoreErr] = useState('');
   const [armedId, setArmedId] = useState(null);     // the head row that has been on screen long enough to be approved
   const [headId, setHeadId] = useState(null);
+  const [armEpoch, setArmEpoch] = useState(0);
+  const aHeld = useRef(false);                  // an A key is physically down (set even for presses the screen ignored)
+  const aUpAt = useRef(0);                      // when A last came up
 
   useEffect(() => {
     let dead = false;
@@ -92,9 +95,18 @@ export default function BankReview({ series, cls, sections, section, setSection,
   const headKey = row ? row.id : null;
   useEffect(() => {
     if (headKey === null) return undefined;
-    const t = setTimeout(() => setArmedId(headKey), ARM_MS);
+    // A row that rendered in a background tab is not armed: coming back restarts the clock (effect below).
+    const t = setTimeout(() => { if (document.visibilityState === 'visible') setArmedId(headKey); }, ARM_MS);
     return () => clearTimeout(t);
-  }, [headKey]);
+  }, [headKey, armEpoch]);
+  useEffect(() => {
+    const rearm = () => { if (document.visibilityState === 'visible') { setArmedId(null); setArmEpoch(n => n + 1); } };
+    const drop = () => { aHeld.current = false; };
+    const up = (ev) => { if (ev.key && ev.key.toLowerCase() === 'a') { aHeld.current = false; aUpAt.current = Date.now(); } };
+    window.addEventListener('focus', rearm); document.addEventListener('visibilitychange', rearm);
+    window.addEventListener('blur', drop); window.addEventListener('keyup', up);
+    return () => { window.removeEventListener('focus', rearm); document.removeEventListener('visibilitychange', rearm); window.removeEventListener('blur', drop); window.removeEventListener('keyup', up); };
+  }, []);
   useEffect(() => { if (onBusy) onBusy(locked); }, [locked, onBusy]);
   useEffect(() => () => { if (onBusy) onBusy(false); }, [onBusy]);
 
@@ -139,7 +151,7 @@ export default function BankReview({ series, cls, sections, section, setSection,
   };
 
   const approve = async () => {
-    if (!row || !armed || loading || busyRef.current || row.review_status === 'approved') return;
+    if (!row || !armed || loading || busyRef.current || row.review_status === 'approved' || row.review_status === 'rejected') return;
     const r = await run(() => bankAPI.update(row.id, { review_status: 'approved' }));
     if (r) { toast.success('Approved. It can now appear in student papers.', { id: 'bank-act' }); removeHead(row.id); }
   };
@@ -192,10 +204,16 @@ export default function BankReview({ series, cls, sections, section, setSection,
   useEffect(() => {
     const h = (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const k = (ev.key || '').toLowerCase();
+      // Some remote-desktop and remap tools send down/up pairs with repeat=false, so also treat a press that
+      // follows a release by under 150 ms, or a press while A is already down, as a repeat. Bookkeeping runs
+      // for every A press, including ones the screen ignores, so a key pressed before the row was armed
+      // can never approve it.
+      let fresh = true;
+      if (k === 'a') { fresh = !ev.repeat && !aHeld.current && Date.now() - aUpAt.current >= 150; aHeld.current = true; }
       if (ev.key === 'Escape' && mode !== 'view') { toView(); return; }
       if (ev.repeat || isTyping(ev.target) || mode !== 'view' || busy || loading || !row) return;
-      const k = ev.key.toLowerCase();
-      if (k === 'a') { ev.preventDefault(); approve(); }
+      if (k === 'a') { ev.preventDefault(); if (fresh) approve(); }
       else if (k === 'r') { ev.preventDefault(); openReject(); }
       else if (k === 'e') { ev.preventDefault(); startEdit(); }
       else if (k === 's') { ev.preventDefault(); skip(); }
@@ -260,13 +278,13 @@ export default function BankReview({ series, cls, sections, section, setSection,
           {mode === 'view' && (
             <>
               <div className="qb-acts">
-                {row.review_status !== 'approved' && <button className="btn btn-primary qb-approve" disabled={busy || !armed} onClick={approve}>{busy ? 'Saving…' : 'Approve'}<kbd>A</kbd></button>}
+                {row.review_status !== 'approved' && row.review_status !== 'rejected' && <button className="btn btn-primary qb-approve" disabled={busy || !armed} onClick={approve}>{busy ? 'Saving…' : 'Approve'}<kbd>A</kbd></button>}
                 {row.review_status !== 'rejected' && <button className="btn btn-danger" disabled={busy} onClick={openReject}>Reject<kbd>R</kbd></button>}
                 <button className="btn btn-secondary" disabled={busy} onClick={startEdit}>Edit<kbd>E</kbd></button>
                 <button className="btn btn-ghost" disabled={busy || queue.length < 2} onClick={skip}>Skip<kbd>S</kbd></button>
               </div>
               <div className="qb-hint mt-8">
-                {row.review_status === 'approved' ? 'This question is live. Rejecting takes it out of papers; editing pulls it back to Draft.' : 'Approve makes this question eligible for student papers. Reject keeps it out for good, with your reason on file.'}
+                {row.review_status === 'approved' ? 'This question is live. Rejecting takes it out of papers; editing pulls it back to Draft.' : row.review_status === 'rejected' ? 'Rejected, with the reason above. It stays out of papers. To bring it back, use Edit, then Save and approve.' : 'Approve makes this question eligible for student papers. Reject keeps it out for good, with your reason on file.'}
               </div>
             </>
           )}
