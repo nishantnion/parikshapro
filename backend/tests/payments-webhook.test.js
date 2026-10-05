@@ -83,6 +83,27 @@ test('a live user whose first attempt failed and whose retry was captured is act
   assert.strictEqual(await subs(u.id), 1);
 });
 
+test('a bad-signature /verify racing a good one cannot flip success back: one activation over 30 rounds', async () => {
+  // Real signature checking for this test: mock mode off, a key secret to sign with. No key id, so no
+  // Razorpay API call is ever made (the invoice step returns null).
+  const realMock = process.env.ALLOW_MOCK_PAYMENTS;
+  process.env.ALLOW_MOCK_PAYMENTS = 'false'; process.env.RAZORPAY_KEY_SECRET = 'rzp-secret-test';
+  try {
+    for (let i = 0; i < 30; i++) {
+      const u = await signup();
+      const orderId = `order_race_${i}`, payId = `pay_race_${i}`;
+      const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: orderId, amount: 49, amount_with_gst: 49, type: 'plan_purchase', status: 'pending', metadata: { plan_id: 'monthly' }, invoice_number: `PP-R${i}` });
+      const good = crypto.createHmac('sha256', 'rzp-secret-test').update(`${orderId}|${payId}`).digest('hex');
+      const body = (sig) => ({ transaction_id: tx.id, razorpay_order_id: orderId, razorpay_payment_id: payId, razorpay_signature: sig });
+      await Promise.all([call('POST', '/payments/verify', { token: u.access, body: body(good) }), call('POST', '/payments/verify', { token: u.access, body: body('0'.repeat(64)) })]);
+      await call('POST', '/payments/verify', { token: u.access, body: body(good) }); // the client's retry
+      assert.strictEqual(await subs(u.id), 1, `round ${i}: activated exactly once`);
+      assert.strictEqual((await M.Transaction.findByPk(tx.id)).status, 'success', `round ${i}`);
+      assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 5 + 20, `round ${i}`);
+    }
+  } finally { process.env.ALLOW_MOCK_PAYMENTS = realMock; delete process.env.RAZORPAY_KEY_SECRET; }
+});
+
 // ── paid after deletion ──────────────────────────────────────────────────────
 const meta = (tx) => (typeof tx.metadata === 'string' ? JSON.parse(tx.metadata) : tx.metadata) || {};
 const del = (u) => call('DELETE', '/user/account', { token: u.access, body: { password: u.password } });

@@ -334,7 +334,9 @@ router.post('/verify', auth, async (req, res) => {
       const given = Buffer.from(String(razorpay_signature || ''));
       const want = Buffer.from(expectedSig);
       if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
-        await transaction.update({ status: 'failed' });
+        // Only a still-pending order. A bad-signature request racing a good one used to flip a
+        // `success` back to `failed`, and the client's retry of the good one activated the plan again.
+        await Transaction.update({ status: 'failed' }, { where: { id: transaction.id, status: 'pending' } });
         return res.status(400).json({ error: 'Payment verification failed' });
       }
     }
