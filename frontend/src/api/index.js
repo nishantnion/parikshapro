@@ -84,7 +84,6 @@ export const userAPI = {
   profile: () => api.get('/user/profile'),
   updateProfile: d => api.put('/user/profile', d),
   dashboard: () => api.get('/user/dashboard'),
-  referrals: () => api.get('/user/referrals'),
   notifications: () => api.get('/user/notifications'),
   markRead: id => api.put(`/user/notifications/${id}/read`),
   markAllRead: () => api.put('/user/notifications/all/read'),
