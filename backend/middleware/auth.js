@@ -55,6 +55,15 @@ const adminAuth = async (req, res, next) => {
   });
 };
 
+// Superadmin only, fail closed: the role must be exactly 'superadmin' (an admin is refused, and so is anything
+// unexpected). Loads the user row through `auth`, so a demoted or deleted account loses access on the next request.
+const superadminAuth = async (req, res, next) => {
+  await auth(req, res, () => {
+    if (req.user.role !== 'superadmin') return res.status(403).json({ error: 'Superadmin access required', reason: 'superadmin_required' });
+    next();
+  });
+};
+
 const optionalAuth = async (req, res, next) => {
   try {
     const token = req.headers.authorization?.split(' ')[1];
@@ -67,4 +76,4 @@ const optionalAuth = async (req, res, next) => {
   next();
 };
 
-module.exports = { auth, adminAuth, optionalAuth, authAllowDeleted, isDeleted, notDeleted, DELETED_DOMAIN, deletedEmailFor, deletedBefore };
+module.exports = { auth, adminAuth, superadminAuth, optionalAuth, authAllowDeleted, isDeleted, notDeleted, DELETED_DOMAIN, deletedEmailFor, deletedBefore };

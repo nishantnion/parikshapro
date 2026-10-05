@@ -67,6 +67,7 @@ const mk = (max, message) => rateLimit({ windowMs: 60 * 1000, max, keyGenerator:
 // hard ceiling, this only stops a tight loop hammering the validator and the lock.
 const bankBuildLimiter = mk(Number(process.env.BANK_BUILD_RATE_LIMIT_MAX) || 3, 'Too many bank builds');
 const bankAdminLimiter = mk(Number(process.env.BANK_ADMIN_RATE_LIMIT_MAX) || 120, 'Too many requests');   // a reviewer clearing a bank is one PATCH per question
+const adminWriteLimiter = mk(10, 'Too many admin changes, slow down'); // user role/plan/credit edits, broadcast
 // Spec is read when the picker renders class chips; flag is a write a student triggers by hand.
 const olympiadSpecLimiter = mk(30, 'Too many requests');
 const flagLimiter = mk(10, 'Too many reports, slow down');
@@ -80,4 +81,4 @@ const deleteAccountMsg = { error: 'Too many attempts. Please wait a while and tr
 const deleteAccountUserLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyGenerator: limiterKey, message: deleteAccountMsg });
 const deleteAccountIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, keyGenerator: (req) => ipKeyGenerator(req.ip), message: deleteAccountMsg });
 
-module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };
+module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };
