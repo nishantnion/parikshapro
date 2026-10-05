@@ -265,6 +265,13 @@ Sabse zaroori: **`2026-10-quota.sql`**. Iske bina pehla `POST /exams/:id/start` 
 har user ke liye 500 dega. Boot par server khud
 `[schema] Table for UsageCounter is missing` log karta hai.
 
+**`2026-10-admin-audit.sql` — `feat/admin-audit` deploy karne se PEHLE test cluster par, phir
+prod par chalao.** Iske bina admin ke role / plan / credits / is_verified wale `PATCH
+/api/admin/users/:id` **500** denge aur kuch change nahi karenge (fail closed: audit row nahi
+= change nahi). Contest, forum, bank, flag, broadcast, mentors ke writes chalte rahenge, bas
+error log hoga. Boot par server `[schema] Table for AdminAuditLog is missing` log karta hai.
+Naya env var koi nahi.
+
 Switches (`app_settings`): contests aur mentorship dono default **band** hain, aur row na
 ho ya DB na mile to bhi **band** maane jaate hain — kabhi galti se live nahi hote.
 Chalu karna ek statement hai, redeploy nahi, ~60 second mein asar:

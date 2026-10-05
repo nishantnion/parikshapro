@@ -14,6 +14,7 @@ const { QuestionBank, QuestionFlag, ExamAttempt, GeneratedExam } = require('../m
 const { reserve, release, nextReset } = require('../utils/quota');
 const { generateOlympiadDrafts, verifyAnswers, hasVerifier } = require('../utils/ai');
 const { olympiadEnabled } = require('../utils/settings');
+const { audit } = require('../utils/audit');
 const { SERIES, patternFor, validateQuestion, contentHash, bankAvailability } = require('../utils/olympiad');
 
 const adminRouter = require('express').Router();
@@ -84,6 +85,7 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
     if (!g.ok) { unlock(); await release(reserved[0]); return res.status(503).json({ error: 'Provider budget for today is used up', reason: 'global_ceiling', retry_at: nextReset() }); }
 
     const job = newJob();
+    await audit(req, { action: 'bank.build', target_type: 'bank_build', target_id: job.id, before: {}, after: { series_id, class_level, variant, section_name, topic, count, verify } });   // best effort, never throws
     res.status(202).json({ job_id: job.id, planned_provider_calls: planned });
 
     // ── from here on the response is sent; the job reports through GET /bank/jobs/:id ──
@@ -251,7 +253,9 @@ adminRouter.patch('/bank/:id', adminAuth, bankAdminLimiter, [
     }
     if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to change' });
 
+    const before = row.get({ clone: true });
     await row.update(patch);
+    await audit(req, { action: status !== undefined ? 'bank.review' : 'bank.edit', target_type: 'bank_question', target_id: row.id, before, after: row.get({ clone: true }), reason: status === 'rejected' ? patch.reject_reason : undefined });
     console.log(`[bank] ${patch.review_status || 'edited'} ${row.id} by ${req.user.id}`);
     res.json({ question: row });
   } catch (err) { fail(res, 'patch')(err); }
@@ -305,10 +309,14 @@ adminRouter.patch('/flags/:id', adminAuth, bankAdminLimiter, [
   try {
     const flag = await QuestionFlag.findByPk(req.params.id);
     if (!flag) return res.status(404).json({ error: 'Not found' });
+    const bq = await QuestionBank.findByPk(flag.bank_question_id, { attributes: ['id', 'review_status'] });
+    const before = { status: flag.status, question_review_status: bq && bq.review_status };
     await flag.update({ status: req.body.status });
     // Upholding means the question really is bad: take it out of circulation now.
     if (req.body.status === 'upheld') await QuestionBank.update({ review_status: 'suspended' }, { where: { id: flag.bank_question_id, review_status: 'approved' } });
     await QuestionBank.update({ flag_count: await countingFlags(flag.bank_question_id) }, { where: { id: flag.bank_question_id } });
+    const bqAfter = await QuestionBank.findByPk(flag.bank_question_id, { attributes: ['id', 'review_status'] }).catch(() => null);   // audit-only read: must not turn a committed change into a 500
+    await audit(req, { action: 'flag.resolve', target_type: 'flag', target_id: flag.id, before, after: { status: flag.status, question_review_status: bqAfter && bqAfter.review_status } });
     console.log(`[bank] flag ${flag.id} ${req.body.status} by ${req.user.id}`);
     res.json({ flag });
   } catch (err) { fail(res, 'flag-patch')(err); }

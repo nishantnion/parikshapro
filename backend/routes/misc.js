@@ -5,7 +5,7 @@ const { auth, adminAuth, superadminAuth, optionalAuth, notDeleted, isDeleted } =
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
-  UserBadge, Referral, Subscription, Transaction, DeviceToken
+  UserBadge, Referral, Subscription, Transaction, DeviceToken, AdminAuditLog
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { sanitizeTutorMessages } = require('../utils/tutorContext');
@@ -14,7 +14,8 @@ const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter } = require('../middleware/limiters');
+const { audit } = require('../utils/audit');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -546,6 +547,7 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
   body('tests_remaining').optional().not().isArray().bail().isInt({ min: 0, max: 10000 }).toInt(),
   body('is_verified').optional().not().isArray().bail().isBoolean({ strict: true }).toBoolean(),
   body('role').optional().isString().isIn(['student', 'admin', 'superadmin']),
+  body('reason').optional().isString().bail().trim().isLength({ max: 255 }),   // audit trail only; never stored on the user
 ], async (req, res) => {
   if (aInvalid(req, res)) return;
   try {
@@ -570,7 +572,12 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
           if (!others) return { code: 409, body: { error: 'Cannot remove the last superadmin', reason: 'last_superadmin' } };
         }
       }
-      if (Object.keys(changes).length) await user.update(changes, { transaction: t, fields: Object.keys(changes) });
+      if (Object.keys(changes).length) {
+        // Fail closed: the audit row is inserted in THIS transaction, so if it cannot be written the change rolls back (500).
+        const before = Object.fromEntries(Object.keys(changes).map(k => [k, user[k]]));
+        await user.update(changes, { transaction: t, fields: Object.keys(changes) });
+        await audit(req, { action: 'role' in changes ? 'user.role' : 'plan_type' in changes ? 'user.plan' : 'user.update', target_type: 'user', target_id: user.id, before, after: changes, reason: req.body.reason }, { transaction: t });
+      }
       return { code: 200 };
     });
     if (out.code !== 200) return res.status(out.code).json(out.body);
@@ -621,6 +628,7 @@ adminRouter.post('/contests', adminAuth, contestRules(true), async (req, res) =>
   try {
     const { title, exam_category_id, scheduled_at, duration_minutes, enrollment_fee, prize_description } = req.body;
     const contest = await Contest.create({ title, exam_category_id, scheduled_at, duration_minutes: duration_minutes || 60, enrollment_fee: enrollment_fee || 11, prize_description, status: 'upcoming' });
+    await audit(req, { action: 'contest.create', target_type: 'contest', target_id: contest.id, before: {}, after: contest.get({ clone: true }) });
     res.status(201).json({ contest });
   } catch (err) { aFail(res)(err); }
 });
@@ -631,7 +639,9 @@ adminRouter.put('/contests/:id', adminAuth, [param('id').isString().isUUID(), ..
     const contest = await Contest.findByPk(req.params.id);
     if (!contest) return res.status(404).json({ error: 'Not found' });
     const fields = ['title', 'exam_category_id', 'scheduled_at', 'duration_minutes', 'status', 'max_participants', 'prize_description'].filter(k => req.body[k] !== undefined);
+    const before = contest.get({ clone: true });
     await contest.update(Object.fromEntries(fields.map(k => [k, req.body[k]])), { fields });
+    await audit(req, { action: 'contest.update', target_type: 'contest', target_id: contest.id, before, after: contest.get({ clone: true }) });
     res.json({ contest });
   } catch (err) { aFail(res)(err); }
 });
@@ -664,6 +674,7 @@ adminRouter.post('/notifications/broadcast', superadminAuth, adminWriteLimiter, 
           .catch(err => console.error('[broadcast] push failed:', err.message));
       }
     }
+    await audit(req, { action: 'broadcast.send', target_type: 'broadcast', before: {}, after: { type, plan: user_filter?.plan || 'all', title_len: title.length, body_len: body.length, recipients: users.length } });   // lengths and audience, never the text
     res.json({ sent: users.length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
@@ -763,9 +774,36 @@ adminRouter.put('/forum/posts/:id', adminAuth, [
     const post = await ForumPost.findByPk(req.params.id);
     if (!post) return res.status(404).json({ error: 'Not found' });
     const fields = ['status', 'is_pinned'].filter(k => req.body[k] !== undefined);
+    const before = { status: post.status, is_pinned: post.is_pinned };
     await post.update(Object.fromEntries(fields.map(k => [k, req.body[k]])), { fields });
+    await audit(req, { action: 'forum.moderate', target_type: 'forum_post', target_id: post.id, before, after: post.get({ clone: true }) });
     res.json({ post });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Read-only audit log, newest first. A plain admin sees only their own entries, a superadmin sees all (spec §5). No write route exists.
+adminRouter.get('/audit', adminAuth, adminReadLimiter, [
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(),
+  query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 100 }).toInt(),
+  query('actor_id').optional().isString().bail().isUUID(),
+  query('action').optional().isString().bail().isLength({ max: 48 }).matches(/^[a-z_]+\.[a-z_]+$/),
+  query('target_type').optional().isString().bail().matches(/^[a-z_]{1,32}$/),
+  query('target_id').optional().isString().bail().isLength({ min: 1, max: 64 }).matches(/^[A-Za-z0-9_.:-]+$/),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
+  try {
+    const { page = 1, limit = 20, actor_id, action, target_type, target_id } = req.query;
+    const where = {};
+    if (req.user.role !== 'superadmin') { // own rows only; asking for someone else's is an empty list, not an error that confirms they exist
+      if (actor_id && actor_id.toLowerCase() !== String(req.user.id).toLowerCase()) return res.json({ entries: [], total: 0, page, limit });
+      where.actor_id = req.user.id;
+    } else if (actor_id) where.actor_id = actor_id.toLowerCase();   // CHAR(36) BINARY compares case-sensitively; ids are stored lowercase
+    if (action) where.action = action;
+    if (target_type) where.target_type = target_type;
+    if (target_id) where.target_id = target_id;
+    const r = await AdminAuditLog.findAndCountAll({ where, order: [['created_at', 'DESC'], ['id', 'DESC']], limit, offset: (page - 1) * limit });
+    res.json({ entries: r.rows, total: r.count, page, limit });
+  } catch (err) { aFail(res)(err); }
 });
 
 module.exports = { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter };
