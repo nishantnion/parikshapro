@@ -26,7 +26,7 @@ const email = require('../utils/email');
 const sent = [];
 email.sendMail = async (m) => { sent.push(m); };
 
-const { gstRate, amountWithTax } = require('../utils/tax');
+const { gstRate, amountWithTax, taxOf } = require('../utils/tax');
 const M = require('../models');
 const jwt = require('jsonwebtoken');
 const express = require('express');
@@ -140,7 +140,10 @@ test('rate 0.18: order is rounded-up price, receipt becomes an invoice with a GS
     await tick();
     assert.strictEqual(invoices[0].line_items.reduce((s, l) => s + l.amount, 0), total * 100, `${plan}: invoice total must equal what was charged`);
     assert.strictEqual(invoices[0].description, 'Tax invoice');
-    assert.ok(/GST \(18%\)/.test(sent[0].html)); assert.ok(/Invoice/.test(sent[0].subject));
+    // whole-rupee rounding means the tax is not exactly 18% of the price: the amount is shown, the percentage is not claimed
+    assert.ok(/>GST<\/td>/.test(sent[0].html), `${plan}: GST row without a percentage`); assert.ok(!/GST \(/.test(sent[0].html)); assert.ok(/Invoice/.test(sent[0].subject));
+    assert.ok(sent[0].html.includes(`₹${total - PRICES[plan]}`));
+    assert.strictEqual(tx.metadata.gst_rate, 0.18);
     const inv = await get(`/invoice/${tx.id}`, token);
     assert.strictEqual(inv.json.invoice.gst, total - PRICES[plan]); assert.strictEqual(inv.json.invoice.total, total);
   }
@@ -172,11 +175,78 @@ test('a rate change between order and payment cannot mismatch: verify and webhoo
   const v = await post('/verify', b.token, { razorpay_order_id: o2.json.order_id, razorpay_payment_id: pid, razorpay_signature: sign(o2.json.order_id, pid), transaction_id: o2.json.transaction_id });
   assert.strictEqual(v.status, 200); await tick();
   assert.strictEqual(invoices[0].line_items.reduce((s, l) => s + l.amount, 0), 5800);
-  assert.ok(/GST/.test(sent[0].html), 'the 18% order keeps its own GST figure');
+  assert.ok(/>GST<\/td>.*₹9</s.test(sent[0].html), 'the 18% order keeps its own GST figure (Rs 9)');
+  assert.strictEqual((await M.Transaction.findByPk(o2.json.transaction_id)).metadata.gst_rate, 0.18);
+  assert.strictEqual((await M.Transaction.findByPk(o.json.transaction_id)).metadata.gst_rate, 0);
 });
 
-test('create-order for a contest also goes through the helper', async () => {
-  // contests are flag-gated off, so the route refuses before pricing; the helper is what any priced path would call.
-  process.env.GST_RATE = '0.18'; assert.strictEqual(amountWithTax(11), 13);
-  delete process.env.GST_RATE; assert.strictEqual(amountWithTax(11), 11);
+test('the receipt names the rate charged on the ORDER, never today\'s env rate', async () => {
+  // Make the rounding exact (Rs 50 + Rs 9 = 18%... no: 50 x 0.18 = 9) so the percentage is printable, then move the env rate.
+  process.env.GST_RATE = '0.18';
+  const { token } = await newUser(); sent.length = 0; invoices.length = 0;
+  const o = await order(token, 'monthly');
+  await M.Transaction.update({ amount: 50, amount_with_gst: 59 }, { where: { id: o.json.transaction_id } });
+  process.env.GST_RATE = '0.28';
+  const pid = 'pay_label';
+  const v = await post('/verify', token, { razorpay_order_id: o.json.order_id, razorpay_payment_id: pid, razorpay_signature: sign(o.json.order_id, pid), transaction_id: o.json.transaction_id });
+  assert.strictEqual(v.status, 200); await tick();
+  assert.ok(sent[0].html.includes('GST (18%)'), 'label comes from the order, not the env');
+  assert.ok(!sent[0].html.includes('28%'));
+  // An order with no stored rate (a row from before this change) never claims a percentage.
+  const w = await newUser(); sent.length = 0;
+  const o2 = await order(w.token, 'monthly');
+  await M.Transaction.update({ amount: 50, amount_with_gst: 59, metadata: { plan_id: 'monthly' } }, { where: { id: o2.json.transaction_id } });
+  const pid2 = 'pay_nolabel';
+  await post('/verify', w.token, { razorpay_order_id: o2.json.order_id, razorpay_payment_id: pid2, razorpay_signature: sign(o2.json.order_id, pid2), transaction_id: o2.json.transaction_id });
+  await tick();
+  assert.ok(/>GST<\/td>/.test(sent[0].html) && !/GST \(/.test(sent[0].html));
+});
+
+test('receipt template: percentage only when the GST amount is exactly rate x amount', () => {
+  const html = (inv) => email.emailTemplates.invoice('A', { number: 'PP-1', date: new Date(), description: 'x', testsAdded: 1, validTill: 'z', paymentId: 'p', ...inv }).html;
+  assert.ok(html({ amount: 100, gst: 18, gstRate: 0.18, total: 118 }).includes('GST (18%)'));
+  assert.ok(html({ amount: 100, gst: 5, gstRate: 0.05, total: 105 }).includes('GST (5%)'));
+  assert.ok(/>GST<\/td>/.test(html({ amount: 49, gst: 9, gstRate: 0.18, total: 58 })));
+  assert.ok(!/GST \(/.test(html({ amount: 49, gst: 9, gstRate: 0.18, total: 58 })));
+  assert.ok(!/GST \(/.test(html({ amount: 100, gst: 18, gstRate: 0, total: 118 })), 'no stored rate, no percentage');
+  assert.ok(!/gst|tax/i.test(html({ amount: 49, gst: 0, gstRate: 0, total: 49 })));
+});
+
+test('taxOf reads the stored row: null/missing total is no tax, a total below the price is no tax, otherwise the difference', () => {
+  assert.strictEqual(taxOf({ amount: 49, amount_with_gst: 58 }), 9);
+  assert.strictEqual(taxOf({ amount: 49, amount_with_gst: 49 }), 0);
+  assert.strictEqual(taxOf({ amount: 49, amount_with_gst: null }), 0);
+  assert.strictEqual(taxOf({ amount: 49 }), 0);
+  assert.strictEqual(taxOf({ amount: 49, amount_with_gst: 40 }), 0, 'never negative');
+  assert.strictEqual(taxOf({ amount: 0, amount_with_gst: 0 }), 0);
+  assert.strictEqual(taxOf({ amount: '49', amount_with_gst: '58' }), 9);
+});
+
+test('create-order for a contest (flag on) charges the fee through the same helper and stores the rate', async () => {
+  await M.AppSetting.create({ key: 'contests_enabled', value: 'true' });
+  const contest = await M.Contest.create({ title: 'Weekly', enrollment_fee: 11 });
+  const { token } = await newUser();
+  const contestOrder = (tok) => post('/create-order', tok, { type: 'contest_enrollment', contest_id: contest.id });
+  delete process.env.GST_RATE;
+  let r = await contestOrder(token);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json)); assert.strictEqual(r.json.amount, 1100);
+  let tx = await M.Transaction.findByPk(r.json.transaction_id);
+  assert.strictEqual(tx.amount, 11); assert.strictEqual(tx.amount_with_gst, 11); assert.strictEqual(tx.metadata.gst_rate, 0);
+  process.env.GST_RATE = '0.18';
+  r = await contestOrder(token);
+  assert.strictEqual(r.json.amount, 1300);
+  tx = await M.Transaction.findByPk(r.json.transaction_id);
+  assert.strictEqual(tx.amount, 11); assert.strictEqual(tx.amount_with_gst, 13); assert.strictEqual(tx.metadata.gst_rate, 0.18);
+  delete process.env.GST_RATE;
+});
+
+test('an out-of-range GST_RATE is reported loudly at boot and charges no GST; a valid or unset one is silent', () => {
+  const { spawnSync } = require('node:child_process');
+  const run = (v) => spawnSync(process.execPath, ['-e', "const t=require('./utils/tax');console.log(t.gstRate(),t.amountWithTax(499))"], { cwd: path.join(__dirname, '..'), env: { ...process.env, GST_RATE: v }, encoding: 'utf8' });
+  const bad = run('18');
+  assert.strictEqual(bad.stdout.trim(), '0 499');
+  assert.ok(/\[tax\] ERROR: GST_RATE="18"/.test(bad.stderr), bad.stderr);
+  assert.strictEqual((bad.stderr.match(/\[tax\]/g) || []).length, 1, 'once, even though gstRate() ran twice');
+  for (const ok of ['', '0.18']) { const r = run(ok); assert.strictEqual(r.stderr.trim(), ''); }
+  assert.strictEqual(run('0.18').stdout.trim(), '0.18 589');
 });

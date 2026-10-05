@@ -126,7 +126,11 @@ const emailTemplates = {
 
   // A GST line and the word "invoice" appear only when tax was actually charged (invoice.gst > 0). The business is
   // unregistered until GST_RATE is set, so by default this is a plain payment receipt.
-  invoice: (name, invoice) => { const taxed = Number(invoice.gst) > 0; const doc = taxed ? 'Invoice' : 'Receipt'; return ({
+  invoice: (name, invoice) => { const taxed = Number(invoice.gst) > 0;
+    // Totals are rounded to whole rupees, so the GST amount is only approximately rate x price. Print "(x%)" only when
+    // it is exactly that (rate = the one stored on the order); otherwise show the amount alone rather than claim a rate.
+    const pct = taxed && invoice.gstRate > 0 && Math.abs(invoice.amount * invoice.gstRate - invoice.gst) < 0.005 ? Math.round(invoice.gstRate * 10000) / 100 : 0;
+    const doc = taxed ? 'Invoice' : 'Receipt'; return ({
     subject: `🧾 Payment Confirmed — ${doc} ${invoice.number} | ParikshaPro`,
     html: `
     <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
@@ -143,7 +147,7 @@ const emailTemplates = {
           <tr><td style="color:#7070a0;padding:6px 0;">Tests Added</td><td style="text-align:right;color:#00d4aa;font-weight:700;">${invoice.testsAdded}</td></tr>
           <tr><td style="color:#7070a0;padding:6px 0;">Valid Till</td><td style="text-align:right;">${invoice.validTill}</td></tr>
           ${taxed ? `<tr><td style="color:#7070a0;padding:6px 0;">Subtotal</td><td style="text-align:right;">₹${invoice.amount}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">GST${invoice.gstRate ? ` (${Math.round(invoice.gstRate * 10000) / 100}%)` : ''}</td><td style="text-align:right;">₹${invoice.gst}</td></tr>` : ''}
+          <tr><td style="color:#7070a0;padding:6px 0;">GST${pct ? ` (${pct}%)` : ''}</td><td style="text-align:right;">₹${invoice.gst}</td></tr>` : ''}
           <tr style="border-top:1px solid #2a2a3d;">
             <td style="padding-top:12px;font-weight:700;font-size:16px;">Total Paid</td>
             <td style="text-align:right;font-weight:800;font-size:18px;color:#f7b731;padding-top:12px;">₹${invoice.total}</td>

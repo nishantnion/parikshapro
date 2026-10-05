@@ -6,7 +6,7 @@ const { User, Transaction, Subscription, ContestEnrollment, Contest } = require(
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { contestsEnabled } = require('../utils/settings');
-const { gstRate, amountWithTax } = require('../utils/tax');
+const { gstRate, amountWithTax, taxOf } = require('../utils/tax');
 
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID === 'your_razorpay_key_id') {
@@ -66,10 +66,6 @@ const readMeta = (row) => {
   const raw = row && row.metadata;
   return typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
 };
-
-// Tax actually charged on a stored transaction. Read from the row, never recomputed from the current GST_RATE, so
-// old rows keep their own figure and a rate change cannot rewrite history.
-const taxOf = (t) => Math.max(0, (t.amount_with_gst == null ? t.amount : t.amount_with_gst) - t.amount);
 
 // Create a Razorpay invoice for a completed payment and return its short_url.
 // Falls back gracefully if Razorpay keys are absent (mock mode).
@@ -167,8 +163,8 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
     validTill: expiresAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     amount: transaction.amount,
     gst: taxOf(transaction),
-    gstRate: gstRate(),
-    total: transaction.amount_with_gst,
+    gstRate: Number(readMeta(transaction).gst_rate) || 0, // the rate charged on this order, not today's env
+    total: transaction.amount_with_gst ?? transaction.amount,
     paymentId,
     razorpayInvoiceUrl,
   };
@@ -210,6 +206,7 @@ router.post('/create-order', auth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid order type' });
     }
 
+    const rate = gstRate(); // stored on the order so the receipt names the rate that was charged, not today's
     const amountWithGST = amountWithTax(amount); // equals amount while the business is unregistered (GST_RATE unset)
     const invoiceNumber = `PP-${Date.now()}-${req.user.id.slice(0, 6).toUpperCase()}`;
 
@@ -231,7 +228,7 @@ router.post('/create-order', auth, async (req, res) => {
         razorpay_order_id: mockOrderId,
         amount, amount_with_gst: amountWithGST,
         type, status: 'pending',
-        metadata: { ...metadata, description },
+        metadata: { ...metadata, description, gst_rate: rate },
         invoice_number: invoiceNumber,
       });
       return res.json({
@@ -256,7 +253,7 @@ router.post('/create-order', auth, async (req, res) => {
       razorpay_order_id: order.id,
       amount, amount_with_gst: amountWithGST,
       type, status: 'pending',
-      metadata: { ...metadata, description },
+      metadata: { ...metadata, description, gst_rate: rate },
       invoice_number: invoiceNumber,
     });
 
@@ -486,7 +483,7 @@ router.get('/invoice/:id', auth, async (req, res) => {
         user: { name: user.name, email: user.email },
         amount: transaction.amount,
         gst: taxOf(transaction),
-        total: transaction.amount_with_gst,
+        total: transaction.amount_with_gst ?? transaction.amount,
         description: meta.description,
         payment_id: transaction.razorpay_payment_id,
         razorpay_invoice_url: meta.razorpay_invoice_url || null,
@@ -506,4 +503,3 @@ router.get('/plans', (req, res) => {
 module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.dailyCapFor = dailyCapFor;
-module.exports.taxOf = taxOf;
