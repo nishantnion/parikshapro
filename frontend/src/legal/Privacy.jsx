@@ -10,7 +10,11 @@ import { Reach, BusinessRows, GrievanceRows } from './parts';
 //   what goes to the AI  backend/utils/ai.js prompts + routes/exams.js (analyze), routes/misc.js (tutor)
 //   rankings            backend/routes/rankings.js (maskName, rank_hidden)
 //   providers           DEPLOYMENT.md, backend/utils/email.js, utils/push.js, payments.js
-//   deletion            no account-deletion endpoint exists, so this page says "email us"
+//   deletion            Profile "Delete my account" ships in its own backend+frontend PR; if that PR is
+//                       not merged yet, this page promises a button that does not exist: check before release
+//   mentor requests     backend/routes/mentors.js (message 10-500 chars; admin list shows name + email)
+//   question reports    backend/routes/olympiad.js (reason + note up to 500 chars), olympiad papers only
+//   tutor               backend/routes/misc.js (messages.slice(-10)) + utils/ai.js chatWithTutor (userContext)
 const sections = [
   {
     id: 'who', title: 'Who we are',
@@ -43,6 +47,9 @@ const sections = [
           <li>The papers you generate and take, every answer you give, your score, time taken, and the topics you got right or wrong.</li>
           <li>If you take an olympiad practice paper, the class (6 to 10) you choose.</li>
           <li>Forum posts and replies you write, and the notifications we send you.</li>
+          <li>If the mentor feature is available, a mentor request: the message you write (10 to 500 characters), together with your name and email address. The founder reads it and answers; any introduction to a third-party mentor is arranged by the founder outside the app. Write only what you are happy for the founder and a mentor to read.</li>
+          <li>If you report a question on an olympiad practice paper: the reason you choose and an optional note of up to 500 characters, linked to that question and your attempt.</li>
+          <li>If contests are available, your contest enrolment and result.</li>
           <li>Study notes or tutor questions you request. Tutor chat messages are sent to an AI service to get a reply (see below) and we do not keep a copy of the conversation.</li>
         </ul>
         <h3>On your phone</h3>
@@ -83,10 +90,10 @@ const sections = [
           <li><strong>To generate a paper:</strong> the exam name, section, difficulty, marking scheme and language, and, if you have taken tests before, the names of up to five topics you got wrong recently. No name, email or account detail.</li>
           <li><strong>For the AI analysis of a test:</strong> the exam name, how many answers were correct, wrong and skipped, and the topic names you got right and wrong. No name or email.</li>
           <li><strong>For study notes:</strong> the topic and the exam name.</li>
-          <li><strong>For the AI tutor:</strong> the last few messages you typed, the exam you are preparing for, your name, your plan type and the number of tests you have started. Please do not type personal details such as phone numbers or addresses into the tutor.</li>
+          <li><strong>For the AI tutor:</strong> up to the last 10 messages of the conversation, including the AI&rsquo;s own earlier replies, the exam you are preparing for, your name, your plan type and the number of tests you have started. Please do not type personal details such as phone numbers or addresses into the tutor.</li>
           <li><strong>To translate a paper to Hindi (when enabled):</strong> the question text.</li>
         </ul>
-        <p>These providers process the text to give us a reply under their own terms and privacy policies. We do not use your data to advertise, and we do not sell it.</p>
+        <p>This text is processed by Google (Gemini) and Anthropic (Claude), and it may be reviewed by them under their own terms and privacy policies. Your email address is never sent to them. We do not use your data to advertise, and we do not sell it.</p>
       </>
     ),
   },
@@ -96,7 +103,7 @@ const sections = [
       <ul>
         <li>On leaderboards your name is shortened to a first name and the initial of your last name, for example &ldquo;Asha K.&rdquo;.</li>
         <li>You can switch &ldquo;Hide me from leaderboards&rdquo; on in Profile, under Rankings. You still see your own rank; other students never see you in a list.</li>
-        <li>If you post in the community forum, your full name and avatar are shown with the post. Do not post anything you would not want others to read.</li>
+        <li>If you post in the community forum, your name is shown the same way (first name and the initial of your last name), with your avatar if you have set one, to signed-in users only. Do not post anything you would not want other students to read.</li>
         <li>If you refer a friend, you can see the name of the friend who joined through your code.</li>
       </ul>
     ),
@@ -124,7 +131,7 @@ const sections = [
     body: (
       <>
         <p>We keep your account and test history for as long as your account exists, so your results, analysis and rankings keep working. Payment records are kept as long as we need them for accounting, tax and dispute purposes.</p>
-        <p><strong>Deleting your account.</strong> There is no delete button in the app yet. To have your account and personal data deleted, <Reach /> and say that you want your account deleted. If you email, write from the address you registered with; we may ask you to confirm details of the account before we delete it. We will confirm once it is done. Payment records we must keep for accounting may be retained after deletion.</p>
+        <p><strong>Deleting your account.</strong> Use <em>Delete my account</em> in Profile (your password is required). If you cannot log in, <Reach /> and say that you want your account deleted. If you email, write from the address you registered with; we may ask you to confirm details of the account first. Payment records we must keep for accounting and tax are retained after deletion, without the details that identify you where we can remove them.</p>
         <p>You can change your name, target exam and ranking settings yourself in Profile. For anything else you want corrected, contact us the same way.</p>
       </>
     ),
@@ -134,7 +141,7 @@ const sections = [
     body: (
       <>
         <p>Many {B.brand} students are in school, and the olympiad papers are meant for classes 6 to 10. If you are under 18, please use {B.brand} with the knowledge of a parent or guardian.</p>
-        <p>A parent or guardian can ask us to see, correct or delete a child&rsquo;s account by contacting us (<Reach />). Hide yourself from leaderboards in Profile if you prefer not to appear in rankings.</p>
+        <p>A parent or guardian can ask us to see or correct a child&rsquo;s account, and can ask us to delete it at any time, by contacting us (<Reach />). Hide yourself from leaderboards in Profile if you prefer not to appear in rankings.</p>
       </>
     ),
   },
