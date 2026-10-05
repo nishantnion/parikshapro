@@ -667,15 +667,20 @@ adminRouter.post('/notifications/broadcast', superadminAuth, adminWriteLimiter, 
     // N*devices FCM calls concurrently against a 5-connection pool, which at
     // any real user count exhausts it and times out mid-broadcast.
     await Notification.bulkCreate(ids.map(id => ({ user_id: id, type, title, body })));
+    // The in-app rows above are already committed, so a push problem (e.g. device_tokens missing on a DB_SYNC=none
+    // database) must not turn into a 500: the admin would retry and every user would get the notification again.
+    let push_skipped = false;
     if (ids.length) {
-      const devices = await DeviceToken.findAll({ where: { user_id: ids }, attributes: ['token'] });
-      if (devices.length) {
-        sendPush({ tokens: devices.map(d => d.token), title, body, data: { type } })
-          .catch(err => console.error('[broadcast] push failed:', err.message));
-      }
+      try {
+        const devices = await DeviceToken.findAll({ where: { user_id: ids }, attributes: ['token'] });
+        if (devices.length) {
+          sendPush({ tokens: devices.map(d => d.token), title, body, data: { type } })
+            .catch(err => console.error('[broadcast] push failed:', err.message));
+        }
+      } catch (err) { push_skipped = true; console.error('[broadcast] device token lookup failed, push skipped:', err.parent?.code || err.name); }
     }
     await audit(req, { action: 'broadcast.send', target_type: 'broadcast', before: {}, after: { type, plan: user_filter?.plan || 'all', title_len: title.length, body_len: body.length, recipients: users.length } });   // lengths and audience, never the text
-    res.json({ sent: users.length });
+    res.json({ sent: users.length, ...(push_skipped ? { push_skipped: true } : {}) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
