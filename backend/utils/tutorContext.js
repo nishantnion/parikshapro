@@ -6,14 +6,14 @@ const MAX_MESSAGES = 10, MAX_CONTENT = 4000, ROLES = new Set(['user', 'assistant
 
 const buildTutorContext = (user) => ({ plan: String(user?.plan_type ?? 'free').slice(0, 20), total_tests: Number(user?.total_tests) || 0 });
 
-// Returns { messages } (last MAX_MESSAGES, role/content only) or { error }.
+// Returns { messages } (last MAX_MESSAGES, role/content only, each content cut to MAX_CONTENT) or { error } for bad roles / non-string / empty content.
 const sanitizeTutorMessages = (messages) => {
   if (!Array.isArray(messages) || !messages.length) return { error: 'Messages required' };
   const out = [];
   for (const m of messages.slice(-MAX_MESSAGES)) {
     if (!m || !ROLES.has(m.role) || typeof m.content !== 'string' || !m.content.trim()) return { error: "Each message needs role 'user' or 'assistant' and non-empty text content" };
-    if (m.content.length > MAX_CONTENT) return { error: `Message too long (max ${MAX_CONTENT} characters)` };
-    out.push({ role: m.role, content: m.content });
+    // Truncate, don't reject: a rejected long message would stay in the client's history and fail every later send too.
+    out.push({ role: m.role, content: m.content.slice(0, MAX_CONTENT) });
   }
   return { messages: out };
 };

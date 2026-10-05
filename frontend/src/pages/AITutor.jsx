@@ -25,7 +25,10 @@ export default function AITutor() {
       const history = [...messages.slice(-8), userMsg];
       const r = await tutorAPI.chat(history);
       setMessages(m => [...m, { role: 'assistant', content: r.data.reply }]);
-    } catch { setMessages(m => [...m, { role: 'assistant', content: "Sorry, I'm having trouble. Please try again." }]); }
+    } catch (err) {
+      // Drop the failed user message so it is not re-sent (and re-rejected) with every later turn, and say why.
+      setMessages(m => [...m.filter(x => x !== userMsg), { role: 'assistant', content: err.response?.data?.error || "Sorry, I'm having trouble. Please try again." }]);
+    }
     setLoading(false);
   };
 
@@ -65,7 +68,7 @@ export default function AITutor() {
       </div>
 
       <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10 }}>
-        <input className="input" style={{ flex: 1 }} placeholder="Ask anything..." value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} />
+        <input className="input" style={{ flex: 1 }} placeholder="Ask anything..." maxLength={4000} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()} />
         <button className="btn btn-primary" onClick={send} disabled={loading || !input.trim()}>Send <Send size={14} /></button>
       </div>
     </div>

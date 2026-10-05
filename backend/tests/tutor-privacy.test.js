@@ -32,12 +32,13 @@ test('sanitizeTutorMessages keeps only the last 10 and only role/content', () =>
   assert.deepStrictEqual(Object.keys(messages[0]).sort(), ['content', 'role']);
 });
 
-test('sanitizeTutorMessages rejects bad shapes, roles and over-long content', () => {
+test('sanitizeTutorMessages rejects bad shapes and roles, and truncates over-long content', () => {
   for (const bad of [undefined, null, 'hi', {}, [], [null], [{ role: 'system', content: 'x' }], [{ role: 'user' }], [{ role: 'user', content: 5 }], [{ role: 'user', content: '   ' }], [{ content: 'x' }]]) {
     assert.ok(sanitizeTutorMessages(bad).error, JSON.stringify(bad));
   }
-  assert.ok(sanitizeTutorMessages([{ role: 'user', content: 'x'.repeat(MAX_CONTENT + 1) }]).error);
-  assert.ok(!sanitizeTutorMessages([{ role: 'user', content: 'x'.repeat(MAX_CONTENT) }]).error);
+  const long = sanitizeTutorMessages([{ role: 'user', content: 'x'.repeat(MAX_CONTENT + 1000) }]);
+  assert.ifError(long.error);
+  assert.strictEqual(long.messages[0].content.length, MAX_CONTENT);
   // An old bad message outside the 10-message window is dropped, not validated.
   assert.ok(!sanitizeTutorMessages([{ role: 'bogus' }, ...Array.from({ length: 10 }, () => ({ role: 'user', content: 'ok' }))]).error);
 });
