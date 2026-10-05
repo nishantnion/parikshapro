@@ -14,7 +14,7 @@ import { Reach, BusinessRows, GrievanceRows } from './parts';
 //                       not merged yet, this page promises a button that does not exist: check before release
 //   mentor requests     backend/routes/mentors.js (message 10-500 chars; admin list shows name + email)
 //   question reports    backend/routes/olympiad.js (reason + note up to 500 chars), olympiad papers only
-//   tutor               backend/routes/misc.js (messages.slice(-10)) + utils/ai.js chatWithTutor (userContext)
+//   tutor               backend/routes/misc.js (messages.slice(-10)) + utils/ai.js chatWithTutor (userContext: plan, total_tests only, per fix/privacy-forum-names-tutor-context)
 const sections = [
   {
     id: 'who', title: 'Who we are',
@@ -90,10 +90,10 @@ const sections = [
           <li><strong>To generate a paper:</strong> the exam name, section, difficulty, marking scheme and language, and, if you have taken tests before, the names of up to five topics you got wrong recently. No name, email or account detail.</li>
           <li><strong>For the AI analysis of a test:</strong> the exam name, how many answers were correct, wrong and skipped, and the topic names you got right and wrong. No name or email.</li>
           <li><strong>For study notes:</strong> the topic and the exam name.</li>
-          <li><strong>For the AI tutor:</strong> up to the last 10 messages of the conversation, including the AI&rsquo;s own earlier replies, the exam you are preparing for, your name, your plan type and the number of tests you have started. Please do not type personal details such as phone numbers or addresses into the tutor.</li>
+          <li><strong>For the AI tutor:</strong> up to the last 10 messages of the conversation, including the AI&rsquo;s own earlier replies, the exam you are preparing for, your plan type and the number of tests you have started. Your name is not sent. Please do not type personal details such as phone numbers or addresses into the tutor.</li>
           <li><strong>To translate a paper to Hindi (when enabled):</strong> the question text.</li>
         </ul>
-        <p>This text is processed by Google (Gemini) and Anthropic (Claude), and it may be reviewed by them under their own terms and privacy policies. Your email address is never sent to them. We do not use your data to advertise, and we do not sell it.</p>
+        <p>This text is processed by Google (Gemini) and Anthropic (Claude), and it may be reviewed by them under their own terms and privacy policies. Your name and email address are not sent to them (what you type into the tutor is sent, so keep it free of personal details). We do not use your data to advertise, and we do not sell it.</p>
       </>
     ),
   },
