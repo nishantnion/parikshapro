@@ -105,7 +105,10 @@ async function standing(userId, exam, state) {
 const NAME_TOKEN = /^[\p{L}\p{M}'’-]+\.?$/u;
 
 function maskName(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  let parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  // A single token like "Ravi-Sharma" / "ravi_sharma" is first+last typed without a space: treat - and _ as the
+  // separator (each side at least 2 letters, so "a_b" is still refused) so the surname is not shown whole.
+  if (parts.length === 1) { const seg = parts[0].split(/[-_]+/).filter(Boolean); if (seg.length > 1 && seg.every(s => Array.from(s).length >= 2)) parts = seg; }
   if (!parts.length || parts.length > 6 || !parts.every(p => NAME_TOKEN.test(p))) return 'Student';
   const first = Array.from(parts[0].replace(/\.$/, '')).slice(0, 20).join('');
   if (parts.length === 1) return first;
