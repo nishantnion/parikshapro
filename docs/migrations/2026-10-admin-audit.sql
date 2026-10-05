@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS admin_audit_log (
 
 -- ── ROLLBACK ──────────────────────────────────────────────────────────────────
 -- Only while the code that writes here is NOT deployed. Once it is, dropping the table makes
--- every audited money / role / plan / credit action return 500, by design. Take the code
+-- every user PATCH (role / plan / credits / verified) return 500, by design. Take the code
 -- back out first, then:
 -- DROP TABLE admin_audit_log;
 -- Audit rows are the only record of who changed what. If the table already holds rows you want
