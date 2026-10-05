@@ -14,14 +14,28 @@ import '../styles/screens-legal.css';
 // when there are enough sections to need one.
 export default function LegalPage({ title, updated = true, wide = false, lead, sections = [], children }) {
   const navigate = useNavigate();
-  const { key } = useLocation();
+  const { key, hash } = useLocation();
 
   useEffect(() => {
     const prev = document.title;
     document.title = `${title} | ${B.brand}`;
-    window.scrollTo(0, 0);
+    // A link to /privacy#ai opens at that section. LegalPage renders its sections itself, so they
+    // are in the DOM by the time this effect runs, even though the route is lazy-loaded.
+    let id = '';
+    try { id = decodeURIComponent(hash.slice(1)); } catch { /* malformed hash: top of page */ }
+    const target = id ? document.getElementById(id) : null;
+    if (target) target.scrollIntoView(); else window.scrollTo(0, 0);
     return () => { document.title = prev; };
-  }, [title]);
+  }, [title, hash]);
+
+  // A table-of-contents tap scrolls without touching history, so Back still leaves the page
+  // instead of stepping through every section the reader jumped to.
+  const jump = (e, id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    e.preventDefault();
+    el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  };
 
   // A direct load (shared link, crawler, a fresh WebView) has no history to go back to.
   const back = () => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
@@ -44,7 +58,7 @@ export default function LegalPage({ title, updated = true, wide = false, lead, s
           {sections.length >= 5 && (
             <nav className="lg-toc" aria-label="On this page">
               <div className="lg-toc-title">On this page</div>
-              <ol>{sections.map(s => <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>)}</ol>
+              <ol>{sections.map(s => <li key={s.id}><a href={`#${s.id}`} onClick={e => jump(e, s.id)}>{s.title}</a></li>)}</ol>
             </nav>
           )}
 

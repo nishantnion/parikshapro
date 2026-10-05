@@ -51,8 +51,8 @@
 .lg-kv > div:last-child { border-bottom: none; }
 .lg-kv dt { font-size: var(--f-cap); font-weight: var(--w-semi); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-3); }
 .lg-kv dd { color: var(--ink); }
-.lg-kv a { display: inline-block; min-height: 24px; color: var(--blue); }
-.lg-kv.big a { padding: var(--s2) 0; font-weight: var(--w-semi); }
+.lg-kv a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--blue); }
+.lg-kv.big a { font-weight: var(--w-semi); }
 
 .lg-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s4); }
 .lg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--s5); border-radius: var(--rad); border: 1px solid transparent; font: inherit; font-weight: var(--w-semi); text-decoration: none; cursor: pointer; background: var(--blue); color: var(--blue-ink); -webkit-tap-highlight-color: transparent; }
