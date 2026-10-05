@@ -8,6 +8,7 @@ const {
   UserBadge, Referral, Subscription, Transaction, DeviceToken
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
+const { sanitizeTutorMessages } = require('../utils/tutorContext');
 const { examName: catalogueName } = require('../config/examCatalogue');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
@@ -452,14 +453,11 @@ const tutorRouter = require('express').Router();
 
 tutorRouter.post('/chat', auth, async (req, res) => {
   try {
-    const { messages } = req.body;
-    if (!messages?.length) return res.status(400).json({ error: 'Messages required' });
+    const { messages, error } = sanitizeTutorMessages(req.body.messages);
+    if (error) return res.status(400).json({ error });
     const examName = catalogueName((req.user.target_exams || [])[0]) || 'competitive exams';
-    const reply = await chatWithTutor({
-      messages: messages.slice(-10),
-      examName,
-      userContext: { name: req.user.name, plan: req.user.plan_type, total_tests: req.user.total_tests },
-    });
+    // No name/email/phone to the AI provider — see utils/tutorContext.js.
+    const reply = await chatWithTutor({ messages, examName, userContext: { plan: req.user.plan_type, total_tests: req.user.total_tests } });
     res.json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
