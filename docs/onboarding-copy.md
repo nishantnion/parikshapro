@@ -61,8 +61,8 @@ several things in it have since been fixed — where that matters it is noted.
 
 | Fact | Where |
 |---|---|
-| Plans: Starter ₹9/5 tests/30d, Monthly ₹49/20/30d, Semester ₹59/15/60d, Annual ₹299/100/365d, Elite ₹499/9999/365d. No GST is charged (not GST-registered yet): the listed price is the price paid. | `backend/routes/payments.js:25-33` |
-| **Nothing is purchasable.** Razorpay live keys are deliberately deferred; with no keys and `ALLOW_MOCK_PAYMENTS` off, `/payments/create-order` returns 503 "Payments are temporarily unavailable". | `backend/routes/payments.js:23`, `:189-192` |
+| Plans: Starter ₹9/5 tests/30d, Monthly ₹49/20/30d, Semester ₹59/15/60d, Annual ₹299/100/365d, Elite ₹499/9999/365d. No GST is charged (not GST-registered yet): the listed price is the price paid. | `backend/routes/payments.js:33-39`, GST in `backend/utils/tax.js` |
+| **Nothing is purchasable.** Razorpay live keys are deliberately deferred; with no keys and `ALLOW_MOCK_PAYMENTS` off, `/payments/create-order` returns 503 "Payments are temporarily unavailable". | `backend/routes/payments.js:26`, `:218-221` |
 | The Billing page still lists "Leaderboard & rank comparison" (monthly), "Contest entries (5 free)" (annual), "1-on-1 doubt support" and "Unlimited contest entries" (elite). None of these exist. | `frontend/src/pages/index.jsx:1236,1261,1276,1275` |
 | Contests can be listed and paid for, but **cannot be played** — no endpoint hands an enrolled candidate a contest paper; `contests.generated_exam_id` is never written; the leaderboard is permanently empty. | `backend/routes/misc.js:103-155`; no counterpart in `backend/routes/exams.js` |
 
@@ -361,7 +361,7 @@ Do not put any of these in the screens above. Each is one build away.
 | "See where you stand against other aspirants" | A real ranking. Today `national_avg` / `better_than_percent` are averages over every attempt in the table, defaulting to 55/50 with no data (`exams.js:435-445`). Needs both a cohort and a defensible method. |
 | "Weekly All-India contests, live leaderboard" | An endpoint that hands an enrolled candidate the contest paper and writes `score` / `rank` back to `contest_enrollments`. None exists. Until then the Contests nav item is a page that takes ₹11 and returns nothing. |
 | "Questions in Hindi and English" | Flip `MULTI_LANGUAGE` to `true` in `frontend/src/config.js`. The generator and the on-demand translator both work (`utils/ai.js:263-297`, `exams.js:466-516`) — only the controls are hidden. This is the cheapest true claim on this list. |
-| "5 mock tests for ₹9" | Live Razorpay keys. `/payments/create-order` returns 503 without them (`payments.js:189-192`). |
+| "5 mock tests for ₹9" | Live Razorpay keys. `/payments/create-order` returns 503 without them (`payments.js:218-221`). |
 | "Practise previous years' questions" | A PYQ source. `StudyNote.type` already has a `'pyq'` value and nothing ever writes it. |
 | "1-on-1 doubt support" | A human being. Currently promised on the Elite card. |
 | "Solutions checked by experts" | A review pass over generated papers, and someone to do it. |
