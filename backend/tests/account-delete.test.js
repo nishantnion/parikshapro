@@ -155,7 +155,11 @@ test('correct password: anonymised, data deleted, payments kept without personal
   await M.DeviceToken.create({ user_id: a.id, token: 'fcm-token-a', platform: 'android' });
   const mentor = await M.Mentor.create({ name: 'Mentor' });
   await M.MentorRequest.create({ user_id: a.id, mentor_id: mentor.id, message: 'hello, my school is ...', pending_key: `${a.id}:${mentor.id}` });
-  await M.QuestionFlag.create({ bank_question_id: ea.g.id, user_id: a.id, attempt_id: ea.a.id, reason: 'wrong_answer', note: 'my note' });
+  // A question both A and B answered and flagged: 2 counting flags. A's goes, B's stays -> flag_count 1.
+  const q = await M.QuestionBank.create({ series_id: 'imo', class_level: 5, section_name: 'Maths', question: 'q?', correct: 'A', content_hash: crypto.randomUUID(), review_status: 'approved', flag_count: 2 });
+  await M.ExamAttempt.update({ answers: [{ bankId: q.id, answered: true }] }, { where: { id: [ea.a.id, eb.a.id] } });
+  await M.QuestionFlag.create({ bank_question_id: q.id, user_id: a.id, attempt_id: ea.a.id, reason: 'wrong_answer', note: 'my note' });
+  await M.QuestionFlag.create({ bank_question_id: q.id, user_id: b.id, attempt_id: eb.a.id, reason: 'wrong_answer' });
   await M.UserBadge.create({ user_id: a.id, badge_type: 'helper' });
   await M.Referral.create({ referrer_id: a.id, referee_id: b.id });
   await M.UsageCounter.create({ scope: a.id, metric: 'ai_requests', day: '2026-10-05', count: 2 });
@@ -203,6 +207,9 @@ test('correct password: anonymised, data deleted, payments kept without personal
   assert.strictEqual(pB2.upvotes, 0);
   assert.strictEqual(rB2b.upvotes, 0);
   assert.strictEqual((await M.ForumPost.findByPk(pB3.id)).downvotes, 1, 'A\'s downvote came off');
+  const q2 = await M.QuestionBank.findByPk(q.id);
+  assert.strictEqual(q2.flag_count, 1, 'recounted without A\'s flag');
+  assert.strictEqual(q2.review_status, 'approved');
 
   // Payments kept, detached.
   const tx2 = await M.Transaction.findByPk(tx.id);

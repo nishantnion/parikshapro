@@ -38,6 +38,7 @@ const { authAllowDeleted, isDeleted, deletedEmailFor } = require('../middleware/
 const { deleteAccountUserLimiter, deleteAccountIpLimiter } = require('../middleware/limiters');
 const { sendMail } = require('../utils/email');
 const { clearRankingCache } = require('./rankings');
+const { settleFlags } = require('./olympiad');
 
 const BCRYPT_ROUNDS = Number(process.env.BCRYPT_ROUNDS) || 10;
 // A password-less row (none can be created through the API today; only a hand-inserted one) is
@@ -76,12 +77,14 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
     const oldEmail = row.email;
     const scrambled = await bcrypt.hash(uuidv4() + uuidv4(), BCRYPT_ROUNDS);
 
+    let flaggedBank = []; // question_bank ids the user had flagged, recounted after commit
     const run = () => M.sequelize.transaction(async (transaction) => {
       const t = { transaction };
       const u = await M.User.findByPk(uid, { ...t, lock: transaction.LOCK.UPDATE, attributes: ['id', 'email'] });
       if (!u || isDeleted(u)) return true; // a concurrent double-tap already did it
 
       // Exams. Flags first: they point at the attempts.
+      flaggedBank = ((await optional(M.QuestionFlag.findAll({ where: { user_id: uid }, attributes: ['bank_question_id'], raw: true, ...t }))) || []).map(f => f.bank_question_id);
       await optional(M.QuestionFlag.destroy({ where: { user_id: uid }, ...t }));
       await M.ContestEnrollment.destroy({ where: { user_id: uid }, ...t });
       await M.ExamAttempt.destroy({ where: { user_id: uid }, ...t });
@@ -147,6 +150,10 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
     }
 
     clearRankingCache(); // their attempts are gone; the cached top lists must not show them for another minute
+    // question_bank.flag_count means "counting open flags"; theirs are gone, so recount with the same
+    // helper the flag routes use. After commit (it reads outside this transaction), best-effort: the
+    // next flag or admin action on that question recounts anyway.
+    if (!already) for (const id of new Set(flaggedBank)) await settleFlags(id).catch(() => console.error(`[account] flag recount failed for question ${id}`));
     if (!already) {
       console.log(`[account] deleted user ${uid}`);
       sendMail({
