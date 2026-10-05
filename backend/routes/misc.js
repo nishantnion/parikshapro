@@ -309,11 +309,12 @@ const decrementFloored = async (instance, field) => {
 // full names and avatar URLs), names go out as "First L." via the rankings maskName, and avatars are not
 // sent at all (no screen shows one). Field names are unchanged: post.User.name / reply.User.name. A signed-in
 // student still sees their own full name on their own posts and replies.
-const forumAuthor = (u, authorId, viewerId) => (u ? { name: authorId === viewerId ? u.name : maskName(u.name) } : u);
+// The author's account id is not sent either: `is_you` says whether the reader wrote it (nothing in the UI needs the id).
+const forumAuthor = (u, authorId, viewerId) => ({ name: !u ? 'Student' : authorId === viewerId ? u.name : maskName(u.name) });
+const forumItemView = ({ user_id, ...rest }, viewerId) => ({ ...rest, User: forumAuthor(rest.User, user_id, viewerId), is_you: user_id === viewerId });
 const forumPostView = (post, viewerId) => {
-  const j = post.toJSON();
-  j.User = forumAuthor(j.User, j.user_id, viewerId);
-  if (Array.isArray(j.ForumReplies)) j.ForumReplies = j.ForumReplies.map(r => ({ ...r, User: forumAuthor(r.User, r.user_id, viewerId) }));
+  const j = forumItemView(post.toJSON(), viewerId);
+  if (Array.isArray(j.ForumReplies)) j.ForumReplies = j.ForumReplies.map(r => forumItemView(r, viewerId));
   return j;
 };
 
@@ -323,12 +324,14 @@ const forumOpen = (post, user) => post.status === 'active' || isAdmin(user);
 
 forumRouter.get('/posts', auth, async (req, res) => {
   try {
-    const { exam_id, page = 1, limit = 20, sort = 'latest' } = req.query;
+    const { exam_id, sort = 'latest' } = req.query;
+    // limit 1..50, page >= 1 — a NaN or 100000 used to reach the query as-is.
+    const lim = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), 50), pg = Math.min(Math.max(parseInt(req.query.page) || 1, 1), 10000);
     const where = { status: 'active' };
     if (exam_id) where.exam_category_id = exam_id;
     const order = sort === 'popular' ? [['upvotes', 'DESC']] : [['is_pinned', 'DESC'], ['created_at', 'DESC']];
     const posts = await ForumPost.findAndCountAll({
-      where, order, limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
+      where, order, limit: lim, offset: (pg - 1) * lim,
       include: [{ model: User, attributes: ['name'] }],
     });
     res.json({ posts: posts.rows.map(p => forumPostView(p, req.user.id)), total: posts.count });

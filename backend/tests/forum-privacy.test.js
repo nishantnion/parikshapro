@@ -57,14 +57,18 @@ test('post detail masks every reply author for a non-owner (and email-shaped nam
   const names = p.ForumReplies.map(x => x.User.name).sort();
   assert.deepStrictEqual(names, ['Asha V.', 'Ravi S.', 'Student']);
   assert.ok(!/Verma|Kumar|Singh|kid@|avatar|cdn\.example|@example/.test(r.text));
+  // No account ids of other students in the payload; the reader only learns whether an item is theirs.
+  assert.ok(!r.text.includes(asha.u.id) && !r.text.includes(ravi.u.id) && !r.text.includes(kid.u.id));
+  assert.ok(!('user_id' in p) && p.ForumReplies.every(x => !('user_id' in x) && x.is_you === false) && p.is_you === false);
 });
 
 test('a student sees their own full name on their own post and replies, others stay masked', async () => {
   const { post: p } = JSON.parse((await get(`/posts/${post.id}`, asha.token)).text);
   assert.strictEqual(p.User.name, 'Asha Verma');
-  const byUser = Object.fromEntries(p.ForumReplies.map(x => [x.user_id, x.User.name]));
-  assert.strictEqual(byUser[asha.u.id], 'Asha Verma');
-  assert.strictEqual(byUser[ravi.u.id], 'Ravi S.');
+  assert.strictEqual(p.is_you, true);
+  const mine = p.ForumReplies.filter(x => x.is_you);
+  assert.deepStrictEqual(mine.map(x => x.User.name), ['Asha Verma']);
+  assert.ok(p.ForumReplies.some(x => x.User.name === 'Ravi S.' && x.is_you === false));
   const list = JSON.parse((await get('/posts', asha.token)).text);
   assert.strictEqual(list.posts[0].User.name, 'Asha Verma');
 });
@@ -112,4 +116,29 @@ test('reply and both vote endpoints are 404 on a removed/flagged post (and its r
   // active still works
   assert.strictEqual(await send(`/posts/${post.id}/vote`, meera.token, { vote: 'up' }), 200);
   assert.strictEqual(await send(`/posts/${post.id}/reply`, meera.token, { body: 'fine' }), 201);
+});
+
+test('an author whose account is gone shows as "Student", not null', async () => {
+  const ghost = await mk('Ghost Person');
+  const p = await M.ForumPost.create({ user_id: ghost.u.id, title: 'Orphaned', body: 'x' });
+  await M.ForumReply.create({ post_id: p.id, user_id: ghost.u.id, body: 'orphan reply' });
+  await M.sequelize.query('PRAGMA foreign_keys = OFF'); await ghost.u.destroy();
+  const d = JSON.parse((await get(`/posts/${p.id}`, meera.token)).text).post;
+  assert.deepStrictEqual(d.User, { name: 'Student' });
+  assert.deepStrictEqual(d.ForumReplies[0].User, { name: 'Student' });
+  const list = JSON.parse((await get('/posts', meera.token)).text).posts;
+  assert.deepStrictEqual(list.find(x => x.id === p.id).User, { name: 'Student' });
+});
+
+test('GET /posts clamps limit to 1..50 and survives junk paging', async () => {
+  for (let i = 0; i < 52; i++) await M.ForumPost.create({ user_id: asha.u.id, title: `bulk ${i}`, body: 'x' });
+  const n = async (q) => { const r = await get(`/posts${q}`, meera.token); assert.strictEqual(r.status, 200, q); return JSON.parse(r.text).posts.length; };
+  assert.strictEqual(await n('?limit=1000'), 50);
+  assert.strictEqual(await n('?limit=abc'), 20);
+  assert.strictEqual(await n('?limit=0'), 20);
+  assert.strictEqual(await n('?limit=-5'), 1);
+  assert.strictEqual(await n('?limit=3'), 3);
+  assert.strictEqual(await n('?page=abc&limit=2'), 2);
+  assert.strictEqual(await n('?page=-3&limit=2'), 2);
+  assert.strictEqual(await n('?page=2&limit=50'), 4, 'page 2 of 54 active posts at 50 per page');
 });
