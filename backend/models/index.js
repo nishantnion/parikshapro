@@ -435,6 +435,32 @@ const UsageCounter = sequelize.define('UsageCounter', {
   indexes: [{ unique: true, fields: ['scope', 'metric', 'day'] }],
 });
 
+// ── ADMIN AUDIT LOG ───────────────────────────────────────────────────────────
+// Append-only record of admin writes (docs/admin-portal.md §5). Ids and field-level before/after only, never names,
+// emails, tokens or message bodies. No updated_at (the table has none). Table: docs/migrations/2026-10-admin-audit.sql,
+// applied BEFORE this code is deployed; user PATCH fails closed without it. The hooks make an accidental update or
+// delete through the model throw; nothing in the API updates or deletes a row.
+const AdminAuditLog = sequelize.define('AdminAuditLog', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  actor_id: { type: DataTypes.UUID, allowNull: false },
+  actor_role: { type: DataTypes.STRING(20), allowNull: false },
+  action: { type: DataTypes.STRING(48), allowNull: false },
+  target_type: { type: DataTypes.STRING(32), allowNull: false },
+  target_id: { type: DataTypes.STRING(64), defaultValue: null },
+  changes: { type: DataTypes.JSON, defaultValue: null },
+  reason: { type: DataTypes.STRING(255), defaultValue: null },
+  created_at: { type: DataTypes.DATE(3), allowNull: false, defaultValue: DataTypes.NOW },
+}, {
+  tableName: 'admin_audit_log',
+  updatedAt: false,
+  indexes: [
+    { name: 'ix_audit_created', fields: ['created_at'] },
+    { name: 'ix_audit_actor', fields: ['actor_id', 'created_at'] },
+    { name: 'ix_audit_target', fields: ['target_type', 'target_id'] },
+  ],
+  hooks: (() => { const no = () => { throw new Error('admin_audit_log is append-only'); }; return { beforeUpdate: no, beforeSave: (r) => { if (!r.isNewRecord) no(); }, beforeDestroy: no, beforeBulkUpdate: no, beforeBulkDestroy: no }; })(),
+});
+
 module.exports = {
   sequelize, User, ExamCategory, ScheduledExam, GeneratedExam,
   ExamAttempt, Contest, ContestEnrollment, Subscription, Transaction,
@@ -443,4 +469,5 @@ module.exports = {
   AppSetting,
   DeviceToken,
   Mentor, MentorRequest,
-  QuestionBank, QuestionFlag };
+  QuestionBank, QuestionFlag,
+  AdminAuditLog };

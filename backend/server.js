@@ -242,7 +242,7 @@ const startServer = async () => {
     // it never throws, and it gives up after 5s rather than letting a wedged
     // driver hold the process before app.listen. A backend that will not start
     // is a worse outage than the one missing feature it would have warned about.
-    const checkTable = async (name, attributes = ['id']) => {
+    const checkTable = async (name, attributes = ['id'], hint) => {
       try {
         const model = require('./models')[name];
         if (!model || typeof model.findOne !== 'function') return;
@@ -253,8 +253,8 @@ const startServer = async () => {
       } catch (err) {
         console.error(
           `[schema] Table for ${name} is missing or unreadable (${err.message}).\n` +
-          '         Run one deploy with DB_SYNC=alter to create it, then set DB_SYNC=none again.\n' +
-          '         Until then exam generation will fail. See DEPLOYMENT.md, "Schema changes".'
+          (hint || '         Run one deploy with DB_SYNC=alter to create it, then set DB_SYNC=none again.\n' +
+          '         Until then exam generation will fail. See DEPLOYMENT.md, "Schema changes".')
         );
       }
     };
@@ -266,6 +266,8 @@ const startServer = async () => {
     await checkTable('ScheduledExam', ['class_level', 'paper_variant']);
     await checkTable('ExamAttempt', ['class_level', 'paper_variant']);
     await checkTable('GeneratedExam', ['source']);
+    // Admin audit log: user PATCH (role / plan / credits / verified) FAILS CLOSED without it, so those admin actions return 500.
+    await checkTable('AdminAuditLog', ['id'], '         Apply docs/migrations/2026-10-admin-audit.sql (not DB_SYNC=alter). Until then admin role / plan / credit changes return 500.');
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
     // Off by default on a sleeping test instance (ENABLE_CRON=false) so it
