@@ -146,7 +146,7 @@ parikshapro/
 ### Payments
 - 💳 Razorpay integration (UPI, cards, net banking)
 - 🧪 **Mock mode** — Works without Razorpay keys for testing
-- 🧾 GST invoices generated automatically
+- 🧾 Payment receipts emailed automatically (GST is added only once GST_RATE is set)
 
 ### Plans
 | Plan | Price | Tests | Validity |

@@ -179,7 +179,7 @@ const PLANS = {
   annual:   { tests: 100, validity_days: 365,  price: 299, name: 'Annual Pro' },
   elite:    { tests: 9999,validity_days: 365,  price: 499, name: 'All India Elite' },
 };
-const GST_RATE = 0.18;
+const GST_RATE = 0.18; // historical: now the GST_RATE env, default 0 (utils/tax.js)
 ```
 
 Free tier: `tests_remaining` defaults to **5** (`models/index.js:15`), `contest_credits` 1, and a
@@ -478,10 +478,10 @@ Terms & Conditions, Privacy Policy, Cancellation & Refunds policy, Contact Us, a
 
 ### Tax and legal
 
-- [ ] **Confirm GST registration before charging GST.** `payments.js:147` adds 18% unconditionally
+- [ ] **Confirm GST registration before charging GST.** (Done in code: checkout now adds no GST until `GST_RATE` is set, default 0. Original finding: `payments.js` added 18% unconditionally
       and the invoice email itemises it. Collecting an amount labelled GST without a GSTIN is a
       problem. **Talk to a CA** — I am not qualified to tell you what your obligation is. If you
-      are not registered, set `GST_RATE = 0` and quote tax-inclusive prices
+      are not registered, keep `GST_RATE` unset and quote tax-inclusive prices)
 - [ ] Invoice numbering (`PP-<timestamp>-<userid>`, `payments.js:148`) is not sequential. Check
       whether that satisfies your obligations once registered
 
