@@ -29,11 +29,16 @@ export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [open, setOpen] = useState(false);
+  const [openAt, setOpenAt] = useState(null);   // drawer is open only for the path it was opened on, so any route change closes it
+  const open = openAt === pathname;
+  const setOpen = v => setOpenAt((typeof v === 'function' ? v(open) : v) ? pathname : null);
   const [health, setHealth] = useState(null);   // null = loading, false = unreachable
 
   // app_env is the same non-secret label the old Overview already showed. One call here, shared with the dashboard.
   useEffect(() => { systemAPI.health().then(r => setHealth(r.data)).catch(() => setHealth(false)); }, []);
+
+  // Escape closes the drawer.
+  useEffect(() => { if (!open) return; const k = e => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
 
   const cur = ITEMS.find(i => (i.end ? pathname === i.to : pathname.startsWith(i.to)));
   const env = health && health.app_env;

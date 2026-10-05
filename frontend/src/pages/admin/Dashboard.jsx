@@ -9,7 +9,7 @@ import { adminAPI } from '../../api';
 const errMsg = (e) => e.response?.data?.error || e.message || 'Request failed';
 
 function Unavailable({ what, error }) {
-  return <div className="card"><div className="bold mb-4">{what} unavailable</div><div className="text-muted text-sm">{error}</div></div>;
+  return <div className="card"><div className="bold mb-4">{what} unavailable</div><div className="text-muted text-sm">{error}</div><button className="btn btn-secondary btn-sm mt-12" onClick={() => window.location.reload()}>Retry</button></div>;
 }
 
 export default function AdminDashboard() {
@@ -54,7 +54,7 @@ export default function AdminDashboard() {
         {dataErr ? <Unavailable what="Analytics" error={dataErr} /> : (
           <div className="card">
             <div className="bold mb-16">Daily signups (last 30 days)</div>
-            {!data ? <div className="loading-center" style={{ minHeight: 160, padding: 20 }}><div className="spinner" /></div> : (
+            {!data ? <div className="loading-center" style={{ minHeight: 160, padding: 20 }}><div className="spinner" /></div> : signups.length === 0 ? <div className="text-muted text-sm">No signups in the last 30 days.</div> : (
               <ResponsiveContainer width="100%" height={200}>
                 <LineChart data={signups}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />

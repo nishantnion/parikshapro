@@ -3,8 +3,7 @@
 .adm { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--ink); }
 .adm-top { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 16px; background: var(--card); border-bottom: 1px solid var(--line); flex-shrink: 0; z-index: 60; }
 .adm-menu { display: none; background: none; border: none; color: var(--ink); padding: 8px; cursor: pointer; border-radius: var(--rad); }
-.adm-brand { font-weight: 700; font-size: 17px; letter-spacing: -0.2px; white-space: nowrap; }
-.adm-brand span { color: var(--blue); }
+.adm-brand { font-weight: 700; font-size: 17px; letter-spacing: -0.2px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .adm-grow { flex: 1; }
 .adm-user { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); min-width: 0; }
 .adm-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
@@ -24,7 +23,11 @@
   .adm-menu { display: inline-flex; }
   .adm-top { padding: 6px 10px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); gap: 8px; }
   .adm-user-name, .adm-hide-sm { display: none; }
+  .adm-top .btn, .adm-top .badge { flex-shrink: 0; }
   .adm-side { position: absolute; top: 0; bottom: 0; left: 0; width: min(82vw, 280px); z-index: 70; transform: translateX(-100%); transition: transform .22s ease; }
   .adm-side.open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,.25); }
   .adm-scrim.open { display: block; position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 65; }
 }
+
+/* Phones: the role badge goes (it is in the drawer-less topbar only for context) so Log out can never be pushed off screen. */
+@media (max-width: 600px) { .adm-user { display: none; } }
