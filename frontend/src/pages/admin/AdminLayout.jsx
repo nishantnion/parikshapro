@@ -38,7 +38,7 @@ export default function AdminLayout() {
   useEffect(() => { systemAPI.health().then(r => setHealth(r.data)).catch(() => setHealth(false)); }, []);
 
   // Escape closes the drawer.
-  useEffect(() => { if (!open) return; const k = e => { if (e.key === 'Escape') setOpen(false); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
+  useEffect(() => { if (!open) return; const k = e => { if (e.key === 'Escape') setOpenAt(null); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
 
   const cur = ITEMS.find(i => (i.end ? pathname === i.to : pathname.startsWith(i.to)));
   const env = health && health.app_env;
