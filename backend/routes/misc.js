@@ -5,7 +5,7 @@ const { auth, adminAuth, superadminAuth, optionalAuth, notDeleted, isDeleted } =
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
-  UserBadge, Referral, Subscription, Transaction, DeviceToken
+  UserBadge, Referral, Subscription, Transaction, DeviceToken, AdminAuditLog
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { sanitizeTutorMessages } = require('../utils/tutorContext');
@@ -14,7 +14,7 @@ const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
@@ -778,6 +778,31 @@ adminRouter.put('/forum/posts/:id', adminAuth, [
     await audit(req, { action: 'forum.moderate', target_type: 'forum_post', target_id: post.id, before, after: post.get({ clone: true }) });
     res.json({ post });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Read-only audit log, newest first. A plain admin sees only their own entries, a superadmin sees all (spec §5). No write route exists.
+adminRouter.get('/audit', adminAuth, adminReadLimiter, [
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(),
+  query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 100 }).toInt(),
+  query('actor_id').optional().isString().bail().isUUID(),
+  query('action').optional().isString().bail().isLength({ max: 48 }).matches(/^[a-z_]+\.[a-z_]+$/),
+  query('target_type').optional().isString().bail().matches(/^[a-z_]{1,32}$/),
+  query('target_id').optional().isString().bail().isLength({ min: 1, max: 64 }).matches(/^[A-Za-z0-9_.:-]+$/),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
+  try {
+    const { page = 1, limit = 20, actor_id, action, target_type, target_id } = req.query;
+    const where = {};
+    if (req.user.role !== 'superadmin') { // own rows only; asking for someone else's is an empty list, not an error that confirms they exist
+      if (actor_id && actor_id.toLowerCase() !== String(req.user.id).toLowerCase()) return res.json({ entries: [], total: 0, page, limit });
+      where.actor_id = req.user.id;
+    } else if (actor_id) where.actor_id = actor_id;
+    if (action) where.action = action;
+    if (target_type) where.target_type = target_type;
+    if (target_id) where.target_id = target_id;
+    const r = await AdminAuditLog.findAndCountAll({ where, order: [['created_at', 'DESC'], ['id', 'DESC']], limit, offset: (page - 1) * limit });
+    res.json({ entries: r.rows, total: r.count, page, limit });
+  } catch (err) { aFail(res)(err); }
 });
 
 module.exports = { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter };
