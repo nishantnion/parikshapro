@@ -71,4 +71,13 @@ const bankAdminLimiter = mk(Number(process.env.BANK_ADMIN_RATE_LIMIT_MAX) || 120
 const olympiadSpecLimiter = mk(30, 'Too many requests');
 const flagLimiter = mk(10, 'Too many reports, slow down');
 
-module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, olympiadSpecLimiter, flagLimiter };
+// DELETE /user/account: each attempt is a bcrypt compare, i.e. a password guess against a stolen
+// access token. Both limits apply — per user so one stolen session gets a handful of guesses, per
+// IP so one machine cannot spread guesses across many stolen sessions. `reason` lets the client
+// show its own message instead of the generic 429 toast. Fixed numbers: deletion is rare, nobody
+// needs to tune this per environment.
+const deleteAccountMsg = { error: 'Too many attempts. Please wait a while and try again.', reason: 'delete_rate_limited' };
+const deleteAccountUserLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyGenerator: limiterKey, message: deleteAccountMsg });
+const deleteAccountIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, keyGenerator: (req) => ipKeyGenerator(req.ip), message: deleteAccountMsg });
+
+module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };

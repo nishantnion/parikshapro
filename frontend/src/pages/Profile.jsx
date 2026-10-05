@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
+import DeleteAccount from '../components/DeleteAccount';
 import { useCatalogue } from '../lib/catalogue';
 import { MULTI_LANGUAGE } from '../config';
 import toast from 'react-hot-toast';
@@ -296,6 +297,7 @@ export default function Profile() {
 
           <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
+        <DeleteAccount />
       </div>
     </div>
   );

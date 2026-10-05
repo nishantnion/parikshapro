@@ -6,7 +6,7 @@ const { body, validationResult } = require('express-validator');
 const { User, Referral } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
-const { auth } = require('../middleware/auth');
+const { auth, isDeleted, DELETED_DOMAIN } = require('../middleware/auth');
 const { maskName } = require('./rankings');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
@@ -47,6 +47,8 @@ router.post('/register', [
 
   try {
     const { name, email, password, target_exams, referral_code } = req.body;
+    // The deleted-account marker (middleware/auth.js). A live account must never carry it.
+    if (String(email).toLowerCase().endsWith(DELETED_DOMAIN)) return res.status(400).json({ error: 'Use a real email address.' });
 
     const existing = await User.findOne({ where: { email } });
     if (existing) return res.status(409).json({ error: 'Email already registered' });
@@ -224,7 +226,7 @@ router.post('/refresh', async (req, res) => {
     if (!refresh_token) return res.status(401).json({ error: 'No refresh token' });
     const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findByPk(decoded.id);
-    if (!user || user.refresh_token !== refresh_token) return res.status(401).json({ error: 'Invalid refresh token' });
+    if (!user || isDeleted(user) || user.refresh_token !== refresh_token) return res.status(401).json({ error: 'Invalid refresh token' });
     const { access, refresh } = generateTokens(user);
     await user.update({ refresh_token: refresh });
     res.json({ tokens: { access, refresh } });

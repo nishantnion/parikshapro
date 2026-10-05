@@ -38,7 +38,9 @@ api.interceptors.response.use(
       return Promise.reject(err);
     }
 
-    if (err.response?.status === 401 && !original._retry) {
+    // A 401 that carries a `reason` is an answer, not an expired session (a wrong password on
+    // account deletion): refreshing and replaying it would spend a second password attempt.
+    if (err.response?.status === 401 && !original._retry && !err.response?.data?.reason) {
       original._retry = true;
       const refresh = localStorage.getItem('pp_refresh_token');
 
@@ -92,6 +94,8 @@ export const userAPI = {
   // backend, keyed by token, so re-registering the same device is harmless.
   registerDevice: token => api.post('/user/device-token', { token, platform: 'android' }),
   unregisterDevice: token => api.delete('/user/device-token', { data: { token } }),
+  // 200 { deleted, already?, retained, note } / 400 / 401 { reason: 'wrong_password' } / 403 { reason: 'not_student' } / 429 { reason: 'delete_rate_limited' }
+  deleteAccount: password => api.delete('/user/account', { data: { password } }),
 };
 
 // Exams
