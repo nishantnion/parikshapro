@@ -458,7 +458,9 @@ const AdminAuditLog = sequelize.define('AdminAuditLog', {
     { name: 'ix_audit_actor', fields: ['actor_id', 'created_at'] },
     { name: 'ix_audit_target', fields: ['target_type', 'target_id'] },
   ],
-  hooks: (() => { const no = () => { throw new Error('admin_audit_log is append-only'); }; return { beforeUpdate: no, beforeSave: (r) => { if (!r.isNewRecord) no(); }, beforeDestroy: no, beforeBulkUpdate: no, beforeBulkDestroy: no }; })(),
+  // Guards against accidental edits through the model. NOT a hard guarantee: { hooks: false }, raw queries and Model.increment skip hooks,
+  // so the real protection is a DB user without UPDATE/DELETE on this table.
+  hooks: (() => { const no = () => { throw new Error('admin_audit_log is append-only'); }; return { beforeUpdate: no, beforeSave: (r) => { if (!r.isNewRecord) no(); }, beforeDestroy: no, beforeBulkUpdate: no, beforeBulkDestroy: no, beforeUpsert: no, beforeBulkCreate: (_rows, o) => { if (o && o.updateOnDuplicate) no(); } }; })(),
 });
 
 module.exports = {

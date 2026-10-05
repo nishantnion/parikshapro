@@ -267,7 +267,7 @@ const startServer = async () => {
     await checkTable('ExamAttempt', ['class_level', 'paper_variant']);
     await checkTable('GeneratedExam', ['source']);
     // Admin audit log: user PATCH (role / plan / credits / verified) FAILS CLOSED without it, so those admin actions return 500.
-    await checkTable('AdminAuditLog', ['id'], '         Apply docs/migrations/2026-10-admin-audit.sql (not DB_SYNC=alter). Until then admin role / plan / credit changes return 500.');
+    await checkTable('AdminAuditLog', ['id', 'actor_id', 'actor_role', 'action', 'target_type', 'target_id', 'changes', 'reason', 'created_at'], '         Apply docs/migrations/2026-10-admin-audit.sql (not DB_SYNC=alter). Until then admin role / plan / credit changes return 500.');
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
     // Off by default on a sleeping test instance (ENABLE_CRON=false) so it

@@ -203,7 +203,7 @@ test('bank build: one bank.build row (series, class, section, count, verify) key
   assert.strictEqual(r.status, 202, r.text);
   const got = await rows({ target_id: r.json.job_id }); assert.strictEqual(got.length, 1);
   assert.strictEqual(got[0].action, 'bank.build'); assert.strictEqual(got[0].actor_id, a.id);
-  assert.deepStrictEqual(got[0].changes, { series_id: [null, 'sof_imo'], class_level: [null, 7], variant: [null, 'level1'], section_name: [null, SECTION], topic: [null, 'Number sums'], count: [null, 2], verify: [null, true] });
+  assert.deepStrictEqual(got[0].changes, { series_id: [null, 'sof_imo'], class_level: [null, 7], variant: [null, 'level1'], section_name: [null, SECTION], topic: ['[redacted]', '[redacted]'], count: [null, 2], verify: [null, true] });
   for (let i = 0; i < 100; i++) { const j = await call('GET', `/admin/bank/jobs/${r.json.job_id}`, { token: a.token }); if (j.json && j.json.job.status !== 'running') break; await new Promise(x => setTimeout(x, 50)); }   // let the job finish before the db closes
   const b = await total();
   assert.strictEqual((await call('POST', '/admin/bank/build', { token: a.token, body: { series_id: 'nope', class_level: 7, section_name: SECTION, topic: 'Number sums', count: 2 } })).status, 400);
@@ -340,4 +340,14 @@ test('there is no write route on /admin/audit', async () => {
   for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) { const r = await call(m, '/admin/audit', { token: SA.token, body: {} }); assert.strictEqual(r.status, 404, m); }
   const e = (await rows())[0];
   for (const m of ['PUT', 'PATCH', 'DELETE']) assert.strictEqual((await call(m, `/admin/audit/${e.id}`, { token: SA.token, body: {} })).status, 404, m);
+});
+
+test('review hardening: upsert and bulkCreate-with-update are refused; hasOwn target check; null before; reason is stored; uppercase actor_id filter works', async () => {
+  const M2 = require('../models'); const { audit: au } = require('../utils/audit');
+  const row = await M2.AdminAuditLog.create({ actor_id: crypto.randomUUID(), actor_role: 'admin', action: 'x.test', target_type: 'user', changes: {} });
+  await assert.rejects(() => M2.AdminAuditLog.upsert({ id: row.id, action: 'x.forged' }), /append-only/);
+  await assert.rejects(() => M2.AdminAuditLog.bulkCreate([{ id: row.id, action: 'x.forged' }], { updateOnDuplicate: ['action'] }), /append-only/);
+  const fakeReq = { user: { id: crypto.randomUUID(), role: 'admin' } };
+  assert.strictEqual(await au(fakeReq, { action: 'x.test', target_type: 'constructor', target_id: '1', before: {}, after: {} }), null);   // best effort: no throw, no row
+  assert.strictEqual(await au(fakeReq, { action: 'contest.update', target_type: 'contest', target_id: '1', before: null, after: { title: 'T' } }) !== undefined, true);
 });

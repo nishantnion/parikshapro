@@ -547,6 +547,7 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
   body('tests_remaining').optional().not().isArray().bail().isInt({ min: 0, max: 10000 }).toInt(),
   body('is_verified').optional().not().isArray().bail().isBoolean({ strict: true }).toBoolean(),
   body('role').optional().isString().isIn(['student', 'admin', 'superadmin']),
+  body('reason').optional().isString().bail().trim().isLength({ max: 255 }),   // audit trail only; never stored on the user
 ], async (req, res) => {
   if (aInvalid(req, res)) return;
   try {
@@ -575,7 +576,7 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
         // Fail closed: the audit row is inserted in THIS transaction, so if it cannot be written the change rolls back (500).
         const before = Object.fromEntries(Object.keys(changes).map(k => [k, user[k]]));
         await user.update(changes, { transaction: t, fields: Object.keys(changes) });
-        await audit(req, { action: 'role' in changes ? 'user.role' : 'plan_type' in changes ? 'user.plan' : 'user.update', target_type: 'user', target_id: user.id, before, after: changes }, { transaction: t });
+        await audit(req, { action: 'role' in changes ? 'user.role' : 'plan_type' in changes ? 'user.plan' : 'user.update', target_type: 'user', target_id: user.id, before, after: changes, reason: req.body.reason }, { transaction: t });
       }
       return { code: 200 };
     });
@@ -796,7 +797,7 @@ adminRouter.get('/audit', adminAuth, adminReadLimiter, [
     if (req.user.role !== 'superadmin') { // own rows only; asking for someone else's is an empty list, not an error that confirms they exist
       if (actor_id && actor_id.toLowerCase() !== String(req.user.id).toLowerCase()) return res.json({ entries: [], total: 0, page, limit });
       where.actor_id = req.user.id;
-    } else if (actor_id) where.actor_id = actor_id;
+    } else if (actor_id) where.actor_id = actor_id.toLowerCase();   // CHAR(36) BINARY compares case-sensitively; ids are stored lowercase
     if (action) where.action = action;
     if (target_type) where.target_type = target_type;
     if (target_id) where.target_id = target_id;

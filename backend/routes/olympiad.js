@@ -315,7 +315,7 @@ adminRouter.patch('/flags/:id', adminAuth, bankAdminLimiter, [
     // Upholding means the question really is bad: take it out of circulation now.
     if (req.body.status === 'upheld') await QuestionBank.update({ review_status: 'suspended' }, { where: { id: flag.bank_question_id, review_status: 'approved' } });
     await QuestionBank.update({ flag_count: await countingFlags(flag.bank_question_id) }, { where: { id: flag.bank_question_id } });
-    const bqAfter = await QuestionBank.findByPk(flag.bank_question_id, { attributes: ['id', 'review_status'] });
+    const bqAfter = await QuestionBank.findByPk(flag.bank_question_id, { attributes: ['id', 'review_status'] }).catch(() => null);   // audit-only read: must not turn a committed change into a 500
     await audit(req, { action: 'flag.resolve', target_type: 'flag', target_id: flag.id, before, after: { status: flag.status, question_review_status: bqAfter && bqAfter.review_status } });
     console.log(`[bank] flag ${flag.id} ${req.body.status} by ${req.user.id}`);
     res.json({ flag });

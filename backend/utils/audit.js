@@ -21,7 +21,7 @@ const FIELDS = {
   forum_post: { allow: ['status', 'is_pinned'] },
   bank_question: { allow: ['review_status', 'correct', 'verifier_ok'], mark: ['question', 'options', 'solution', 'topic'] },
   flag: { allow: ['status', 'question_review_status'] },
-  bank_build: { allow: ['series_id', 'class_level', 'variant', 'section_name', 'topic', 'count', 'verify'] },
+  bank_build: { allow: ['series_id', 'class_level', 'variant', 'section_name', 'count', 'verify'], mark: ['topic'] },
   broadcast: { allow: ['type', 'plan', 'title_len', 'body_len', 'recipients'] },       // lengths and the audience, never the text
   mentor: { allow: ['is_active', 'exams', 'languages'], mark: ['name', 'headline', 'bio', 'experience', 'photo_url'] },
   mentor_request: { allow: ['status'], mark: ['admin_note'] },                          // message_to_student is not recorded at all
@@ -44,8 +44,9 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 // { field: [before, after] } for the allow-listed fields that actually changed (compared on the raw values, so two long
 // strings that differ are still a change). Unknown target_type -> {} (stores nothing).
 const raw = (o, k) => (o[k] instanceof Date ? o[k].toISOString() : (o[k] ?? null));
-const diff = (target_type, before = {}, after = {}) => {
-  const f = FIELDS[target_type]; const out = {};
+const diff = (target_type, before, after) => {
+  before = before || {}; after = after || {};
+  const f = Object.hasOwn(FIELDS, target_type) ? FIELDS[target_type] : null; const out = {};
   if (!f) return out;
   for (const k of f.allow) if (!same(raw(before, k), raw(after, k))) out[k] = [clean(before[k]), clean(after[k])];
   for (const k of (f.mark || [])) if (!same(raw(before, k), raw(after, k))) out[k] = [REDACTED, REDACTED];
@@ -57,7 +58,7 @@ const audit = async (req, { action, target_type, target_id, before, after, reaso
   try {
     if (!req || !req.user || !req.user.id) throw new Error('no actor');
     if (typeof action !== 'string' || !/^[a-z_]+\.[a-z_]+$/.test(action) || action.length > 48) throw new Error('bad action');
-    if (!FIELDS[target_type]) throw new Error('unknown target_type');
+    if (!Object.hasOwn(FIELDS, target_type)) throw new Error('unknown target_type');
     const changes = diff(target_type, before, after);
     // Best effort: a write that changed nothing is not worth a row. Strict always writes, so a change to a field that was
     // never added to FIELDS still leaves a trace instead of silently going unaudited.
