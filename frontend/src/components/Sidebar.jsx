@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
+import { IS_NATIVE } from '../config';
 
 const NAV = [
   { label: 'Main', items: [
@@ -17,7 +18,7 @@ const NAV = [
   ]},
   { label: 'Account', items: [
     { path: '/notifications', icon: '🔔', label: 'Notifications', badge: true },
-    { path: '/billing', icon: '💳', label: 'Billing' },
+    ...(IS_NATIVE ? [] : [{ path: '/billing', icon: '💳', label: 'Billing' }]),
     { path: '/profile', icon: '👤', label: 'Profile' },
   ]},
 ];

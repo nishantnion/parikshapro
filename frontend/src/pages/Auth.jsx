@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
 import { authAPI } from '../api';
 import { examLabel } from './shared';
 import ExamSelect from '../components/ExamSelect';
+import LegalLinks from '../legal/LegalLinks';
 
 const Eye = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -30,10 +32,15 @@ const EXAMS = [
   { id: 'rrb', icon: '🚂', name: 'RRB' },
 ];
 
+// Where to go after sign-in when a page sent us here (Pricing's Buy button, for one). Only a plain
+// in-app path is accepted, so ?next= can never be used as an open redirect.
+const safeNext = (n) => (typeof n === 'string' && /^\/[a-z][a-z0-9/-]*$/i.test(n) ? n : null);
+
 // ── LOGIN ─────────────────────────────────────────────────────────────────────
 export function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -45,7 +52,7 @@ export function Login() {
     try {
       await login(form.email, form.password);
       toast.success('Welcome back! 👋');
-      navigate('/dashboard');
+      navigate(safeNext(params.get('next')) || '/dashboard');
     } catch (err) {
       toast.error(err.response?.data?.error || 'Login failed');
     }
@@ -89,10 +96,34 @@ export function Login() {
             Don't have an account? <Link to="/register" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>Register →</Link>
           </div>
         </div>
+        <LegalLinks newTab />
       </div>
     </div>
   );
 }
+
+// ── REGISTER DRAFT ────────────────────────────────────────────────────────────
+// On the web a policy link opens in a new tab, so the form is never left. In the Android WebView
+// there are no tabs, so the half-filled form is kept in sessionStorage and restored when Back
+// returns here. The password is never written down: the student types it again. Cleared once the
+// account exists.
+const DRAFT_KEY = 'pp_register_draft';
+const BLANK_FORM = { name: '', email: '', password: '', target_exams: ['jee'], referral_code: '' };
+const readDraft = () => {
+  if (!Capacitor.isNativePlatform()) return BLANK_FORM;
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+    if (!d || typeof d !== 'object') return BLANK_FORM;
+    const exams = Array.isArray(d.target_exams) ? d.target_exams.filter(x => typeof x === 'string') : [];
+    return {
+      name: typeof d.name === 'string' ? d.name : '', email: typeof d.email === 'string' ? d.email : '', password: '',
+      target_exams: exams.length ? exams : BLANK_FORM.target_exams,
+      referral_code: typeof d.referral_code === 'string' ? d.referral_code : '',
+    };
+  } catch { return BLANK_FORM; }
+};
+const writeDraft = (f) => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ name: f.name, email: f.email, target_exams: f.target_exams, referral_code: f.referral_code })); } catch { /* storage unavailable */ } };
+const clearDraft = () => { try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* storage unavailable */ } };
 
 // ── REGISTER ──────────────────────────────────────────────────────────────────
 export function Register() {
@@ -101,10 +132,13 @@ export function Register() {
   const [step, setStep] = useState(1);
   const [verifyEmail, setVerifyEmail] = useState('');
   const [emailSent, setEmailSent] = useState(undefined);
-  const [form, setForm] = useState({ name: '', email: '', password: '', target_exams: ['jee'], referral_code: '' });
+  const [form, setForm] = useState(readDraft);
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const newTab = Capacitor.isNativePlatform() ? undefined : '_blank';
+
+  useEffect(() => { if (Capacitor.isNativePlatform() && step === 1) writeDraft(form); }, [form, step]);
 
   const toggleExam = (id) => {
     setForm(f => ({
@@ -122,6 +156,7 @@ export function Register() {
     setLoading(true);
     try {
       const data = await register(form);
+      clearDraft();
       toast.success('Account created');
       // The server normalises the address (case, Gmail dots, +tags) and that is the form it
       // looks up when verifying, so take it from the response rather than from what was typed.
@@ -194,17 +229,22 @@ export function Register() {
           </div>
 
           <div style={{ background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
-            🎁 Free: 5 mock tests • AI study notes • Forum access • 1 contest credit
+            🎁 Free: 5 mock tests • AI study notes • Forum access
           </div>
 
           <button className="btn btn-primary btn-full btn-lg" onClick={handleRegister} disabled={loading}>
             {loading ? '⏳ Creating account...' : '🚀 Create Free Account'}
           </button>
 
+          <div style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+            By creating an account you agree to our <Link to="/terms" target={newTab} rel="noopener" style={{ color: 'var(--accent)' }}>Terms</Link> and <Link to="/privacy" target={newTab} rel="noopener" style={{ color: 'var(--accent)' }}>Privacy Policy</Link>.
+          </div>
+
           <div style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: 'var(--muted)' }}>
             Already have an account? <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>Sign In →</Link>
           </div>
         </div>
+        <LegalLinks newTab />
       </div>
     </div>
   );
@@ -373,6 +413,7 @@ export function ResetPassword() {
             </>
           )}
         </div>
+        <LegalLinks newTab />
       </div>
     </div>
   );
@@ -416,6 +457,7 @@ export function ForgotPassword() {
             </>
           )}
         </div>
+        <LegalLinks newTab />
       </div>
     </div>
   );
