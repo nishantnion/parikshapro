@@ -6,6 +6,7 @@ const { User, Transaction, Subscription, ContestEnrollment, Contest } = require(
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { contestsEnabled } = require('../utils/settings');
+const { gstRate, amountWithTax, taxOf } = require('../utils/tax');
 
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID === 'your_razorpay_key_id') {
@@ -47,8 +48,6 @@ const dailyCapFor = (user) => {
   return active ? plan.daily_cap : FREE_DAILY_CAP;
 };
 
-const GST_RATE = 0.18;
-
 // Flip the transaction to success and report whether THIS call was the one that
 // did it. Reading the status and then writing it leaves a window where two
 // concurrent requests both see `pending` and both activate — /verify racing the
@@ -84,14 +83,18 @@ const createRazorpayInvoice = async ({ user, transaction, plan, expiresAt, payme
         email: user.email,
         contact: user.phone || '',
       },
+      // Plain receipt while unregistered; the GST line exists only when GST was actually charged on this transaction,
+      // so the invoice total always equals what the customer paid.
+      description: taxOf(transaction) > 0 ? 'Tax invoice' : 'Payment receipt',
       line_items: [
         {
           name: plan.name,
           description: `${plan.tests} mock tests, valid ${plan.validity_days} days`,
-          amount: transaction.amount * 100, // paise, pre-GST
+          amount: transaction.amount * 100, // paise, pre-tax
           currency: 'INR',
           quantity: 1,
         },
+        ...(taxOf(transaction) > 0 ? [{ name: 'GST', amount: Math.round(taxOf(transaction) * 100), currency: 'INR', quantity: 1 }] : []),
       ],
       tax_id: null,
       sms_notify: 0,
@@ -159,8 +162,9 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
     testsAdded: plan.tests,
     validTill: expiresAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     amount: transaction.amount,
-    gst: transaction.amount_with_gst - transaction.amount,
-    total: transaction.amount_with_gst,
+    gst: taxOf(transaction),
+    gstRate: Number(readMeta(transaction).gst_rate) || 0, // the rate charged on this order, not today's env
+    total: transaction.amount_with_gst ?? transaction.amount,
     paymentId,
     razorpayInvoiceUrl,
   };
@@ -202,7 +206,8 @@ router.post('/create-order', auth, async (req, res) => {
       return res.status(400).json({ error: 'Invalid order type' });
     }
 
-    const amountWithGST = Math.round(amount * (1 + GST_RATE));
+    const rate = gstRate(); // stored on the order so the receipt names the rate that was charged, not today's
+    const amountWithGST = amountWithTax(amount); // equals amount while the business is unregistered (GST_RATE unset)
     const invoiceNumber = `PP-${Date.now()}-${req.user.id.slice(0, 6).toUpperCase()}`;
 
     const razorpay = getRazorpay();
@@ -223,7 +228,7 @@ router.post('/create-order', auth, async (req, res) => {
         razorpay_order_id: mockOrderId,
         amount, amount_with_gst: amountWithGST,
         type, status: 'pending',
-        metadata: { ...metadata, description },
+        metadata: { ...metadata, description, gst_rate: rate },
         invoice_number: invoiceNumber,
       });
       return res.json({
@@ -248,7 +253,7 @@ router.post('/create-order', auth, async (req, res) => {
       razorpay_order_id: order.id,
       amount, amount_with_gst: amountWithGST,
       type, status: 'pending',
-      metadata: { ...metadata, description },
+      metadata: { ...metadata, description, gst_rate: rate },
       invoice_number: invoiceNumber,
     });
 
@@ -477,8 +482,8 @@ router.get('/invoice/:id', auth, async (req, res) => {
         date: transaction.created_at,
         user: { name: user.name, email: user.email },
         amount: transaction.amount,
-        gst: transaction.amount_with_gst - transaction.amount,
-        total: transaction.amount_with_gst,
+        gst: taxOf(transaction),
+        total: transaction.amount_with_gst ?? transaction.amount,
         description: meta.description,
         payment_id: transaction.razorpay_payment_id,
         razorpay_invoice_url: meta.razorpay_invoice_url || null,
@@ -492,7 +497,7 @@ router.get('/invoice/:id', auth, async (req, res) => {
 
 // ── GET PLANS ─────────────────────────────────────────────────────────────────
 router.get('/plans', (req, res) => {
-  res.json({ plans: PLANS, gst_rate: GST_RATE });
+  res.json({ plans: PLANS, gst_rate: gstRate() });
 });
 
 module.exports = router;

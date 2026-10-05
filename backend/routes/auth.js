@@ -7,6 +7,7 @@ const { User, Referral } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { auth, isDeleted, DELETED_DOMAIN } = require('../middleware/auth');
+const { maskName } = require('./rankings');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
 // per hash, which caps logins at under 2/sec per core. 10 is the OWASP floor
@@ -136,7 +137,7 @@ router.post('/verify-email', [
       if (referral) {
         await referral.update({ status: 'completed', bonus_credited_at: new Date() });
         await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } });
-        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${user.name} joined using your code. +1 free test added to your account!` });
+        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
       }
     }
 

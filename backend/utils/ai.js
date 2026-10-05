@@ -1,5 +1,6 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Anthropic = require('@anthropic-ai/sdk');
+const { buildTutorPrompt } = require('./tutorContext');
 
 const CLAUDE_MODEL = 'claude-haiku-4-5';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -483,16 +484,9 @@ Return:
 
 // ── CHAT TUTOR ────────────────────────────────────────────────────────────────
 
+// The prompt is built in utils/tutorContext.js (pure, tested): no name/email/phone ever goes to the provider.
 const chatWithTutor = async ({ messages, examName, userContext }) => {
-  const system = `You are an expert AI tutor for Indian competitive exams, specializing in ${examName}. Be concise (2-4 sentences unless complex explanation needed), encouraging, and use simple language. For math/science problems, show key steps. You can respond in Hindi if the student uses Hindi. Always relate answers to the actual exam pattern and syllabus.`;
-
-  const history = messages.map((m, i) =>
-    i === 0
-      ? `Student context: ${JSON.stringify(userContext)}\n\n${m.content}`
-      : m.content
-  ).join('\n\n');
-
-  const prompt = `${system}\n\nConversation:\n${history}`;
+  const { system, prompt } = buildTutorPrompt({ messages, examName, userContext });
   const text = await callAI({ prompt, system, maxTokens: 600 });
   return text;
 };
