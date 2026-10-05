@@ -190,26 +190,24 @@ Security: admin-only, read-only, no new write path from the client; the collecto
 | Grant test credits, mark verified | yes (audited, reason) | yes |
 | Change plan / plan_expiry | no | yes |
 | Change any `role` | no | yes (never own row, never the last superadmin) |
-| Refund close-out | no | yes |
+| Refund close-out | dropped (no refund system in the app, §10 #3) | dropped |
 | Broadcast | no (see Q1) | yes |
 | Read audit log | own entries | all |
 
 Frontend hides superadmin buttons for admins; the server is what refuses (403 `superadmin_required`).
 
 **Audit log.** Append-only table; written by a helper `audit(req, { action, target_type, target_id, changes, reason }, t)`.
-Money and role/plan actions write it **inside the same transaction** as the change (fail closed: no audit row, no change).
+Role / plan / credit / verified changes on a user write it **inside the same transaction** as the change (fail closed: no audit row, no change).
 Bank/forum/contest actions write it after the change (fail open, log the error) — they are not money.
 `changes` holds `{ field: [before, after] }` for changed fields only and **never** names, emails, message bodies or tokens; ids are enough.
 No IP or user agent stored (PII minimisation; reconsider if more admins join).
 
-Action names (v1): `user.update`, `user.role`, `user.plan`, `txn.refund_close`, `broadcast.send`, `contest.create`, `contest.update`, `forum.moderate`, `bank.review`, `bank.edit`, `flag.resolve`.
+Action names (v1): `user.update`, `user.role`, `user.plan`, `broadcast.send`, `contest.create`, `contest.update`, `forum.moderate`, `bank.review`, `bank.edit`, `bank.build`, `flag.resolve`, `mentor.create`, `mentor.update`, `mentor_request.update` (later: `setting.update` with the flag toggle). `txn.refund_close` was dropped with the refund close-out. Only user PATCH (role / plan / credits / verified) fails closed; everything else is best-effort.
 
-`GET /admin/audit?actor_id&target_type&target_id&action&before=<created_at cursor>&limit≤50` — admin sees own rows, superadmin all. No PUT/DELETE route exists.
+`GET /admin/audit?actor_id&target_type&target_id&action&page&limit` (as built in PR #47: `page` 1..10000, `limit` 1..100, newest first, response `{entries,total,page,limit}`; offset paging, so a row written between two page loads can shift a page by one. A `before=<created_at>` cursor is a later option if the log gets large) — admin sees own rows, superadmin all. No PUT/DELETE route exists.
 Account deletion (`routes/account.js`) must **not** touch audit rows (they hold ids, no PII).
 
-Migration sketch — `docs/migrations/2026-10-admin-audit.sql`, one statement each (TiDB), additive, safe on a live DB:
-
-```sql
+Migration: the real file is `docs/migrations/2026-10-admin-audit.sql` (PR #44). It is the source of truth; the earlier DDL sketch in this spec was dropped because it differed (no `updated_at`, `DATETIME(3)`, `CHAR(36) BINARY` ids).sql
 CREATE TABLE IF NOT EXISTS admin_audit_log (
   id CHAR(36) NOT NULL PRIMARY KEY,
   actor_id CHAR(36) NOT NULL,
