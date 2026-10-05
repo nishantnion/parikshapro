@@ -144,6 +144,8 @@ test('correct password: anonymised, data deleted, payments kept without personal
   const rB2 = await M.ForumReply.create({ post_id: pB.id, user_id: b.id, body: 'B on B', upvotes: 1 });
   await M.ForumVote.create({ user_id: a.id, target_id: pB.id, target_type: 'post', vote: 'up' });
   await M.ForumVote.create({ user_id: a.id, target_id: rB2.id, target_type: 'reply', vote: 'up' });
+  const pB3 = await M.ForumPost.create({ user_id: b.id, title: 'B post 2', body: 'B body 2', upvotes: 0, downvotes: 2 });
+  await M.ForumVote.create({ user_id: a.id, target_id: pB3.id, target_type: 'post', vote: 'down' });
 
   // Everything else that is A's.
   const contest = await M.Contest.create({ title: 'C' });
@@ -160,8 +162,17 @@ test('correct password: anonymised, data deleted, payments kept without personal
   const sub = await M.Subscription.create({ user_id: a.id, plan_type: 'monthly', razorpay_subscription_id: 'sub_TEST1', status: 'active', amount_paid: 49 });
   const bBefore = await counts(b.id);
 
-  const r = await del(a.access, { password: a.password });
+  // Record the explicit child deletes: the SQLite CASCADE would hide a missing one, production has none.
+  const destroyed = { gen: [], reply: [] };
+  const realGen = M.GeneratedExam.destroy, realReply = M.ForumReply.destroy;
+  M.GeneratedExam.destroy = function (o) { destroyed.gen.push(o.where); return realGen.call(this, o); };
+  M.ForumReply.destroy = function (o) { destroyed.reply.push(o.where); return realReply.call(this, o); };
+  let r;
+  try { r = await del(a.access, { password: a.password }); } finally { M.GeneratedExam.destroy = realGen; M.ForumReply.destroy = realReply; }
   assert.strictEqual(r.status, 200, r.text);
+  assert.ok(destroyed.gen.some(w => [].concat(w.scheduled_exam_id).includes(ea.s.id)), 'generated exams deleted explicitly, by scheduled id');
+  assert.ok(destroyed.reply.some(w => [].concat(w.id).includes(rB1.id) && [].concat(w.id).includes(rA1.id)), 'replies (under A\'s post and A\'s own) deleted explicitly');
+  assert.ok(await M.GeneratedExam.findByPk(eb.g.id), 'B\'s generated exam is untouched');
   assert.strictEqual(r.json.deleted, true);
   assert.ok(!r.json.already);
   assert.deepStrictEqual(r.json.retained, ['transactions', 'subscriptions']);
@@ -190,6 +201,7 @@ test('correct password: anonymised, data deleted, payments kept without personal
   assert.strictEqual(pB2.reply_count, 1);
   assert.strictEqual(pB2.upvotes, 0);
   assert.strictEqual(rB2b.upvotes, 0);
+  assert.strictEqual((await M.ForumPost.findByPk(pB3.id)).downvotes, 1, 'A\'s downvote came off');
 
   // Payments kept, detached.
   const tx2 = await M.Transaction.findByPk(tx.id);
@@ -346,9 +358,30 @@ test('activatePlan itself refuses a deleted account (a deletion landing between 
   assert.strictEqual((await M.User.findByPk(c.id)).plan_type, 'free');
 });
 
-test('harness check: SQLite enforces foreign keys here, so the delete order above is really exercised', async () => {
+test('harness check: SQLite enforces foreign keys here (children deleted before parents, or the delete fails)', async () => {
+  // Only the ordering is proven by this; that the children are deleted at all is asserted directly
+  // in the full-deletion test, because these FKs also CASCADE (see the header).
   const [row] = await M.sequelize.query('PRAGMA foreign_keys', { type: require('sequelize').QueryTypes.SELECT });
   assert.strictEqual(Number(row.foreign_keys), 1, JSON.stringify(row));
+});
+
+test('double DELETE at the same moment: both 200, exactly one did the work', async () => {
+  const c = await signup();
+  const [r1, r2] = await Promise.all([del(c.access, { password: c.password }), del(c.access, { password: c.password })]);
+  assert.strictEqual(r1.status, 200, r1.text);
+  assert.strictEqual(r2.status, 200, r2.text);
+  assert.strictEqual([r1, r2].filter(r => !r.json.already).length, 1, JSON.stringify([r1.json, r2.json]));
+  assert.match((await M.User.findByPk(c.id)).email, /@deleted\.invalid$/);
+});
+
+test('optional(): a missing table is skipped (MySQL 1146, SQLite "no such table"); any other error is rethrown', async () => {
+  const { optional } = require('../routes/account');
+  const fail = (parent) => Promise.reject(Object.assign(new Error('db'), { parent }));
+  assert.strictEqual(await optional(fail({ errno: 1146, message: "Table 'pp.mentor_requests' doesn't exist" })), 0);
+  assert.strictEqual(await optional(fail({ errno: 1, message: 'SQLITE_ERROR: no such table: mentor_requests' })), 0);
+  await assert.rejects(optional(fail({ errno: 1054, message: "Unknown column 'user_id'" })), /db/);
+  await assert.rejects(optional(Promise.reject(new Error('no parent at all'))), /no parent/);
+  assert.strictEqual(await optional(Promise.resolve(3)), 3);
 });
 
 test('per-user limit: the 6th attempt in 15 minutes is 429 delete_rate_limited, even with the right password', async () => {
