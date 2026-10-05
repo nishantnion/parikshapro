@@ -408,6 +408,14 @@ test('admin: total_users, plan distribution, the user list and broadcasts leave 
   assert.strictEqual(await M.Notification.count({ where: { user_id: gone.id } }), 0);
 });
 
+test('a long password (300 characters, accepted by /register) can delete the account', async () => {
+  const long = 'Ab1-'.repeat(75);
+  const c = await signup(long);
+  const r = await del(c.access, { password: long });
+  assert.strictEqual(r.status, 200, r.text);
+  assert.ok(!r.json.already);
+});
+
 test('optional(): a missing table is skipped (MySQL 1146, SQLite "no such table"); any other error is rethrown', async () => {
   const { optional } = require('../routes/account');
   const fail = (parent) => Promise.reject(Object.assign(new Error('db'), { parent }));

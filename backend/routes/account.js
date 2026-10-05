@@ -61,7 +61,9 @@ const minus = (col, n) => M.sequelize.literal(`CASE WHEN ${col} > ${Number(n)} T
 const tally = (rows, key) => rows.reduce((m, r) => m.set(r[key], (m.get(r[key]) || 0) + 1), new Map());
 
 router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, authAllowDeleted, [
-  body('password').isString().bail().isLength({ min: 1, max: 200 }),
+  // No upper cap: /register has none, so any password someone signed up with must work here. bcrypt
+  // compares only the first 72 bytes, exactly as it did when the hash was made at sign-up.
+  body('password').isString().bail().isLength({ min: 1 }),
 ], async (req, res) => {
   // Idempotent: a retry after a lost 200 must not look like a failure. The JWT proves who they were.
   if (isDeleted(req.user)) return res.json({ deleted: true, already: true, ...RETAINED });
