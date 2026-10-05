@@ -43,7 +43,7 @@ let dummy; const dummyHash = () => (dummy ||= bcrypt.hashSync('no-password-timin
 
 const RETAINED = {
   retained: ['transactions', 'subscriptions'],
-  note: 'Payment records are kept for accounting, detached from your name and email. Everything else has been deleted.',
+  note: 'In our own records, payment records are kept for accounting without your name or email. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
 };
 const KEEP_META = ['plan_id', 'contest_id', 'description'];
 
