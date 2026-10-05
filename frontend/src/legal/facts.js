@@ -16,6 +16,25 @@ export const FREE_DAILY_CAP = 1;
 // plan.tests >= this is "no fixed total" (the Elite plan stores 9999): the real limit is its daily cap.
 export const UNCAPPED_TESTS = 1000;
 
+// Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
+// every number; this list only decides which ids are displayed (an id the UI has no copy for is
+// skipped) so Pricing and Billing can never disagree about the line-up.
+export const PLAN_ORDER = ['starter', 'monthly', 'semester', 'annual', 'elite'];
+const validPlan = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
+export const orderedPlans = (plans) => PLAN_ORDER.filter(id => validPlan(plans && plans[id])).map(id => [id, plans[id]]);
+
+// What a paid plan's validity period actually controls. In the backend plan_expiry only turns
+// the higher daily limit and the longer papers off (payments.js dailyCapFor, exams.js
+// questionsFor); tests_remaining is never reset, so purchased tests stay in the balance.
+export const VALIDITY_NOTE = 'How long the higher daily limit and longer papers last. Your tests do not expire.';
+
+// "5 October 2026" in the reader's own time zone (India for our users), from epoch milliseconds.
+// Returns '' for anything that is not a real timestamp, so a bad cached value never prints "Invalid Date".
+export const formatStamp = (ms) => {
+  const d = new Date(ms);
+  return Number.isFinite(ms) && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+};
+
 // 365 -> "1 year (365 days)"; anything else in days.
 export const validityText = (d) => (d % 365 === 0 ? `${d / 365} year${d === 365 ? '' : 's'} (${d} days)` : `${d} days`);
 

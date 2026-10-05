@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Capacitor } from '@capacitor/core';
 import { paymentAPI } from '../api';
-import { PAYMENTS_LIVE } from '../config';
+import { useAuth } from '../hooks/useAuth';
+import { PAYMENTS_LIVE, CAN_BUY, IS_NATIVE } from '../config';
 import LegalPage from './LegalPage';
-import { FREE_TESTS, FREE_DAILY_CAP, UNCAPPED_TESTS, REFUND_WINDOW_DAYS, formatDate, validityText } from './facts';
+import { FREE_TESTS, FREE_DAILY_CAP, UNCAPPED_TESTS, REFUND_WINDOW_DAYS, VALIDITY_NOTE, orderedPlans, formatStamp, validityText } from './facts';
 import { BUSINESS as B } from './business';
 
 // Prices come from GET /api/payments/plans (backend/routes/payments.js PLANS) — the same
@@ -22,18 +22,17 @@ const readCache = () => {
 };
 const writeCache = (data) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ...data, at: Date.now() })); } catch { /* private mode */ } };
 
-// Only trust a plan row that has the numbers the table needs.
-const valid = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
-
 const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
 
+// Same words as the Refund policy's three cases (see Refund.jsx and Terms.jsx).
 const REFUND_SHORT = (
   <>
-    Refundable only if no test has been used and you ask within {REFUND_WINDOW_DAYS} days, or for a double payment or a failed activation. <Link to="/refund">Refund policy</Link>
+    Refundable for a double payment or a failed activation. Also refundable if you ask within {REFUND_WINDOW_DAYS} days and no test has been generated from your account since you paid. <Link to="/refund">Refund policy</Link>
   </>
 );
 
 export default function Pricing() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);       // { plans, gst_rate, at? }
   const [stale, setStale] = useState(false);    // true when showing a saved copy because the API failed
   const [status, setStatus] = useState('loading'); // loading | ready | error
@@ -57,27 +56,30 @@ export default function Pricing() {
   useEffect(() => { fetchPlans(); }, [fetchPlans]);
 
   const gstRate = Number.isFinite(data?.gst_rate) ? data.gst_rate : null;
-  const rows = data ? Object.entries(data.plans).filter(([, p]) => valid(p)).sort((a, b) => a[1].price - b[1].price) : [];
+  const rows = data ? orderedPlans(data.plans) : [];
+  // The API has no `free` block today, so these fall back to facts.js. If /payments/plans ever sends
+  // one ({ tests, daily_cap }) it wins, and the constants stop being a second source of truth.
+  const freeTests = Number.isFinite(data?.free?.tests) ? data.free.tests : FREE_TESTS;
+  const freeCap = Number.isFinite(data?.free?.daily_cap) ? data.free.daily_cap : FREE_DAILY_CAP;
   const withGst = (price) => Math.round(price * (1 + gstRate));
-  const native = Capacitor.isNativePlatform();
 
-  const banner = !PAYMENTS_LIVE
-    ? 'Purchases open soon. You can see what each package includes below.'
-    : native ? 'Packages are bought on the ParikshaPro website, not inside the Android app.' : null;
+  // Billing is part of the web app and of the Android app (routes.jsx), so the same link works in
+  // both. Signed-out visitors sign in first and are brought back to Billing.
+  const buyTo = user ? '/billing' : `/login?next=${encodeURIComponent('/billing')}`;
 
   return (
     <LegalPage
       title="Pricing"
       updated={false}
       wide
-      lead="Every account starts free. Paid packages add more tests and a higher daily limit."
+      lead="Every account starts free. Paid packages add more tests, a higher daily limit and longer papers."
     >
-      {banner && <div className="lg-note" role="status">{banner}</div>}
+      {!PAYMENTS_LIVE && !IS_NATIVE && <div className="lg-note" role="status">Purchases open soon. You can see what each package includes below.</div>}
 
       <section className="lg-sec" aria-labelledby="pk-h">
         <h2 id="pk-h">Packages</h2>
 
-        {status === 'loading' && <div aria-busy="true" aria-label="Loading prices"><div className="lg-skel" /><div className="lg-skel" /><div className="lg-skel" /></div>}
+        {status === 'loading' && <div role="status" aria-busy="true" aria-label="Loading prices"><div className="lg-skel" /><div className="lg-skel" /><div className="lg-skel" /></div>}
 
         {status === 'error' && (
           <div className="lg-note bad" role="alert">
@@ -88,7 +90,7 @@ export default function Pricing() {
 
         {status === 'ready' && stale && (
           <div className="lg-note warn" role="status">
-            We could not reach the server, so these are the prices as last loaded{data.at ? ` on ${formatDate(new Date(data.at).toISOString().slice(0, 10))}` : ''}. They may have changed.
+            We could not reach the server, so these are the prices as last loaded{formatStamp(data.at) ? ` on ${formatStamp(data.at)}` : ''}. They may have changed.
             <div className="lg-actions"><button type="button" className="lg-btn alt" onClick={load}>Refresh prices</button></div>
           </div>
         )}
@@ -102,11 +104,11 @@ export default function Pricing() {
               <tbody>
                 <tr>
                   <td className="pkg" data-label="Package">Free account</td>
-                  <td data-label="Number of tests">{FREE_TESTS} on sign-up</td>
+                  <td data-label="Number of tests">{freeTests} on sign-up</td>
                   <td data-label="Price"><span className="lg-price">Free</span></td>
                   <td data-label="Validity">No fixed end date</td>
                   <td data-label="Refund conditions">Nothing to refund.</td>
-                  <td data-label="What the user gets">AI-generated mock tests with scoring and AI analysis of each test. Up to {FREE_DAILY_CAP} paper a day.</td>
+                  <td data-label="What the user gets">AI-generated mock tests with scoring and AI analysis of each test. Up to {freeCap} paper a day.</td>
                 </tr>
 
                 {rows.map(([id, p]) => {
@@ -116,20 +118,22 @@ export default function Pricing() {
                     <tr key={id}>
                       <td className="pkg" data-label="Package">
                         {p.name}
-                        {PAYMENTS_LIVE && !native && <div><Link to="/billing" className="lg-btn lg-buy">Buy</Link></div>}
+                        {CAN_BUY && <div><Link to={buyTo} className="lg-btn lg-buy">{user ? 'Buy' : 'Sign in to buy'}</Link></div>}
                       </td>
                       <td data-label="Number of tests">
                         {uncapped ? (cap ? `Up to ${cap} a day` : 'No fixed total') : p.tests}
                       </td>
                       <td data-label="Price">
-                        <span className="lg-price">{inr(p.price)}</span> <span className="lg-sub">ex-GST</span>
-                        {gstRate !== null && <span className="lg-sub">{inr(withGst(p.price))} incl. {Math.round(gstRate * 100)}% GST</span>}
+                        <span className="lg-price">{inr(p.price)}</span>
+                        {gstRate > 0
+                          ? <><span className="lg-sub">ex-GST</span><span className="lg-sub">{inr(withGst(p.price))} incl. {Math.round(gstRate * 100)}% GST</span></>
+                          : <span className="lg-sub">Final amount</span>}
                       </td>
-                      <td data-label="Validity">{validityText(p.validity_days)}</td>
+                      <td data-label="Validity">{validityText(p.validity_days)}<span className="lg-sub">{VALIDITY_NOTE}</span></td>
                       <td data-label="Refund conditions">{REFUND_SHORT}</td>
                       <td data-label="What the user gets">
                         AI-generated mock tests with scoring and AI analysis of each test{uncapped ? '' : `, ${p.tests} in total`}.
-                        {cap ? ` Up to ${cap} papers a day while the package is active.` : ''}
+                        {cap ? ` Up to ${cap} papers a day, and longer papers than a free account, while the package is active.` : ''}
                       </td>
                     </tr>
                   );
@@ -143,11 +147,12 @@ export default function Pricing() {
       <section className="lg-sec">
         <h2>Good to know</h2>
         <ul>
-          <li>Paid packages use the same features as a free account: they add more tests and a higher daily limit. They do not make papers error-free.</li>
+          <li>A paid package gives you more tests, a higher daily limit and longer papers than a free account while it is active. The other features are the same. It does not make papers error-free.</li>
+          <li>Tests from a package, your free tests and referral bonus tests all go into one balance. A test is used when its paper is generated, when you tap to start it.</li>
           <li>A daily limit applies to every account, so no package is unlimited.</li>
           <li>Papers are generated by AI for practice. They can contain mistakes, so check important points against official sources. {B.brand} is not affiliated with any exam body.</li>
-          <li>Prices are in rupees. GST is added at checkout and the total is shown before you pay.</li>
-          <li>Payments are handled by Razorpay. See the <Link to="/refund">Refund &amp; Cancellation Policy</Link> and <Link to="/terms">Terms</Link>.</li>
+          <li>Prices are in rupees. {gstRate > 0 ? 'GST is added at checkout and the total is shown before you pay.' : 'Prices are final amounts: no additional tax is added at checkout.'}</li>
+          <li>{IS_NATIVE ? '' : 'Payments are handled by Razorpay. '}See the <Link to="/refund">Refund &amp; Cancellation Policy</Link> and <Link to="/terms">Terms</Link>.</li>
         </ul>
       </section>
     </LegalPage>
