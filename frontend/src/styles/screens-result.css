@@ -11,14 +11,14 @@
    Skeletons, not spinners: a spinner says "wait", a skeleton says what is
    about to be there.                                                        */
 
-.sk-box { background: var(--card-2); border-radius: var(--rad-sm); position: relative; overflow: hidden; }
+.sk-box { background: var(--line); border-radius: var(--rad-sm); position: relative; overflow: hidden; }
 .sk-box::after {
   content: ''; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .65), transparent);
   animation: sk-sweep 1.3s ease-in-out infinite;
 }
-.sk-dark .sk-box { background: var(--dark-2); }
-.sk-dark .sk-box::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .06), transparent); }
+.sk-dark .sk-box { background: rgba(255, 255, 255, .07); }
+.sk-dark .sk-box::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .08), transparent); }
 @keyframes sk-sweep { to { transform: translateX(100%); } }
 
 /* ══ RESULT — the dark reveal ═══════════════════════════════════════════════ */
