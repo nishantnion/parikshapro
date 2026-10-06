@@ -157,7 +157,7 @@ export default function Results({ attemptId }) {
       setData(d => ({ ...d, attempt: { ...d.attempt, exam_data: res.exam_data } }));
       setReviewLang('hi');
     } catch {
-      toast.error('Hindi translation abhi nahi ho paayi. Thodi der baad try karo.');
+      toast.error('Could not translate to Hindi right now. Please try again in a little while.');
     }
     setTranslating(false);
   };

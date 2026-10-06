@@ -252,7 +252,7 @@ router.post('/:id/start', auth, async (req, res) => {
       // else, including resuming a paper already generated, stays open.
       if (!user.is_verified) {
         return res.status(403).json({
-          error: 'Pehle apna email verify karo — OTP aapke inbox mein bheja gaya hai.',
+          error: 'Please verify your email first. We sent a code to your inbox.',
           reason: 'email_unverified',
         });
       }
@@ -276,7 +276,7 @@ router.post('/:id/start', auth, async (req, res) => {
       const perUser = await reserve({ scope: user.id, metric: 'papers', cap: dailyCapFor(user) });
       if (!perUser.ok) {
         return res.status(429).json({
-          error: 'Aaj ka mock ho gaya. Kal subah 6 baje naya paper milega.',
+          error: 'You have used your test limit for today. It resets at 6:00 AM IST.',
           reason: 'daily_cap',
           cap: perUser.cap,
           retry_at: nextReset(),
@@ -299,7 +299,7 @@ router.post('/:id/start', auth, async (req, res) => {
         if (!global.ok) {
           await release({ scope: user.id, metric: 'papers', day: perUser.day });
           return res.status(503).json({
-            error: 'Abhi bahut log test le rahe hain — thodi der mein try karo.',
+            error: 'Many students are taking tests right now. Please try again in a little while.',
             reason: 'global_ceiling',
             retry_at: nextReset(),
           });

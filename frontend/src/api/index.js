@@ -34,7 +34,7 @@ api.interceptors.response.use(
       // including the 3-per-test cap) handle their own 429.
       const handledLocally = /\/progress$/.test(url) || /\/start$/.test(url) || /olympiad\/spec/.test(url) || /\/flag$/.test(url) || err.response?.data?.reason;
       if (!handledLocally) {
-        toast.error('Bahut requests ho gayi. Thodi der baad try karo.', { id: 'rate-limit' });
+        toast.error('Too many requests. Please try again in a little while.', { id: 'rate-limit' });
       }
       return Promise.reject(err);
     }
