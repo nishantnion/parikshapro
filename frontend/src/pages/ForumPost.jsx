@@ -19,7 +19,7 @@ export default function ForumPost() {
   const [votingId, setVotingId] = useState(null);
 
   useEffect(() => {
-    setLoading(true);
+    // `loading` starts true, and nothing links from one post straight to another, so there is nothing to reset.
     forumAPI.post(id).then(r => { setSelected(r.data.post); setLoading(false); }).catch(() => setLoading(false));
   }, [id]);
 
@@ -48,12 +48,17 @@ export default function ForumPost() {
     setVotingId(null);
   };
 
+  // Back goes to whatever opened the post (the forum list, or a notification). A direct visit has nothing
+  // behind it in this app's history, so it falls to the list instead of leaving the app or doing nothing.
+  const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/forum', { replace: true }));
+  const backBtn = <button className="btn btn-secondary btn-sm mb-16" onClick={back}><ChevronLeft size={16} /> Back</button>;
+
   if (loading) return <div className="loading-center"><div className="spinner" /></div>;
-  if (!selected) return <div className="page-container"><div className="text-muted">Post not found</div></div>;
+  if (!selected) return <div className="page-container">{backBtn}<div className="text-muted">Post not found</div></div>;
 
   return (
     <div className="page-container">
-      <button className="btn btn-secondary btn-sm mb-16" onClick={() => navigate('/forum')}><ChevronLeft size={16} /> Back</button>
+      {backBtn}
       <div className="card mb-16">
         <div className="flex-between mb-16">
           <div className="bold" style={{ fontSize: 18 }}>{selected.title}</div>
