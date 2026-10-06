@@ -379,7 +379,7 @@ forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
     await post.increment('reply_count');
     // Notify post author
     if (post.user_id !== req.user.id) {
-      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${maskName(req.user.name)} replied to "${post.title.slice(0, 50)}..."`, metadata: { post_id: post.id } });
+      await notify({ user_id: post.user_id, type: 'system', title: '💬 New reply on your post', body: `${maskName(req.user.name)} replied to "${post.title.length > 50 ? post.title.slice(0, 50) + '...' : post.title}"`, metadata: { post_id: post.id } });
     }
     res.status(201).json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
