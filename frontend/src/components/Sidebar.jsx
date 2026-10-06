@@ -57,7 +57,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    navigate('/login', { replace: true });
   };
 
   return (
