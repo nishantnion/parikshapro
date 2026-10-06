@@ -36,6 +36,7 @@ const Contests      = lazy(() => import('./pages/Contests'));
 const Mentors       = lazy(() => import('./pages/Mentors'));
 const Study         = lazy(() => import('./pages/Study'));
 const Forum         = lazy(() => import('./pages/Forum'));
+const ForumPost     = lazy(() => import('./pages/ForumPost'));
 const AITutor       = lazy(() => import('./pages/AITutor'));
 const Profile       = lazy(() => import('./pages/Profile'));
 const Billing       = lazy(() => import('./pages/Billing'));
@@ -157,6 +158,7 @@ export default function AppRoutes() {
         <Route path="/results/:id" element={page(<ResultsPage />)} />
         <Route path="/study" element={page(<Study />)} />
         <Route path="/forum" element={page(<Forum />)} />
+        <Route path="/forum/:id" element={page(<ForumPost />)} />
         <Route path="/ai-tutor" element={page(<AITutor />)} />
         <Route path="/profile" element={page(<Profile />)} />
         <Route path="/notifications" element={page(<Notifications />)} />
