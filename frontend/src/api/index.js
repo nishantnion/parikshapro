@@ -67,7 +67,9 @@ api.interceptors.response.use(
         if (e?.response?.status === 401) localStorage.removeItem('pp_active_exam');
         if (!isPublicPath(window.location.pathname)) {
           // replace, not assign: assigning leaves the page that just lost its session as the Back target.
-          window.location.replace('/login');
+          // The page they were on rides along as ?next= (Login validates it), so re-signing-in lands back there.
+          const here = window.location.pathname + window.location.search;
+          window.location.replace(here === '/' || window.location.pathname === '/dashboard' ? '/login' : `/login?next=${encodeURIComponent(here)}`);
         }
       }
     }

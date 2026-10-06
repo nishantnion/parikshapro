@@ -95,9 +95,12 @@ const seenIntro = () => {
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   if (loading) return <Splash />;
-  if (!user) return <Navigate to={seenIntro() ? '/login' : '/intro'} replace />;
+  // Carry the page they wanted so sign-in returns them to it (Login accepts it only if it passes safeNext). The
+  // dashboard is where sign-in goes anyway, so it adds nothing there.
+  const next = pathname === '/' || pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname + search)}`;
+  if (!user) return <Navigate to={seenIntro() ? '/login' + next : '/intro'} replace />;
   // A brand-new account lands on /welcome once. Never from inside a live exam,
   // and never from /welcome itself, which would loop.
   // Not for anyone who has already used the product. `pp_onboarded` does not

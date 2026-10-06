@@ -32,9 +32,12 @@ const EXAMS = [
   { id: 'rrb', icon: '🚂', name: 'RRB' },
 ];
 
-// Where to go after sign-in when a page sent us here (Pricing's Buy button, for one). Only a plain
-// in-app path is accepted, so ?next= can never be used as an open redirect.
-const safeNext = (n) => (typeof n === 'string' && /^\/[a-z][a-z0-9/-]*$/i.test(n) ? n : null);
+// Where to go after sign-in when a page sent us here (the route guard, Pricing's Buy button). Only a plain
+// in-app path is accepted, so ?next= can never be used as an open redirect: one leading slash then a letter (no
+// `//host`, no `/\`, no scheme), path characters limited to letters, digits, `/` and `-`, and at most a simple
+// query (/test-instructions?exam=<id>). Screens that need state from the flow that opened them (the exam, the
+// generating screen, onboarding) and the auth screens themselves are never a destination.
+const safeNext = (n) => (typeof n === 'string' && /^\/(?!(?:exam|generating|welcome|login|register)(?:[/?]|$))[a-z][a-z0-9/-]*(?:\?[a-z0-9_=&.%-]*)?$/i.test(n) ? n : null);
 
 // Home for a signed-in account. On web an admin lands in the admin panel; native never routes there (the APK has no admin routes).
 const homeFor = (u) => (!Capacitor.isNativePlatform() && ['admin', 'superadmin'].includes(u?.role) ? '/admin' : '/dashboard');
