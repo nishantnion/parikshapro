@@ -5,8 +5,8 @@
 .rm-head {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: var(--s1);
-  height: calc(var(--header) + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) var(--s2) 0 var(--s1);
+  height: calc(var(--header) + var(--safe-top));
+  padding: var(--safe-top) var(--s2) 0 var(--s1);
   background: var(--card); border-bottom: 1px solid var(--line);
 }
 .rm-back {

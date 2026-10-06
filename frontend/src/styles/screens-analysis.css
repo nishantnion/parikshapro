@@ -4,7 +4,7 @@
 
 .an-header {
   position: sticky; top: 0; z-index: 10;
-  padding: calc(env(safe-area-inset-top) + var(--s4)) var(--gutter) var(--s3);
+  padding: calc(var(--safe-top) + var(--s4)) var(--gutter) var(--s3);
   background: var(--page);
 }
 .an-header h1 { font-size: var(--f-h1); font-weight: var(--w-bold); color: var(--ink); letter-spacing: -0.3px; }

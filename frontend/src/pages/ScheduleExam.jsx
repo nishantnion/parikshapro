@@ -502,7 +502,7 @@ export default function ScheduleExam() {
   if (!hasLiveSession()) return <ScheduleForm />;
   return (
     <div className="cs-screen">
-      <div style={{ padding: 'calc(env(safe-area-inset-top) + 24px) 16px 16px' }}>
+      <div style={{ padding: 'calc(var(--safe-top) + 24px) 16px 16px' }}>
         <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 'var(--rad-lg)', padding: 16 }}>
           <div style={{ fontSize: 'var(--f-h2)', fontWeight: 700, color: 'var(--ink)' }}>You have a test in progress</div>
           <div style={{ marginTop: 6, fontSize: 'var(--f-sub)', color: 'var(--ink-3)', lineHeight: 1.5 }}>

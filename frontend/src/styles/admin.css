@@ -21,7 +21,7 @@
 
 @media (max-width: 900px) {
   .adm-menu { display: inline-flex; }
-  .adm-top { padding: 6px 10px; padding-top: calc(6px + env(safe-area-inset-top, 0px)); gap: 8px; }
+  .adm-top { padding: 6px 10px; padding-top: calc(6px + var(--safe-top)); gap: 8px; }
   .adm-user-name, .adm-hide-sm { display: none; }
   .adm-top .btn, .adm-top .badge { flex-shrink: 0; }
   .adm-side { position: absolute; top: 0; bottom: 0; left: 0; width: min(82vw, 280px); z-index: 70; transform: translateX(-100%); transition: transform .22s ease; }
