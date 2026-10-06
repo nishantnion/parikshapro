@@ -271,6 +271,7 @@ export function Register() {
 // was never sent.
 export function OTPVerify({ email, onSuccess, initialSent }) {
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -291,8 +292,12 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
     try {
       await authAPI.verifyEmail({ email, otp });
       toast.success('✅ Email verified!');
+      // The signed-in copy of the user was taken at register() with is_verified false, and nothing else ever updates it,
+      // so every screen that reads it kept treating this account as unverified until a full reload. Refresh it here,
+      // for every caller, before moving on. The server is the gate, so a failed refresh must not block the student.
+      try { await refreshUser(); } catch { /* stale copy is harmless; the next load fixes it */ }
       if (onSuccess) onSuccess();
-      else navigate('/dashboard');
+      else navigate('/dashboard', { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.error || 'Invalid OTP');
     }

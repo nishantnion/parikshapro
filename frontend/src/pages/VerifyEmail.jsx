@@ -12,7 +12,7 @@ import { OTPVerify } from './Auth';
 //
 // `?back=/path` returns to where they were headed (the test they were starting).
 export default function VerifyEmail() {
-  const { user, refreshUser } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { search } = useLocation();
   const back = new URLSearchParams(search).get('back');
@@ -25,7 +25,7 @@ export default function VerifyEmail() {
   return (
     <OTPVerify
       email={user.email}
-      onSuccess={async () => { try { await refreshUser(); } catch { /* the server is the gate; a stale copy is harmless */ } navigate(target, { replace: true }); }}
+      onSuccess={() => navigate(target, { replace: true })} // OTPVerify has already refreshed the user
     />
   );
 }
