@@ -237,7 +237,15 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify }
 // The last test, and the marks it cost — the thing the first intro slide promises.
 // `wrong` comes from the dashboard endpoint (answers already stored on the attempt),
 // never from the AI analysis, which spends a model call.
-function LastTestCard({ attempt, delta, wrong, onOpen, onNotes }) {
+function LastTestCard({ attempt, delta, wrong, other, onOpen, onNotes }) {
+  const [all, setAll] = useState(false);
+  // Every wrong answer is accounted for: the topics (most first), plus `other` (no topic tagged), add up to the wrong count
+  // printed above. Three topics show first; the rest are one tap away rather than silently dropped.
+  const sum = (l) => l.reduce((n, t) => n + (Number(t.wrong) || 0), 0);
+  const shown = all ? wrong : wrong.slice(0, 3);
+  const restTopics = wrong.length - shown.length;
+  const restWrong = (all ? 0 : sum(wrong.slice(3))) + (all ? 0 : other);
+  const wrongTotal = sum(wrong) + other;
   const right = attempt.correct_count || 0;
   const bad = attempt.wrong_count || 0;
   const skipped = Math.max(0, (attempt.total_questions || 0) - right - bad);
@@ -263,10 +271,10 @@ function LastTestCard({ attempt, delta, wrong, onOpen, onNotes }) {
         <div className="hm-last-meta">{right} correct · {bad} wrong · {skipped} skipped</div>
       </button>
 
-      {wrong.length > 0 && (
+      {wrongTotal > 0 && (
         <div className="hm-wrong">
-          <div className="hm-wrong-title">You lost marks on</div>
-          {wrong.map(w => (
+          <div className="hm-wrong-title">You lost marks on · {wrongTotal} wrong</div>
+          {shown.map(w => (
             <div key={w.topic} className="hm-wrong-row">
               <div className="hm-wrong-text">
                 <div className="hm-wrong-topic">{w.topic}</div>
@@ -275,6 +283,23 @@ function LastTestCard({ attempt, delta, wrong, onOpen, onNotes }) {
               <button type="button" className="ui-btn-outline" onClick={() => onNotes(w.topic)}>Notes</button>
             </div>
           ))}
+          {!all && restWrong > 0 && (
+            <div className="hm-wrong-row">
+              <div className="hm-wrong-text">
+                <div className="hm-wrong-topic">{restTopics > 0 ? `${restTopics} more topic${restTopics === 1 ? '' : 's'}` : 'No topic tagged'}</div>
+                <div className="hm-wrong-n">{restWrong} wrong</div>
+              </div>
+              {restTopics > 0 && <button type="button" className="ui-btn-outline" onClick={() => setAll(true)}>Show all</button>}
+            </div>
+          )}
+          {all && other > 0 && (
+            <div className="hm-wrong-row">
+              <div className="hm-wrong-text">
+                <div className="hm-wrong-topic">No topic tagged</div>
+                <div className="hm-wrong-n">{other} wrong</div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -405,6 +430,7 @@ export default function Dashboard() {
   const hasSession = !!(active?.attemptId && active?.examData);
   const open = canGenerate(me);
   const wrongTopics = Array.isArray(data?.last_wrong_topics) ? data.last_wrong_topics : [];
+  const wrongOther = Number(data?.last_wrong_other) || 0;   // wrong answers with no usable topic; 0 from a backend that predates the field
   const last = attempts[0] || null;
   const lastDelta = last ? (perExam(attempts).find(r => r.id === last.exam_category_id)?.delta ?? null) : null;
   const lastNote = readLastNote();
@@ -484,6 +510,7 @@ export default function Dashboard() {
                 attempt={last}
                 delta={lastDelta}
                 wrong={wrongTopics}
+                other={wrongOther}
                 onOpen={() => navigate('/results/' + last.id)}
                 onNotes={(t) => goNotes(t, last.exam_category_id)}
               />
