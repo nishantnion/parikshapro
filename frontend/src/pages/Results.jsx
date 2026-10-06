@@ -42,14 +42,14 @@ function ScoreRing({ pct, score, max }) {
   const len = 2 * Math.PI * R;
   const to = len * (1 - Math.min(100, Math.max(0, pct)) / 100);
   return (
-    <div className="rs-ring" role="img" aria-label={`Scored ${score} out of ${max}, ${pct}%`}>
+    <div className="rs-ring" role="img" aria-label={`Scored ${score} marks out of ${max}, ${pct}%`}>
       <svg viewBox="0 0 150 150" aria-hidden="true">
         <circle className="rs-ring-track" cx="75" cy="75" r={R} />
         <circle className="rs-ring-arc" cx="75" cy="75" r={R} style={{ '--arc-len': len, '--arc-to': to }} />
       </svg>
       <div className="rs-ring-center" aria-hidden="true">
         <div className="rs-ring-score">{score}</div>
-        <div className="rs-ring-of">of {max}</div>
+        <div className="rs-ring-of">of {max} marks</div>
       </div>
     </div>
   );
@@ -187,6 +187,7 @@ export default function Results({ attemptId }) {
 
   const pct = Math.round(attempt.percentage || 0);
   const accuracy = attempt.answered_questions ? Math.round((attempt.correct_count / attempt.answered_questions) * 100) : null;
+  const negative = typeof attempt.raw_score === 'number' && attempt.raw_score < 0;
   const { sections, answers, bySection, strong, weak } = derived;
 
   let n = 0;
@@ -223,9 +224,15 @@ export default function Results({ attemptId }) {
             "accuracy": the same test read 100% on this screen and 89% everywhere
             else, which makes a student doubt both numbers. Accuracy over what was
             attempted is still useful, so it stays — as a plainly worded second line. */}
-        <div className="rs-accuracy">{pct}% score</div>
+        <div className="rs-accuracy">{pct}% of marks</div>
+        {/* The ring is MARKS (right answers add, wrong ones subtract) and the line under it is QUESTIONS. They differ whenever
+            there is negative marking: 2 right of 16 attempted can be 0 marks. The stored score is floored at 0 (rankings
+            read it), so when the paper really came to less than 0 the screen says so rather than showing a bare 0. */}
+        {negative && (
+          <div className="rs-hero-sub">Negative marking: {attempt.correct_count || 0} right and {attempt.wrong_count || 0} wrong came to {num2(attempt.raw_score)} marks. Scores are shown as 0, not below.</div>
+        )}
         {accuracy !== null && (
-          <div className="rs-hero-sub">{attempt.correct_count} of {attempt.answered_questions} attempted were correct</div>
+          <div className="rs-hero-sub">{attempt.correct_count} of {attempt.answered_questions} questions attempted were correct ({accuracy}% accuracy)</div>
         )}
 
         {/* There is still no real-exam rank and this does not pretend there is one:
@@ -252,12 +259,14 @@ export default function Results({ attemptId }) {
 
         {bySection.length > 0 && (
           <section className="rs-block">
-            <h2 className="rs-block-title">Your performance</h2>
+            {/* Right answers out of the section's questions. It is not the score (marks) and not accuracy (right of attempted),
+                so it says what it counts instead of a bare percentage. */}
+            <h2 className="rs-block-title">Correct answers by section</h2>
             {bySection.map(s => (
               <div className="rs-bar-row" key={s.name}>
                 <div className="rs-bar-head">
                   <span className="rs-bar-name">{s.name}</span>
-                  <span className="rs-bar-pct">{s.pct}%</span>
+                  <span className="rs-bar-pct">{s.correct} of {s.total}</span>
                 </div>
                 <div className="rs-bar"><span style={{ width: `${s.pct}%` }} /></div>
               </div>
