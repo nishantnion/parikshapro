@@ -217,7 +217,7 @@ body {
 /* Exam room */
 .exam-room { display: grid; grid-template-columns: 1fr 240px; height: 100vh; background: var(--bg); }
 .exam-body { display: grid; grid-template-columns: 1fr 240px; }
-.exam-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 10; }
+.exam-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: calc(12px + var(--safe-top)) 20px 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 10; }
 .exam-timer { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 700; }
 .exam-timer.warn { color: #ff8c00; }
 .exam-timer.danger { color: var(--red); animation: blink 1s infinite; }
@@ -377,6 +377,19 @@ body {
 .shell { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--page); }
 .shell-main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 .shell.has-tabbar .shell-main { padding-bottom: var(--s4); }
+
+/* The app window is edge to edge, so a page that does not draw its own top bar starts underneath the status bar. The
+   newer screens pad themselves (--safe-top in their own header); these are the older page-container ones: Notifications,
+   Forum, Study Notes, Contests, Billing. Scoped to .shell: on the web layout the mobile top bar already takes the inset. */
+.shell .page-container { padding-top: calc(var(--safe-top) + 28px); }
+@media (max-width: 768px) { .shell .page-container { padding-top: calc(var(--safe-top) + 16px); } }
+
+/* AI Tutor. It sized itself to the whole viewport, which inside the shell pushed the message box below the tab bar until
+   the page was scrolled; in the shell it now fills the space the shell gives it, and its header clears the status bar. */
+.tutor { display: flex; flex-direction: column; height: 100vh; }
+.tutor-head { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+.shell .tutor { height: 100%; }
+.shell .tutor-head { padding-top: calc(var(--safe-top) + 16px); }
 
 .tabbar {
   flex-shrink: 0; display: flex; align-items: stretch;

@@ -62,7 +62,7 @@ export function Login() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
@@ -174,7 +174,7 @@ export function Register() {
   if (step === 2) return <OTPVerify email={verifyEmail || form.email} initialSent={emailSent} onSuccess={() => navigate('/dashboard')} />;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 480 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
@@ -302,7 +302,7 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>📧</div>
@@ -367,7 +367,7 @@ export function ResetPassword() {
 
   if (!token) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
         <div className="card" style={{ textAlign: 'center', maxWidth: 400, width: '100%' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>❌</div>
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 8 }}>INVALID LINK</div>
@@ -379,7 +379,7 @@ export function ResetPassword() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
@@ -440,7 +440,7 @@ export function ForgotPassword() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>🔑</div>

@@ -14,6 +14,8 @@ export default function App() {
         <LoadingProvider>
           <Toaster
             position="top-center"
+            // Toasts are fixed to the top of the screen, which on a phone is the status bar.
+            containerStyle={{ top: 'calc(var(--safe-top) + 16px)' }}
             toastOptions={{
               style: {
                 background: 'var(--surface2)',
