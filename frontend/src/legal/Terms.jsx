@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { BUSINESS as B } from './business';
 import LegalPage from './LegalPage';
 import { Reach } from './parts';
-import { FREE_DAILY_CAP, REFUND_WINDOW_DAYS } from './facts';
+import { FREE_DAILY_CAP } from './facts';
 
 // Drafted from what the product does today. Not reviewed by a lawyer — the owner should have
 // this read by one before relying on the liability and governing-law clauses.
@@ -47,7 +47,7 @@ const sections = [
           <li>Prices are in Indian rupees. The price shown on the Pricing page is the amount you pay unless the page says that tax such as GST is added; if it is, the total is shown before you confirm.</li>
           <li>Payments are processed by Razorpay. We do not see or store your card or bank details.</li>
           <li>Tests from a package, your free tests and referral bonus tests all go into one balance. A test is used when its paper is generated (when you tap to start it), not when you begin answering, and a used test is not given back.</li>
-          <li>Refunds and cancellations are governed by our <Link to="/refund">Refund &amp; Cancellation Policy</Link>. In short: we refund a double payment or a package that was paid for but not activated, and we refund a package within {REFUND_WINDOW_DAYS} days if no test has been generated from your account since you paid.</li>
+          <li>Refunds and cancellations are governed by our <Link to="/refund">Refund &amp; Cancellation Policy</Link>. In short: we refund a double payment or a package that was paid for but not activated.</li>
           <li>We may change prices and packages. A change does not affect a package you have already bought.</li>
         </ul>
       </>

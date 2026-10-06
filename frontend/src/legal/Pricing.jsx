@@ -4,7 +4,7 @@ import { paymentAPI } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { PAYMENTS_LIVE, CAN_BUY, IS_NATIVE } from '../config';
 import LegalPage from './LegalPage';
-import { FREE_TESTS, FREE_DAILY_CAP, UNCAPPED_TESTS, REFUND_WINDOW_DAYS, VALIDITY_NOTE, orderedPlans, formatStamp, validityText } from './facts';
+import { FREE_TESTS, FREE_DAILY_CAP, UNCAPPED_TESTS, VALIDITY_NOTE, orderedPlans, formatStamp, validityText } from './facts';
 import { BUSINESS as B } from './business';
 
 // Prices come from GET /api/payments/plans (backend/routes/payments.js PLANS) — the same
@@ -27,7 +27,7 @@ const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
 // Same words as the Refund policy's three cases (see Refund.jsx and Terms.jsx).
 const REFUND_SHORT = (
   <>
-    Refundable for a double payment or a failed activation. Also refundable if you ask within {REFUND_WINDOW_DAYS} days and no test has been generated from your account since you paid. <Link to="/refund">Refund policy</Link>
+    Refundable for a double payment or a failed activation. <Link to="/refund">Refund policy</Link>
   </>
 );
 
