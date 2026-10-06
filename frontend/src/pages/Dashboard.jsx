@@ -569,7 +569,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                 )}
-                <div className="hm-prep-foot">Across your last {attempts.length} tests: {pct(data.avg_score)}% average</div>
+                <div className="hm-prep-foot">Across your last {attempts.length} tests: {pct(data.avg_score)}% average score</div>
               </section>
             )}
 
@@ -577,6 +577,7 @@ export default function Dashboard() {
             {examsTested >= 2 && (
               <section className="ui-card" aria-label="Recent performance">
                 <div className="ui-card-title">Recent performance</div>
+                <div className="ui-sub">Score on your latest test in each exam</div>
                 <ul className="hm-rows">
                   {rows.map(r => (
                     <li key={r.id}>
