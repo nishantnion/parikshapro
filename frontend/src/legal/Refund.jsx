@@ -2,10 +2,10 @@ import { Link } from 'react-router-dom';
 import { BUSINESS as B } from './business';
 import LegalPage from './LegalPage';
 import { Reach } from './parts';
-import { REFUND_WINDOW_DAYS, ACTIVATION_FIX_DAYS, REFUND_PAYOUT, REPLY_TIME } from './facts';
+import { ACTIVATION_FIX_DAYS, REFUND_PAYOUT, REPLY_TIME } from './facts';
 
 // DRAFT DEFAULTS — the owner must confirm these before they are relied on. The numbers
-// (7 days, 3 working days, 5-7 working days) live in facts.js so the Pricing table's short
+// (3 working days, 5-7 working days) live in facts.js so the Pricing table's short
 // "Refund conditions" column always says the same thing as this page.
 const sections = [
   {
@@ -23,7 +23,6 @@ const sections = [
       <ol>
         <li><strong>Paid but not activated.</strong> Your payment was taken but the package did not appear in your account, and we cannot fix it within {ACTIVATION_FIX_DAYS} working days of you telling us.</li>
         <li><strong>Double payment.</strong> You were charged more than once for the same purchase. We refund the extra payment.</li>
-        <li><strong>Unused package, within {REFUND_WINDOW_DAYS} days.</strong> You ask within {REFUND_WINDOW_DAYS} days of paying, and no test has been generated from your account since the purchase (your test balance has not dropped since you paid). This also covers a package you bought by mistake.</li>
       </ol>
     ),
   },
@@ -31,8 +30,7 @@ const sections = [
     id: 'not', title: 'When we do not refund',
     body: (
       <ul>
-        <li>Any case where a test has been generated from your account since the purchase, even one, including a free test. A test counts as used as soon as its paper is generated, even if you did not finish it.</li>
-        <li>Requests made more than {REFUND_WINDOW_DAYS} days after purchase, other than cases 1 and 2 above.</li>
+        <li>A package you no longer want, bought by mistake, or did not use. We do not refund an activated package for these reasons, whether or not any test was generated from it.</li>
         <li>Changing your mind about the exam, or an exam date changing, after a test has been generated.</li>
         <li>Dissatisfaction with an individual AI-generated question. If a question looks wrong, tell us about it (<Reach />) so we can fix it. See the <Link to="/terms">Terms</Link> on AI-generated content.</li>
       </ul>
