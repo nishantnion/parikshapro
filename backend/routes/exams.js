@@ -4,6 +4,7 @@ const { sequelize, User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt
 const { body, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
+const { withTimeout } = require('../utils/withTimeout');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
@@ -25,7 +26,10 @@ const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
 
 // A paper being built holds its scheduled row at status 'generating' (see /:id/start). Generation takes ~30s and the client gives
 // up at 120s, so a claim older than this is a crashed server's, not a live request, and a retry may take it over.
-const START_CLAIM_MS = 4 * 60 * 1000;
+const START_CLAIM_MS = 5 * 60 * 1000;
+// Generation is cut off well inside the claim window, so a request still running can never be mistaken for a crashed one and
+// taken over (which built a second paper and charged a second credit). The provider call itself cannot be cancelled; its result is dropped.
+const GENERATION_TIMEOUT_MS = 150 * 1000;
 
 const questionsFor = (user) => (dailyCapFor(user) > (Number(process.env.FREE_DAILY_CAP) || 1) ? PAID_QUESTIONS : FREE_QUESTIONS);
 
@@ -395,14 +399,14 @@ router.post('/:id/start', auth, async (req, res) => {
 
       await scheduled.update({ status: 'generating' });
 
-      const examData = await generateExamPaper({
+      const examData = await withTimeout(generateExamPaper({
         examName: config.name,
         sections,
         difficulty,
         markingScheme: config.marking,
         weakTopics: weakTopics.slice(0, 5),
         language: scheduled.language,
-      });
+      }), GENERATION_TIMEOUT_MS, 'paper generation timed out');
 
       const totalQ = examData.sections.reduce((s, sec) => s + sec.questions.length, 0);
       const totalMarks = examData.total_marks;
@@ -410,7 +414,8 @@ router.post('/:id/start', auth, async (req, res) => {
       // Override AI-returned duration — scale it proportionally to actual question count
       examData.duration_minutes = Math.max(10, Math.round(config.duration * (totalQ / totalDefault)));
 
-      generated = await GeneratedExam.create({
+      // Another request may have stored a paper while this one was generating: use it, never build a second one.
+      generated = (await GeneratedExam.findOne(genWhere())) || await GeneratedExam.create({
         scheduled_exam_id: scheduled.id,
         exam_data: examData,
         total_marks: totalMarks,

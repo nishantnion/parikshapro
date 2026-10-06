@@ -92,6 +92,8 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     // last_wrong_other is what has no usable topic (blank / "General") or fell past the 25, and last_wrong_total
     // is all answered-wrong questions, so topics + other always add up to the total. This used to return only
     // the top 3 topics, so a test with 12 wrong answers listed 4 of them and the rest silently disappeared.
+    // `last_wrong_topics` stays the top 3 (an installed APK bundles the old Home card, which renders every entry it gets);
+    // the full list is `last_wrong_all`, read by the current Home.
     let lastWrongTopics = [], lastWrongOther = 0, lastWrongTotal = 0;
     if (attempts[0]) {
       try {
@@ -117,7 +119,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
       }
     }
 
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

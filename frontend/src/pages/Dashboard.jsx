@@ -429,7 +429,7 @@ export default function Dashboard() {
   const rows = perExam(attempts).slice(0, 5);
   const hasSession = !!(active?.attemptId && active?.examData);
   const open = canGenerate(me);
-  const wrongTopics = Array.isArray(data?.last_wrong_topics) ? data.last_wrong_topics : [];
+  const wrongTopics = Array.isArray(data?.last_wrong_all) ? data.last_wrong_all : Array.isArray(data?.last_wrong_topics) ? data.last_wrong_topics : [];
   const wrongOther = Number(data?.last_wrong_other) || 0;   // wrong answers with no usable topic; 0 from a backend that predates the field
   const last = attempts[0] || null;
   const lastDelta = last ? (perExam(attempts).find(r => r.id === last.exam_category_id)?.delta ?? null) : null;
