@@ -574,7 +574,7 @@ body {
 .exam-header-meta { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .exam-header-count { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 @media (max-width: 768px) {
-  .exam-header { padding: 10px 16px; gap: 10px; }
+  .exam-header { padding: calc(10px + var(--safe-top)) 16px 10px; gap: 10px; }
   .exam-header-count { display: none; }
   .exam-timer { font-size: 20px; }
 }
