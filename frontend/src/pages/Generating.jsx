@@ -74,7 +74,7 @@ function classify(err) {
       // /start is idempotent: it reuses an existing paper and an existing
       // in-progress attempt rather than making a second one. So retrying after
       // a timeout is safe and usually returns at once.
-      message: 'The request timed out, but the paper may have finished on our side. Trying again will pick it up rather than start over.',
+      message: 'The request timed out, but the paper may still be finishing on our side. Trying again will pick it up rather than start over, and you are never charged twice for one test. If it says the test is still being prepared, wait a minute and try again.',
       retry: true,
     };
   }
@@ -93,6 +93,11 @@ function classify(err) {
   if (res?.status === 403) {
     // The other 403 left is a legacy allow-list message; the daily quota replaced test_mode.
     return { kind: 'forbidden', tone: 'warn', title: 'Not available on your account', message: server || 'Test generation is not enabled for this account yet.' };
+  }
+  if (res?.status === 409 && reason === 'already_starting') {
+    // The first request for this paper is still running on the server (a retry after a timeout, or a second tap).
+    // The server refuses to build and charge a second one; the paper arrives when the first finishes.
+    return { kind: 'busy', tone: 'warn', title: 'Your test is still being prepared', message: server || 'This paper is still being built. Wait a minute, then try again. You will not be charged twice.', retry: true };
   }
   if (res?.status === 409 && reason === 'bank_not_ready') {
     // Not an outage and not the student's doing: this class and level has no reviewed paper yet.
