@@ -355,7 +355,7 @@ router.post('/:id/start', auth, async (req, res) => {
           total_questions: paper.sections.reduce((s, sec) => s + sec.questions.length, 0),
           source: 'bank',
         });
-        await scheduled.update({ status: 'active', generated_at: new Date() });
+        await scheduled.update({ generated_at: new Date() }); restore = 'active';   // the claim is held until the attempt exists and is charged (released in finally)
         await QuestionBank.increment('times_served', { by: 1, where: { id: assembled.bank_ids } }).catch(() => {});
       }
       reservations = [];
@@ -417,7 +417,7 @@ router.post('/:id/start', auth, async (req, res) => {
         total_questions: totalQ,
       });
 
-      await scheduled.update({ status: 'active', generated_at: new Date() });
+      await scheduled.update({ generated_at: new Date() }); restore = 'active';   // the claim is held until the attempt exists and is charged (released in finally)
 
       // The paper is committed, so the AI calls really did happen. Anything that
       // throws from here on must NOT refund them: the retry finds `generated`

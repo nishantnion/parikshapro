@@ -135,3 +135,23 @@ test('the last credit cannot be spent twice by two different papers started toge
   assert.strictEqual(await left(u), 0, 'never negative');
   assert.strictEqual(await M.ExamAttempt.count({ where: { user_id: u.id } }), 1, 'the refused paper has no attempt');
 });
+
+test('a second /start while the first is between its attempt lookup and its insert is refused (409), so one paper is never charged twice', async () => {
+  const { u, token } = await paid();
+  const s = await sched(u);
+  const real = M.ExamAttempt.create; let n = 0, open, entered;
+  const gate = new Promise(r => { open = r; }); const inA = new Promise(r => { entered = r; });
+  M.ExamAttempt.create = async (...a) => { if (n++ === 0) { entered(); await gate; } return real.apply(M.ExamAttempt, a); };
+  try {
+    const first = start(token, s.id);
+    await inA;
+    assert.strictEqual((await M.ScheduledExam.findByPk(s.id)).status, 'generating');   // the claim is still held mid-start
+    const b = await start(token, s.id);
+    open();
+    const a = await first;
+    assert.strictEqual(b.status, 409); assert.strictEqual(b.json.reason, 'already_starting');
+    assert.strictEqual(a.status, 200);
+    assert.strictEqual(await M.ExamAttempt.count({ where: { user_id: u.id, status: 'in_progress' } }), 1);
+    assert.strictEqual((await M.ScheduledExam.findByPk(s.id)).status, 'active');          // released after the charge
+  } finally { M.ExamAttempt.create = real; }
+});
