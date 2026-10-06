@@ -34,6 +34,15 @@ const resumeState = (attempt) => {
   return { answers, marked: __marked || {}, time_left_seconds: __time_left ?? null };
 };
 
+// Marks before the floor at 0. score / percentage are stored floored (rankings, badges and the dashboard average read them), so a
+// paper that came to -5 shows 0. This is what it really came to, recomputed from the stored paper so attempts submitted before
+// raw_score existed have it too. The scored rows are in paper order; null if they do not line up with the paper.
+const rawScoreOf = (examData, scored) => {
+  const qs = (examData?.sections || []).flatMap(s => s.questions || []);
+  if (!Array.isArray(scored) || scored.length !== qs.length) return null;
+  return Math.round(qs.reduce((t, q, i) => t + (scored[i]?.isCorrect ? q.marks : scored[i]?.answered ? (q.negative || 0) : 0), 0) * 100) / 100;
+};
+
 // The paper as the candidate is allowed to see it. The stored exam_data carries
 // the answer and the worked solution for every question; sending those to the
 // browser at start time put the whole key in the network tab before the first
@@ -543,8 +552,9 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     });
 
     // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
-    score = Math.round(Math.max(0, score) * 100) / 100;
-    const percentage = Math.round((score / attempt.max_score) * 100);
+    const rawScore = Math.round(score * 100) / 100;
+    score = Math.max(0, rawScore);
+    const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
 
     await attempt.update({
       answers: processedAnswers,
@@ -580,7 +590,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
 
     res.json({
       attempt_id: attempt.id,
-      score, max_score: attempt.max_score, percentage,
+      score, raw_score: rawScore, max_score: attempt.max_score, percentage,
       correct, wrong, skipped,
       total_questions: attempt.total_questions,
     });
@@ -624,6 +634,7 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
         ...attemptJson,
         answers: parseJson(attemptJson.answers) || [],
         exam_data: parseJson(generated.exam_data) || { sections: [] },
+        raw_score: rawScoreOf(parseJson(generated.exam_data), parseJson(attemptJson.answers)),
       },
       analytics: { national_avg: nationalAvg, better_than_percent: betterThan },
     });
