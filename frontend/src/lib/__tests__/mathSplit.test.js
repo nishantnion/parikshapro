@@ -149,6 +149,11 @@ test('empty / null / non-string', () => {
   assert.deepEqual(layoutMath('plain'), { hasMath: false, lines: [[{ t: 'text', v: 'plain' }]] });
 });
 
+test('blank lines around a display formula are dropped, prose newlines are kept', () => {
+  const { lines } = layoutMath('Energy is\n\n$$E = mc^2$$\n\nSo done.\nNext line');
+  assert.deepEqual(lines[0].map((g) => (g.t === 'text' ? g.v : g.d ? 'D' : 'M')), ['Energy is', 'D', 'So done.\nNext line']);
+});
+
 test('formula mode wraps bare TeX, leaves prose alone', () => {
   assert.equal(layoutMath('F = \\frac{GMm}{r^2}', { formula: true }).lines[0][0].t, 'math');
   assert.equal(layoutMath('F = ma', { formula: true }).hasMath, false);

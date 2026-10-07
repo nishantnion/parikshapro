@@ -176,6 +176,14 @@ export function layoutMath(input, { steps = false, formula = false } = {}) {
   const hasMath = segs.some((g) => g.t === 'math');
   if (!hasMath) return { hasMath, lines: segs.length ? [segs] : [] };
   segs = segs.map((g) => (g.t !== 'math' ? g : { ...g, d: g.d || (steps && hasChain(g.src)) })).map((g) => (g.t === 'math' && g.d ? { ...g, src: breakChain(g.src) } : g));
+  // A display formula is a block of its own: the blank lines the writer put around it must not render on top of that.
+  segs = segs.map((g, k) => {
+    if (g.t !== 'text') return g;
+    let v = g.v;
+    if (segs[k - 1]?.d) v = v.trimStart();
+    if (segs[k + 1]?.d) v = v.trimEnd();
+    return { ...g, v };
+  }).filter((g) => g.t === 'math' || g.v);
   if (steps) { const lines = toLines(segs); if (lines.length > 1) return { hasMath, lines }; }
   return { hasMath, lines: [segs] };
 }
