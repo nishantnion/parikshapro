@@ -4,6 +4,8 @@ import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { Bookmark, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react';
 import { setExamScreenGuard } from '../native';
+import MathText from '../components/MathText';
+import { plainText } from '../lib/mathSplit';
 
 // An exam survives a reload. The paper, the deadline and the answers are kept
 // in localStorage and mirrored to the server, because the test credit is spent
@@ -334,7 +336,7 @@ export default function ExamRoom() {
         <div className="exam-scroll">
           <div className="flex-between mb-16">
             <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-              Question <strong style={{ color: 'var(--text)' }}>{flatCurrent + 1}</strong>/{totalQ} • <span className="text-accent">{question?.topic || section?.name}</span>
+              Question <strong style={{ color: 'var(--text)' }}>{flatCurrent + 1}</strong>/{totalQ} • <span className="text-accent"><MathText>{question?.topic || section?.name}</MathText></span>
             </div>
             <div className="flex gap-8">
               <span className="badge badge-gold">+{question?.marks}</span>
@@ -343,7 +345,7 @@ export default function ExamRoom() {
           </div>
 
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 24, marginBottom: 20, fontSize: 16, lineHeight: 1.8 }}>
-            {question?.question}
+            <MathText>{question?.question}</MathText>
           </div>
 
           {(question?.options || []).map((opt, oi) => {
@@ -352,7 +354,7 @@ export default function ExamRoom() {
             return (
               <div key={oi} className={`option ${selected ? 'selected' : ''}`} onClick={() => selectAnswer(label)}>
                 <div className="option-label">{label}</div>
-                <div style={{ fontSize: 15, lineHeight: 1.6 }}>{opt.replace(/^[A-D]\)\s*/, '')}</div>
+                <div style={{ fontSize: 15, lineHeight: 1.6, minWidth: 0 }}><MathText>{opt.replace(/^[A-D]\)\s*/, '')}</MathText></div>
               </div>
             );
           })}
@@ -419,7 +421,7 @@ export default function ExamRoom() {
                     const status = getQStatus(si, qi);
                     const isCurrent = si === currentSection && qi === currentQ;
                     return (
-                      <button key={qi} className={`palette-btn ${status === 'answered' ? 'answered' : status === 'marked' ? 'marked' : ''} ${isCurrent ? 'current' : ''}`} onClick={() => goTo(si, qi)} title={`Q${qi + 1}: ${q.topic || ''}`}>
+                      <button key={qi} className={`palette-btn ${status === 'answered' ? 'answered' : status === 'marked' ? 'marked' : ''} ${isCurrent ? 'current' : ''}`} onClick={() => goTo(si, qi)} title={`Q${qi + 1}: ${plainText(q.topic || '')}`}>
                         {qi + 1}
                       </button>
                     );
