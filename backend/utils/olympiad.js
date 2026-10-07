@@ -167,16 +167,24 @@ const bankAvailability = async (p) => {
 const AVAIL_TTL_MS = 30 * 1000;
 const availCache = new Map();
 const clearAvailabilityCache = () => availCache.clear();
-const seriesAvailability = async (seriesId) => {
+// Concurrent misses share one in-flight query, and a failed read is remembered for a few seconds (as 'no availability') so a database
+// problem cannot turn every anonymous request into its own query.
+const AVAIL_FAIL_TTL_MS = 5 * 1000;
+const seriesAvailability = (seriesId) => {
   const hit = availCache.get(seriesId);
-  if (hit && Date.now() - hit.at < AVAIL_TTL_MS) return hit.value;
+  if (hit && Date.now() - hit.at < (hit.failed ? AVAIL_FAIL_TTL_MS : AVAIL_TTL_MS)) return hit.failed ? Promise.reject(hit.err) : Promise.resolve(hit.value);
+  if (hit && hit.pending) return hit.pending;
+  const pending = loadAvailability(seriesId).then((value) => { availCache.set(seriesId, { at: Date.now(), value }); return value; }, (err) => { availCache.set(seriesId, { at: Date.now(), failed: true, err }); throw err; });
+  availCache.set(seriesId, { at: 0, pending });
+  return pending;
+};
+const loadAvailability = async (seriesId) => {
   const { QuestionBank } = require('../models');
   const rows = await QuestionBank.findAll({ attributes: ['class_level', 'variant', 'section_name', [fn('COUNT', '*'), 'n']], where: { series_id: seriesId, language: 'en', review_status: 'approved' }, group: ['class_level', 'variant', 'section_name'], raw: true });
   const have = {};
   for (const r of rows) (have[`${r.variant}|${r.class_level}`] ||= {})[r.section_name] = Number(r.n);
   const value = {};
   for (const pat of SERIES[seriesId].patterns) for (const c of pat.classes) (value[pat.variant] ||= {})[c] = availabilityOf(patternFor(seriesId, c, pat.variant), have[`${pat.variant}|${c}`] || {}).status;
-  availCache.set(seriesId, { at: Date.now(), value });
   return value;
 };
 
