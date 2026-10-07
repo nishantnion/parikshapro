@@ -273,7 +273,7 @@ export default function Results({ attemptId }) {
               {strong.map(t => (
                 <div className="rs-topic good" key={t.name}>
                   <Check size={16} aria-hidden="true" />
-                  <span>{t.name} <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
+                  <span><MathText>{t.name}</MathText> <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
                 </div>
               ))}
             </div>
@@ -287,7 +287,7 @@ export default function Results({ attemptId }) {
               {weak.map(t => (
                 <div className="rs-topic bad" key={t.name}>
                   <AlertTriangle size={16} aria-hidden="true" />
-                  <span>{t.name} <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
+                  <span><MathText>{t.name}</MathText> <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
                 </div>
               ))}
             </div>
