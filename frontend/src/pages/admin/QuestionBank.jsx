@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { examAPI, bankAPI } from '../../api';
 import { FALLBACK_SERIES, apiError } from './bankUtil';
 import BankBuild from './BankBuild';
+import BankBuildAll from './BankBuildAll';
 import BankReview, { BankFlags } from './BankReview';
 import '../../styles/screens-bank.css';
 
@@ -118,6 +119,7 @@ export default function QuestionBank() {
             {/* Kept mounted (hidden) so a running build's progress survives a change of tab. */}
             <BankBuild hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} sectionsError={secsError}
               section={secs.includes(section) ? section : ''} setSection={setSection} onBuilt={loadCoverage} onReview={(c, sec) => go('review', c, sec)} />
+            <BankBuildAll hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} onBuilt={loadCoverage} />
             {tab === 'review' && <BankReview series={cur} cls={curClass} sections={secs} section={secs.includes(section) ? section : ''} setSection={setSection} initialStatus={revStatus} onChanged={changed} onBusy={setReviewBusy} goFlags={() => openTab('flags')} />}
             {tab === 'flags' && <BankFlags onChanged={() => { changed(); loadFlagCount(); }} goReview={(c, sec) => go('review', c, sec, 'suspended')} />}
           </>
