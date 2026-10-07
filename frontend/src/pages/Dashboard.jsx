@@ -13,6 +13,8 @@ import { excludeParam } from '../lib/mistakes';
 import MathText from '../components/MathText';
 import '../styles/screens-home.css';
 
+let lastMistakesAt = 0;   // module-level: survives Home remounts within a session
+
 // Home (design-system-v2 section 2). Every element is bound to a field the
 // dashboard endpoint actually returns; what the mockup shows but the backend
 // cannot produce (weekly goal, per-subject scores, streak) is left out.
@@ -368,7 +370,8 @@ export default function Dashboard() {
 
   const load = useCallback(() => {
     // Optional extra: a failure just leaves the card out, it never blocks or flags Home.
-    userAPI.mistakes({ limit: 1, exclude: excludeParam() }).then(r => setToFix(Number(r.data?.total_wrong) || 0)).catch(() => {});
+    // The count costs the server up to 20 paper reads, and load() also runs on every tab-visible: ask at most once a minute.
+    if (Date.now() - lastMistakesAt > 60000) { lastMistakesAt = Date.now(); userAPI.mistakes({ limit: 1, exclude: excludeParam() }).then(r => setToFix(Number(r.data?.total_wrong) || 0)).catch(() => { lastMistakesAt = 0; }); }
     return userAPI.dashboard()
       .then(r => { setData(r.data); setFailed(false); })
       // Never swallowed: an offline student must not be shown "0 tests, 0%" as fact.

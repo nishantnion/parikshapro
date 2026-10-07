@@ -148,3 +148,9 @@ test('practising is free: no credit spent, no attempt or paper created, no AI ca
   for (let i = 0; i < 3; i++) assert.strictEqual((await mistakes(token, '?limit=5')).status, 200);
   assert.deepStrictEqual(await snap(), before);
 });
+
+test('GET /user/mistakes has its own per-user rate limit (30 per minute)', async () => {
+  const { token } = await newUser();
+  let last = 0; for (let i = 0; i < 32; i++) last = (await mistakes(token, '?limit=1')).status;
+  assert.strictEqual(last, 429);
+});

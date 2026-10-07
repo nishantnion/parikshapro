@@ -14,7 +14,7 @@ const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
@@ -131,7 +131,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
 // Authorised by user_id in the WHERE, never by an id from the client. `key` is a hash of the question text, so it is the same for
 // the same question in any paper; the client keeps the keys it has fixed on its device and sends them back as `exclude`.
 const MISTAKE_SCAN = 20; // newest submitted attempts looked at
-userRouter.get('/mistakes', auth, [
+userRouter.get('/mistakes', auth, mistakesLimiter, [
   query('limit').optional().isString().bail().isInt({ min: 1, max: 20 }).toInt(),
   query('topic').optional().isString().bail().isLength({ max: 80 }),
   query('exclude').optional({ values: 'falsy' }).isString().bail().isLength({ max: 6000 }).matches(/^[a-f0-9]{10}(,[a-f0-9]{10})*$/).withMessage('exclude must be a comma-separated list of keys'),
