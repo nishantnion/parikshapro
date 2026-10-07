@@ -11,7 +11,7 @@ const sections = [
     id: 'what', title: 'What it is',
     body: (
       <>
-        <p>{B.brand} is a practice platform for students preparing for Indian competitive exams. You pick an exam, a difficulty and a subject, and it generates a timed mock test marked the way that exam marks. After the test you see your score, a section-wise breakdown and an AI analysis of where you lost marks. You can also follow topic roadmaps, read study notes and compare yourself with other {B.brand} students.</p>
+        <p>{B.brand} is a practice platform for students preparing for Indian competitive exams. You pick an exam and a difficulty, and it generates a timed mock test with every section of that exam, marked the way that exam marks. After the test you see your score, a section-wise breakdown and an AI analysis of where you lost marks. You can also follow topic roadmaps, read study notes and compare yourself with other {B.brand} students.</p>
         <p>Every account starts with a few free tests. More tests are available as paid packages: see <Link to="/pricing">Pricing</Link>.</p>
       </>
     ),
