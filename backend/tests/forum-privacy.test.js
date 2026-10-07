@@ -142,3 +142,17 @@ test('GET /posts clamps limit to 1..50 and survives junk paging', async () => {
   assert.strictEqual(await n('?page=-3&limit=2'), 2);
   assert.strictEqual(await n('?page=2&limit=50'), 4, 'page 2 of 54 active posts at 50 per page');
 });
+
+test('reply notification keeps a short title whole, only truncates a long one, and carries the post id for the tap target', async () => {
+  const reply = async (p) => assert.strictEqual(await send(`/posts/${p.id}/reply`, ravi.token, { body: 'an answer' }), 201);
+  const noteFor = async (p) => (await M.Notification.findAll({ where: { user_id: asha.u.id, type: 'system' } })).find(x => x.metadata && x.metadata.post_id === p.id);
+  const short = await M.ForumPost.create({ user_id: asha.u.id, title: 'RRB NTPC exam date released', body: 'x' });
+  await reply(short);
+  assert.strictEqual((await noteFor(short)).body, 'Ravi S. replied to "RRB NTPC exam date released"', 'no ellipsis on a title that was not cut');
+  const exact = await M.ForumPost.create({ user_id: asha.u.id, title: 'x'.repeat(50), body: 'x' });
+  await reply(exact);
+  assert.strictEqual((await noteFor(exact)).body, `Ravi S. replied to "${'x'.repeat(50)}"`, 'exactly 50 chars is not truncated');
+  const long = await M.ForumPost.create({ user_id: asha.u.id, title: 'y'.repeat(80), body: 'x' });
+  await reply(long);
+  assert.strictEqual((await noteFor(long)).body, `Ravi S. replied to "${'y'.repeat(50)}..."`, 'a long title is cut and marked');
+});

@@ -92,7 +92,7 @@ export async function initPush() {
     // way back in.
     if (window.location.pathname === '/exam') return;
     const d = action.notification?.data || {};
-    window.location.href = notificationDestination(d.type, d);
+    window.location.href = notificationDestination(d.type, d) || '/notifications';
   });
 
   try {

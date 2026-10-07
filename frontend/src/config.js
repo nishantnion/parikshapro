@@ -14,6 +14,9 @@ export const MULTI_LANGUAGE = false;
 // sent exam_reminder to /my-tests, which only lists *submitted* attempts and
 // cannot start anything — the Upcoming Tests list on the dashboard is the only
 // place an exam actually opens from.
+// Returns null when the notification has nowhere to go (a broadcast): the list
+// then renders it as plain text rather than a dead tap, and a push tap just
+// opens /notifications (native.js).
 export function notificationDestination(type, metadata = {}) {
   switch (type) {
     case 'result_ready': {
@@ -24,12 +27,18 @@ export function notificationDestination(type, metadata = {}) {
       const id = String(metadata.attempt_id || '');
       return /^[0-9a-f-]{36}$/i.test(id) ? `/results/${id}` : '/my-tests';
     }
-    case 'system':
+    case 'system': {
       // Forum replies are sent as 'system' with the post id attached; mentor
       // request updates with mentor_request_id (audience:'admin' marks the
       // founder's own "new request" alert, which has no student screen).
       if (metadata.mentor_request_id && metadata.audience !== 'admin') return '/mentors';
-      return metadata.post_id ? '/forum' : '/notifications';
+      // Shape-checked like the ids above: it ends up in a path (and in window.location.href on a push tap).
+      const post = String(metadata.post_id || '');
+      if (/^[0-9a-f-]{36}$/i.test(post)) return `/forum/${post}`;
+      // "Plan activated" confirmations carry plan_id; billing does not exist in the Android app.
+      if (metadata.plan_id && !IS_NATIVE) return '/billing';
+      return null; // broadcast / welcome: nowhere to go
+    }
     case 'exam_ready':
     case 'test_unfinished': {
       // Both open the test itself: TestInstructions calls POST /exams/:id/start
@@ -44,12 +53,12 @@ export function notificationDestination(type, metadata = {}) {
     case 'contest_result':
       return '/contests';
     case 'plan_expiry':
-      return IS_NATIVE ? '/notifications' : '/billing';
+      return IS_NATIVE ? null : '/billing'; // the Android app has no billing screen
     case 'referral_bonus':
     case 'badge_earned':
       return '/profile';
     default:
-      return '/notifications';
+      return null;
   }
 }
 
