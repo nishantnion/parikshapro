@@ -3,7 +3,7 @@ const { auth } = require('../middleware/auth');
 const { sequelize, User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionBank } = require('../models');
 const { body, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
-const { SERIES, patternFor, categoryEntries, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
+const { SERIES, patternFor, categoryEntries, seriesAvailability, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
 const { withTimeout } = require('../utils/withTimeout');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
@@ -120,8 +120,11 @@ router.get('/categories', async (req, res) => {
     verified: cfg.verified,
   }));
   const groups = GROUPS.filter(g => competitive.some(c => c.group === g.id));
-  // Olympiad series exist only while the flag is on (docs/olympiad-design.md §6.1).
-  res.json({ categories: (await olympiadEnabled()) ? [...competitive, ...categoryEntries()] : competitive, groups });
+  // Olympiad series exist only while the flag is on (docs/olympiad-design.md §6.1). Each carries `availability`
+  // { <variant>: { <class>: 'ready' | 'building' | 'unavailable' } } so the picker can say which classes have a paper
+  // before the student taps one; if that read fails the field is left off and the picker falls back to the spec call.
+  const olympiad = (await olympiadEnabled()) ? await Promise.all(categoryEntries().map(async (e) => { try { return { ...e, availability: await seriesAvailability(e.id) }; } catch (err) { console.error('[exams] olympiad availability read failed:', err.message); return e; } })) : [];
+  res.json({ categories: [...competitive, ...olympiad], groups });
 });
 
 // ── SCHEDULE EXAM ─────────────────────────────────────────────────────────────
@@ -145,7 +148,7 @@ router.post('/schedule', auth, [
     const config = series ? { name: series.name } : ((await listedIds()).has(exam_category_id) ? EXAM_CONFIGS[exam_category_id] : undefined);
     if (!config) return res.status(400).json({ error: 'Invalid exam category' });
 
-    // Olympiad papers come from the reviewed bank (docs/olympiad-design.md §6.3): class and variant are
+    // Olympiad papers come from the approved question bank (docs/olympiad-design.md §6.3): class and variant are
     // parameters, the paper is the series' real size (exempt from the FREE/PAID_QUESTIONS cap, since it
     // costs no AI call), and adaptive difficulty / Hindi do not apply.
     let oly = null;
@@ -263,7 +266,7 @@ router.post('/:id/start', auth, async (req, res) => {
     // Quota applies to GENERATION only. Resuming an exam already paid for, or
     // reopening one whose paper exists, must never be refused — the student has
     // already spent the credit and may be mid-attempt.
-    // Olympiad papers are assembled from the reviewed question bank and never reach generateExamPaper.
+    // Olympiad papers are assembled from the approved question bank and never reach generateExamPaper.
     // With the flag off this is the kill switch for NEW papers only (checked in the !generated branch
     // below): a paper that already exists is paid for, so a student mid-attempt can still resume it.
     const series = Object.prototype.hasOwnProperty.call(SERIES, scheduled.exam_category_id) ? SERIES[scheduled.exam_category_id] : null;
@@ -301,7 +304,7 @@ router.post('/:id/start', auth, async (req, res) => {
         try {
           assembled = await assembleFromBank({ pattern, userId: user.id, seed: scheduled.id });
         } catch (e) {
-          if (e instanceof NotEnoughQuestions) return res.status(409).json({ error: 'Not enough reviewed questions yet for this paper. Try another class, or check back soon.', reason: 'bank_not_ready' });
+          if (e instanceof NotEnoughQuestions) return res.status(409).json({ error: `Class ${pattern.class_level} papers are being prepared. Not available yet.`, reason: 'bank_not_ready', class_level: pattern.class_level });
           throw e;
         }
       }

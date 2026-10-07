@@ -224,7 +224,7 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq(drafts, 86, 'a draft bank bigger than one paper, none of it approved');
     const callsBefore = llmCount(), aiBefore = await counter('global', 'ai_requests'), papersBefore = await counter(ctx.s1.id, 'papers');
     const r = await start(ctx.s1, ctx.sched1);
-    eq(r.status, 409); eq(r.json.reason, 'bank_not_ready'); assert.ok(/reviewed questions/i.test(r.json.error));
+    eq(r.status, 409); eq(r.json.reason, 'bank_not_ready'); assert.ok(/Class \d+ papers are being prepared\. Not available yet\./.test(r.json.error) && !/reviewed|soon/i.test(r.json.error));
     eq(llmCount(), callsBefore, 'NO live-generation top-up: the LLM must not be called');
     eq(await counter('global', 'ai_requests'), aiBefore, 'no global AI reservation');
     eq(await counter(ctx.s1.id, 'papers'), papersBefore, 'the student keeps their daily paper');

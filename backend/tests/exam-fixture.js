@@ -57,4 +57,4 @@ const left = async (u) => (await M.User.findByPk(u.id)).tests_remaining;
 const keyOf = (i) => `${Math.floor(i / 5)}-${i % 5}`;
 const answersOf = ({ right, wrong }) => { const a = {}; for (let i = 0; i < right; i++) a[keyOf(i)] = 'A'; for (let i = right; i < right + wrong; i++) a[keyOf(i)] = 'B'; return a; };
 
-module.exports = { M, ctl, install, newUser, paid, sched, call, start, submit, results, dashboard, left, answersOf };
+module.exports = { M, ctl, urls, install, newUser, paid, sched, call, start, submit, results, dashboard, left, answersOf };
