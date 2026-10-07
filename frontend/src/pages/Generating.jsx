@@ -37,12 +37,12 @@ const STEPS = [
   'Preparing answer key',
 ];
 
-// An olympiad paper is assembled from a reviewed question bank with no AI call, so its list
+// An olympiad paper is assembled from the stored question bank with no AI call, so its list
 // must not say "Generating questions" or "Difficulty calibrated". It names what really happens.
 const BANK_STEPS = [
   'Exam pattern selected',
   'Class and level set',
-  'Picking reviewed questions',
+  'Picking questions from the bank',
   'Checking the paper is complete',
   'Preparing answer key',
 ];
@@ -100,8 +100,8 @@ function classify(err) {
     return { kind: 'busy', tone: 'warn', title: 'Your test is still being prepared', message: server || 'This paper is still being built. Wait a minute, then try again. You will not be charged twice.', retry: true };
   }
   if (res?.status === 409 && reason === 'bank_not_ready') {
-    // Not an outage and not the student's doing: this class and level has no reviewed paper yet.
-    return { kind: 'bank', tone: 'warn', title: 'This paper is not ready yet', message: server || 'We are still reviewing questions for this paper. Try another class, or check back soon.', action: { label: 'Choose another paper', to: '/schedule' } };
+    // Not an outage and not the student's doing: this class and level has no paper yet. No date is promised.
+    return { kind: 'bank', tone: 'warn', title: 'This paper is not available yet', message: server || 'Papers for this class are being prepared. Not available yet.', action: { label: 'Choose another paper', to: '/schedule' } };
   }
   if (res?.status === 429) {
     const again = whenAgain(data.retry_at);
@@ -339,7 +339,7 @@ export default function Generating() {
                 idempotent afterwards. */}
             <div className="gen-panel">
               {bank
-                ? 'Your paper is picked from reviewed questions, not written fresh. If this screen closes, open Scheduled on your home screen to carry on.'
+                ? 'Your paper is picked from our stored questions, not written fresh. If this screen closes, open Scheduled on your home screen to carry on.'
                 : 'You can leave this screen — the paper keeps building. It will be waiting under Scheduled on your home screen.'}
             </div>
           </>
