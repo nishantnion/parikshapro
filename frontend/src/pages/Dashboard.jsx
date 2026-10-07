@@ -9,6 +9,7 @@ import { examLabel, difficultyText, TEST_MODE_CAP, openExamState } from './share
 import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
 import { roadmapSummary } from '../lib/roadmapModel';
+import MathText from '../components/MathText';
 import '../styles/screens-home.css';
 
 // Home (design-system-v2 section 2). Every element is bound to a field the
@@ -277,7 +278,7 @@ function LastTestCard({ attempt, delta, wrong, other, onOpen, onNotes }) {
           {shown.map(w => (
             <div key={w.topic} className="hm-wrong-row">
               <div className="hm-wrong-text">
-                <div className="hm-wrong-topic">{w.topic}</div>
+                <div className="hm-wrong-topic"><MathText>{w.topic}</MathText></div>
                 <div className="hm-wrong-n">{w.wrong} wrong</div>
               </div>
               <button type="button" className="ui-btn-outline" onClick={() => onNotes(w.topic)}>Notes</button>

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { examLabel } from './shared';
 import ExamSelect from '../components/ExamSelect';
 import { useCatalogue } from '../lib/catalogue';
+import MathText from '../components/MathText';
 
 // ── STUDY NOTES ───────────────────────────────────────────────────────────────
 export default function Study() {
@@ -94,16 +95,16 @@ export default function Study() {
       {note && !loading && (
         <div>
           <div className="card mb-16" style={{ borderColor: 'var(--accent)' }}>
-            <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)', marginBottom: 8 }}>{note.content?.title || note.topic}</div>
-            <div className="text-muted" style={{ lineHeight: 1.7 }}>{note.content?.summary}</div>
+            <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)', marginBottom: 8 }}><MathText>{note.content?.title || note.topic}</MathText></div>
+            <div className="text-muted" style={{ lineHeight: 1.7 }}><MathText>{note.content?.summary}</MathText></div>
           </div>
           {note.content?.key_concepts?.length > 0 && (
             <div className="card mb-16">
               <div className="bold mb-12">💡 Key Concepts</div>
               {note.content.key_concepts.map((c, i) => (
                 <div key={i} style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', marginBottom: 8 }}>
-                  <div className="bold text-sm text-accent">{c.term}</div>
-                  <div className="text-muted text-sm mt-4">{c.definition}</div>
+                  <div className="bold text-sm text-accent"><MathText>{c.term}</MathText></div>
+                  <div className="text-muted text-sm mt-4"><MathText>{c.definition}</MathText></div>
                 </div>
               ))}
             </div>
@@ -111,12 +112,12 @@ export default function Study() {
           {note.content?.important_formulas?.length > 0 && (
             <div className="card mb-16">
               <div className="bold mb-12">📐 Formulas</div>
-              {note.content.important_formulas.map((f, i) => <div key={i} className="font-mono" style={{ background: 'var(--surface2)', padding: '8px 12px', borderRadius: 6, marginBottom: 6, fontSize: 14 }}>{f}</div>)}
+              {note.content.important_formulas.map((f, i) => <div key={i} className="font-mono" style={{ background: 'var(--surface2)', padding: '8px 12px', borderRadius: 6, marginBottom: 6, fontSize: 14, overflowX: 'auto' }}><MathText formula>{f}</MathText></div>)}
             </div>
           )}
           <div className="grid-2">
-            {note.content?.exam_tips?.length > 0 && <div className="card"><div className="bold mb-12">🎯 Exam Tips</div>{note.content.exam_tips.map((t, i) => <div key={i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: 14 }}>→ {t}</div>)}</div>}
-            {note.content?.practice_questions?.length > 0 && <div className="card"><div className="bold mb-12">✍️ Practice</div>{note.content.practice_questions.map((q, i) => <div key={i} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--border)' }}><div className="bold text-sm">Q: {q.q}</div><div className="text-muted text-sm mt-4">A: {q.a}</div></div>)}</div>}
+            {note.content?.exam_tips?.length > 0 && <div className="card"><div className="bold mb-12">🎯 Exam Tips</div>{note.content.exam_tips.map((t, i) => <div key={i} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: 14 }}>→ <MathText>{t}</MathText></div>)}</div>}
+            {note.content?.practice_questions?.length > 0 && <div className="card"><div className="bold mb-12">✍️ Practice</div>{note.content.practice_questions.map((q, i) => <div key={i} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--border)' }}><div className="bold text-sm">Q: <MathText>{q.q}</MathText></div><div className="text-muted text-sm mt-4">A: <MathText>{q.a}</MathText></div></div>)}</div>}
           </div>
         </div>
       )}

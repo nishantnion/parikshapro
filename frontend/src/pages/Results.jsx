@@ -7,6 +7,7 @@ import {
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import ReportQuestion from '../components/ReportQuestion';
+import MathText from '../components/MathText';
 import { num2, difficultyText } from './shared';
 import { MULTI_LANGUAGE } from '../config';
 import '../styles/screens-result.css';
@@ -281,7 +282,7 @@ export default function Results({ attemptId }) {
               {strong.map(t => (
                 <div className="rs-topic good" key={t.name}>
                   <Check size={16} aria-hidden="true" />
-                  <span>{t.name} <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
+                  <span><MathText>{t.name}</MathText> <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
                 </div>
               ))}
             </div>
@@ -295,7 +296,7 @@ export default function Results({ attemptId }) {
               {weak.map(t => (
                 <div className="rs-topic bad" key={t.name}>
                   <AlertTriangle size={16} aria-hidden="true" />
-                  <span>{t.name} <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
+                  <span><MathText>{t.name}</MathText> <span style={{ color: 'var(--dark-ink-2)' }}>· {t.pct}%</span></span>
                 </div>
               ))}
             </div>
@@ -366,10 +367,10 @@ export default function Results({ attemptId }) {
                       {correct ? <Check size={13} aria-hidden="true" /> : attempted ? <CircleX size={13} aria-hidden="true" /> : <Minus size={13} aria-hidden="true" />}
                       Q{number} {correct ? 'Correct' : attempted ? 'Incorrect' : 'Unanswered'}
                     </span>
-                    <span className="rs-q-topic">{q.topic || section.name}</span>
+                    <span className="rs-q-topic"><MathText>{q.topic || section.name}</MathText></span>
                   </div>
 
-                  <div className="rs-q-text">{reviewLang === 'hi' && q.question_hi ? q.question_hi : q.question}</div>
+                  <div className="rs-q-text"><MathText>{reviewLang === 'hi' && q.question_hi ? q.question_hi : q.question}</MathText></div>
 
                   {options.map((opt, oi) => {
                     const label = OPTS[oi];
@@ -378,7 +379,7 @@ export default function Results({ attemptId }) {
                     return (
                       <div key={oi} className={`rs-opt${isRight ? ' is-correct' : isMine ? ' is-wrong' : ''}`}>
                         <span className="rs-opt-l">{label}</span>
-                        <span>{String(opt).replace(/^[A-D]\)\s*/, '')}</span>
+                        <span style={{ minWidth: 0 }}><MathText>{String(opt).replace(/^[A-D]\)\s*/, '')}</MathText></span>
                         {(isRight || isMine) && (
                           <span className="rs-opt-tag">{isRight ? 'Correct' : 'Your answer'}</span>
                         )}
@@ -389,7 +390,7 @@ export default function Results({ attemptId }) {
                   {solution && (
                     <div className="rs-why">
                       <div className="rs-why-l">Why</div>
-                      <p>{solution}</p>
+                      <p><MathText steps>{solution}</MathText></p>
                     </div>
                   )}
 

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { tutorAPI } from '../api';
 import { Send } from 'lucide-react';
+import MathText from '../components/MathText';
 
 // ── AI TUTOR ──────────────────────────────────────────────────────────────────
 export default function AITutor() {
@@ -52,7 +53,7 @@ export default function AITutor() {
           <div key={i} style={{ display: 'flex', justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }}>
             {m.role === 'assistant' && <div style={{ width: 30, height: 30, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, flexShrink: 0, marginRight: 8, alignSelf: 'flex-start' }}>🤖</div>}
             <div style={{ maxWidth: '75%', padding: '12px 16px', borderRadius: m.role === 'user' ? '12px 12px 4px 12px' : '12px 12px 12px 4px', background: m.role === 'user' ? 'var(--accent)' : 'var(--surface)', border: m.role === 'user' ? 'none' : '1px solid var(--border)', color: m.role === 'user' ? '#000' : 'var(--text)', fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-              {m.content}
+              {m.role === 'assistant' ? <MathText>{m.content}</MathText> : m.content}
             </div>
           </div>
         ))}

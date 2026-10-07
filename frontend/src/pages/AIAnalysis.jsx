@@ -4,6 +4,7 @@ import {
   ChevronLeft, CircleAlert, WifiOff, CircleX, Minus, Target, TriangleAlert, Sparkles,
 } from 'lucide-react';
 import { examAPI } from '../api';
+import MathText from '../components/MathText';
 import '../styles/screens-result.css';
 
 // ── YOUR AI ANALYSIS (§10) ────────────────────────────────────────────────────
@@ -188,7 +189,7 @@ export default function AIAnalysis({ attemptId }) {
         {(analysis?.overall || lost !== null) && (
           <section className="ai-panel ai-panel-blue">
             <div className="ai-panel-head"><TriangleAlert size={15} aria-hidden="true" /> What went wrong</div>
-            {analysis?.overall && <p>{analysis.overall}</p>}
+            {analysis?.overall && <p><MathText>{analysis.overall}</MathText></p>}
             {lost !== null && (
               <p>
                 {attempt.wrong_count || 0} incorrect · {attempt.skipped_count || 0} unanswered · {lost} marks not earned.
@@ -208,9 +209,9 @@ export default function AIAnalysis({ attemptId }) {
                     {m.answered ? <CircleX size={13} aria-hidden="true" /> : <Minus size={13} aria-hidden="true" />}
                     Q{m.number} {m.answered ? 'Incorrect' : 'Unanswered'}
                   </span>
-                  <span className="rs-q-topic">{m.topic}</span>
+                  <span className="rs-q-topic"><MathText>{m.topic}</MathText></span>
                 </div>
-                <div className="ai-q-text">{m.q.question}</div>
+                <div className="ai-q-text"><MathText>{m.q.question}</MathText></div>
                 <div className="ai-answers">
                   {m.answered && <div className="ai-answer mine">Your answer <b>{m.mine}</b></div>}
                   <div className="ai-answer right">Correct answer <b>{m.correct}</b></div>
@@ -218,7 +219,7 @@ export default function AIAnalysis({ attemptId }) {
                 {m.q.solution && (
                   <div className="rs-why">
                     <div className="rs-why-l">Why</div>
-                    <p>{m.q.solution}</p>
+                    <p><MathText steps>{m.q.solution}</MathText></p>
                   </div>
                 )}
               </article>
@@ -233,7 +234,7 @@ export default function AIAnalysis({ attemptId }) {
             <div className="ai-panel-head"><TriangleAlert size={15} aria-hidden="true" /> Weak spots in this test</div>
             <ul className="ai-list">
               {weaknesses.map((w, i) => (
-                <li key={i}><span className="dot" style={{ background: 'var(--warn)' }} aria-hidden="true" />{w}</li>
+                <li key={i}><span className="dot" style={{ background: 'var(--warn)' }} aria-hidden="true" /><MathText>{w}</MathText></li>
               ))}
             </ul>
           </section>
@@ -243,15 +244,15 @@ export default function AIAnalysis({ attemptId }) {
         {(analysis?.next_focus || recommendations.length > 0 || analysis?.study_plan) && (
           <section className="ai-panel ai-panel-blue">
             <div className="ai-panel-head"><Target size={15} aria-hidden="true" /> Recommended next step</div>
-            {analysis?.next_focus && <p>{analysis.next_focus}</p>}
+            {analysis?.next_focus && <p><MathText>{analysis.next_focus}</MathText></p>}
             {recommendations.length > 0 && (
               <ul className="ai-list" style={{ marginTop: 12 }}>
                 {recommendations.map((r, i) => (
-                  <li key={i}><span className="dot" aria-hidden="true" />{r}</li>
+                  <li key={i}><span className="dot" aria-hidden="true" /><MathText>{r}</MathText></li>
                 ))}
               </ul>
             )}
-            {analysis?.study_plan && <p>{analysis.study_plan}</p>}
+            {analysis?.study_plan && <p><MathText>{analysis.study_plan}</MathText></p>}
           </section>
         )}
 
