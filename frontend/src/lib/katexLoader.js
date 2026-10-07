@@ -22,7 +22,7 @@ const cache = new Map();
 export function renderTex(K, tex, display) {
   const key = (display ? 'D' : 'I') + tex;
   if (cache.has(key)) return cache.get(key);
-  let html = null;
+  let html;
   try { html = K.renderToString(tex, { ...OPTS, displayMode: !!display }); } catch { html = null; }
   if (cache.size > 800) cache.delete(cache.keys().next().value);
   cache.set(key, html);

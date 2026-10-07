@@ -16,7 +16,7 @@ const ENT = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&#39;': "
 export const decodeEntities = (s) => s.replace(/&(?:lt|gt|quot|apos|#39|nbsp|amp);/g, (m) => ENT[m]);
 
 // Only a space or newline counts as whitespace next to `$`: a tab or form-feed there is a mangled `\text` or `\frac` (see fixTex).
-const SP = /[ \n ]/;
+const SP = /[ \xa0\n]/;
 
 // Index of the first unescaped `close` at or after `from`, looking at most `limit` chars ahead. A backslash skips the next char.
 const seek = (s, close, from, limit) => {
@@ -26,11 +26,13 @@ const seek = (s, close, from, limit) => {
 };
 
 // Repairs for what models do to TeX inside JSON: `\frac` read as form-feed + "rac", `\text` as tab + "ext", `\\frac` double escaped.
+/* eslint-disable no-control-regex -- the control characters ARE the point */
 const fixTex = (t) => t
   .replace(/\f/g, '\\f').replace(/\t/g, '\\t').replace(/\x08/g, '\\b').replace(/\v/g, '\\v').replace(/\r/g, '\\r')
   .replace(/\n/g, ' ')
   .replace(/\\\\(?=[a-zA-Z]{2,})/g, (m, off, all) => (/\\begin|&/.test(all) ? m : '\\'))
   .trim();
+/* eslint-enable no-control-regex */
 
 export function splitMath(input) {
   if (typeof input !== 'string' || !input) return [];
