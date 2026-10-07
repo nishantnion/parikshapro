@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { TriangleAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { userAPI } from '../api';
@@ -85,7 +85,7 @@ export default function DeleteAccount() {
           <div className="da-block">
             <div className="da-h">Deleted</div>
             <ul>
-              <li>Your profile: name, email, state, photo and referral code</li>
+              <li>Your profile: name, email, state and referral code</li>
               <li>All your tests, answers and scores. You leave every ranking.</li>
               <li>Your notes, forum posts, replies and votes</li>
               <li>Notifications, mentor requests and question reports</li>
@@ -97,7 +97,7 @@ export default function DeleteAccount() {
           </div>
           <div className="da-block">
             <div className="da-h">Lost</div>
-            <p>Your remaining {credits === 1 ? 'test credit' : `${credits} test credits`} and the rest of any plan. There is no refund.</p>
+            <p>Your remaining {credits === 1 ? 'test credit' : `${credits} test credits`} and the rest of any plan. Deleting your account is not a reason for a refund; see the <Link to="/refund">Refund policy</Link> for the cases we do refund. If you paid and the package never showed up, or you were charged twice, contact us before you delete.</p>
           </div>
 
           <div className="me-field">
