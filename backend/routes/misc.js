@@ -771,7 +771,7 @@ adminRouter.get('/forum/posts', adminAuth, async (req, res) => {
   try {
     const posts = await ForumPost.findAll({
       include: [{ model: User, attributes: ['name', 'email'] }],
-      order: [['created_at', 'DESC']], limit: 50,
+      order: [['is_pinned', 'DESC'], ['created_at', 'DESC']], limit: 50,   // pinned first, so a pin is never pushed off the 50
     });
     res.json({ posts });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
