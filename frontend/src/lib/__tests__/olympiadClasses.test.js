@@ -24,6 +24,14 @@ test('readiness lists the classes that can start, and says so in words', () => {
   assert.equal(r.availableNow, 'Available now: Class 6.');
 });
 
+test('readiness: nothing to announce when every class is available', () => {
+  const all = { availability: { level1: { 6: 'ready', 7: 'ready' } } };
+  const r = readiness([6, 7], c => classStatus(all, 'level1', c));
+  assert.deepEqual(r.ready, [6, 7]);
+  assert.equal(r.availableNow, '');
+  assert.equal(r.noneReady, false);
+});
+
 test('readiness: nothing ready is "none ready" only when every class is known', () => {
   const off = { availability: { level1: { 6: 'building', 7: 'unavailable' } } };
   assert.equal(readiness([6, 7], c => classStatus(off, 'level1', c)).noneReady, true);

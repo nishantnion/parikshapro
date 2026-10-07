@@ -15,6 +15,7 @@ export const readiness = (classes, statusOf) => {
   return {
     ready,
     noneReady: classes.length > 0 && known.every(Boolean) && ready.length === 0,
-    availableNow: ready.length ? `Available now: ${ready.map(c => `Class ${c}`).join(', ')}.` : '',
+    // Only worth saying when some classes are not available; "everything is available" is not news.
+    availableNow: ready.length && ready.length < classes.length ? `Available now: ${ready.map(c => `Class ${c}`).join(', ')}.` : '',
   };
 };
