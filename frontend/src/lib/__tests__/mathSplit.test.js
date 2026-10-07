@@ -177,3 +177,9 @@ test('plain-text fallback is readable', () => {
   assert.equal(texToPlain('\\badcommand{x}'), 'badcommandx');
   assert.equal(plainText('Mass $2 \\text{ kg}$ and \\$5'), 'Mass 2 kg and $5');
 });
+
+test('steps mode stays fast on a long unbroken run followed by many sentence breaks (no quadratic scan)', () => {
+  const t0 = Date.now();
+  layoutMath('$x$ ' + 'a'.repeat(14000) + '. a'.repeat(5000), { steps: true });
+  assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
+});

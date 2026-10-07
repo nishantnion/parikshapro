@@ -24,6 +24,7 @@ export function renderTex(K, tex, display) {
   if (cache.has(key)) return cache.get(key);
   let html;
   try { html = K.renderToString(tex, { ...OPTS, displayMode: !!display }); } catch { html = null; }
+  if (html && html.length > 50000) return html;   // one hostile formula can be ~470 KB of HTML: render it, but do not keep it
   if (cache.size > 800) cache.delete(cache.keys().next().value);
   cache.set(key, html);
   return html;

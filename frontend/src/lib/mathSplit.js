@@ -143,7 +143,7 @@ function toLines(segs) {
       const end = m.index + m[0].length;
       let at = m.index;
       if (m[1]) {
-        const word = (text.slice(0, m.index).match(/(\S+)$/) || [''])[0];
+        const word = (text.slice(Math.max(0, m.index - 40), m.index).match(/(\S+)$/) || [''])[0];
         if (ABBR.test(word)) continue;
         if (/^\d+$/.test(word) && cur.length === 0 && text.slice(0, m.index).trim() === word) continue;
         if (/^[a-z]/.test(text.slice(end, end + 1))) continue;
