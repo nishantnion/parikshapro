@@ -15,7 +15,11 @@ export default function BankReadiness({ classes, cov, studentsOn, onBuild }) {
         <div>
           <div className="bold">Student readiness</div>
           <div className="text-muted text-sm" role="status">
-            {known.length ? <><b>{ready.length} of {known.length}</b> classes can start a paper right now.</> : pending ? 'Loading coverage…' : 'Coverage could not be loaded. Press Refresh on the Coverage tab.'}
+            {known.length
+              ? (studentsOn === false
+                ? <><b>{ready.length} of {known.length}</b> classes have a full bank, but students cannot start any paper: the olympiad is switched off.</>
+                : <><b>{ready.length} of {known.length}</b> classes can start a paper right now.</>)
+              : pending ? 'Loading coverage…' : 'Coverage could not be loaded. Press Refresh on the Coverage tab.'}
             {known.length > 0 && failed > 0 && ` ${failed} class${failed === 1 ? '' : 'es'} failed to load.`}
           </div>
         </div>
@@ -23,7 +27,7 @@ export default function BankReadiness({ classes, cov, studentsOn, onBuild }) {
       </div>
 
       {studentsOn === false && (
-        <div className="qb-note info mt-8">Students do not see the olympiad yet: the <code>olympiad_enabled</code> switch is off (or the student list did not load). Once it is on, students see exactly what is below.</div>
+        <div className="qb-note info mt-8">Students do not see the olympiad: the <code>olympiad_enabled</code> switch is off (or the student list did not load). It is switched with one SQL statement on the database (see docs/olympiad-launch-gate.md); there is no button for it yet. Once it is on, students see exactly what is below.</div>
       )}
 
       {known.length > 0 && (
