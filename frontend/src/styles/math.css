@@ -1,0 +1,13 @@
+/* MathText. KaTeX's own CSS is loaded on demand with the library (see lib/katexLoader.js); this file is tiny and ships with the app. */
+.mt-i .katex, .mt-d .katex { color: inherit; font-size: 1.08em; }
+.mt-i { overflow-wrap: normal; }
+/* Display math scrolls inside its own box; it never widens the page. */
+.mt-d { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; margin: 6px 0; padding: 2px 0; -webkit-overflow-scrolling: touch; white-space: normal; }
+.mt-d .katex-display { margin: 0; text-align: left; }
+.mt-d .katex-display > .katex { text-align: left; }
+/* One solution step per line. */
+.mt-step { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.mt-step + .mt-step { margin-top: .55em; }
+.mt-step .mt-d { margin: 4px 0; }
+/* Formula that could not be typeset (or not yet): readable text, wraps like prose. */
+.mt-raw { overflow-wrap: anywhere; font-style: italic; }
