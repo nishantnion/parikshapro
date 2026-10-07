@@ -4,6 +4,7 @@ import { examAPI, bankAPI } from '../../api';
 import { FALLBACK_SERIES, apiError } from './bankUtil';
 import BankBuild from './BankBuild';
 import BankBuildAll from './BankBuildAll';
+import BankReadiness from './BankReadiness';
 import BankReview, { BankFlags } from './BankReview';
 import '../../styles/screens-bank.css';
 
@@ -38,6 +39,7 @@ export default function QuestionBank() {
   const [reviewBusy, setReviewBusy] = useState(false);   // a review action or refresh is in flight: the pickers hold still
   const dirty = useRef(false);                   // the bank changed since Coverage last loaded
   const [cov, setCov] = useState({});            // class -> { loading, error, data }
+  const [budget, setBudget] = useState(null);    // what a build run may still spend today (GET /admin/bank/budget); null until it loads
 
   const cur = series.find(s => s.id === seriesId) || series[0];
   const curClass = cur.classes.includes(cls) ? cls : cur.classes[0];
@@ -66,6 +68,8 @@ export default function QuestionBank() {
   const changed = () => { dirty.current = true; };
   const loadFlagCount = useCallback(() => { bankAPI.flags({ status: 'open', page: 1, limit: 1 }).then(({ data }) => setFlagCount(data.total || 0)).catch(() => {}); }, []);
   useEffect(() => { loadFlagCount(); }, [loadFlagCount]);
+  const loadBudget = useCallback(() => { bankAPI.budget().then(({ data }) => setBudget(data)).catch(() => {}); }, []);
+  useEffect(() => { loadBudget(); }, [loadBudget]);
   const secs = cov[curClass]?.data?.sections.map(x => x.name) || [];
   const secsError = cov[curClass]?.error || (cov[curClass]?.notServed ? 'This series does not offer this class.' : '');
 
@@ -108,6 +112,8 @@ export default function QuestionBank() {
             </div>
             {fallback && <div className="qb-note mb-16">The student app lists olympiad series only while the olympiad flag is on, so this screen is showing the built-in series list. Coverage and sections below still come from the server.</div>}
 
+            <BankReadiness classes={cur.classes} cov={cov} studentsOn={!fallback} onBuild={() => openTab('build')} />
+
             <div className="qb-tabs" role="tablist">
               <button role="tab" aria-selected={tab === 'coverage'} className={`qb-tab ${tab === 'coverage' ? 'active' : ''}`} onClick={() => openTab('coverage')}>Coverage</button>
               <button role="tab" aria-selected={tab === 'build'} className={`qb-tab ${tab === 'build' ? 'active' : ''}`} onClick={() => openTab('build')}>Build</button>
@@ -119,7 +125,7 @@ export default function QuestionBank() {
             {/* Kept mounted (hidden) so a running build's progress survives a change of tab. */}
             <BankBuild hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} sectionsError={secsError}
               section={secs.includes(section) ? section : ''} setSection={setSection} onBuilt={loadCoverage} onReview={(c, sec) => go('review', c, sec)} />
-            <BankBuildAll hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} sections={secs} onBuilt={loadCoverage} />
+            <BankBuildAll hidden={tab !== 'build'} series={cur} variant={curVariant} cls={curClass} classes={cur.classes} cov={cov} budget={budget} onBuilt={loadCoverage} reloadBudget={loadBudget} />
             {tab === 'review' && <BankReview series={cur} cls={curClass} sections={secs} section={secs.includes(section) ? section : ''} setSection={setSection} initialStatus={revStatus} onChanged={changed} onBusy={setReviewBusy} goFlags={() => openTab('flags')} />}
             {tab === 'flags' && <BankFlags onChanged={() => { changed(); loadFlagCount(); }} goReview={(c, sec) => go('review', c, sec, 'suspended')} />}
           </>
