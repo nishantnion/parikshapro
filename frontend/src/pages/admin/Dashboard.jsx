@@ -29,7 +29,7 @@ export default function AdminDashboard() {
   const cards = stats && [
     { label: 'Users', val: stats.total_users, sub: `+${stats.new_users_today} today`, color: 'var(--accent)' },
     { label: 'Tests submitted', val: stats.total_attempts, sub: `${stats.attempts_today} today`, color: 'var(--green)' },
-    { label: 'Revenue', val: `₹${Math.round(stats.total_revenue || 0)}`, sub: 'all time, incl. GST, excl. refund-due', color: '#ff6b35' },
+    { label: 'Revenue', val: `₹${Math.round(stats.total_revenue || 0)}`, sub: 'all time, total paid by customers, excl. refund-due', color: '#ff6b35' },
   ];
 
   return (
