@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { bankAPI } from '../../api';
+import MathText from '../../components/MathText';
 import { apiError, STATUS_LABEL, STATUS_BADGE, LETTERS, bareOption, isTyping, FLAG_REASON } from './bankUtil';
 
 // Review queue: one question at a time. The answer key is shown here and nowhere else; this screen
@@ -22,7 +23,7 @@ export function QuestionView({ row, metaOnly }) {
         <span className={`badge ${STATUS_BADGE[row.review_status] || 'badge-gray'}`}>{STATUS_LABEL[row.review_status] || row.review_status}</span>
         <span className="badge badge-gray">Class {row.class_level}</span>
         <span className="badge badge-gray">{row.section_name}</span>
-        {row.topic && <span className="badge badge-gray">{row.topic}</span>}
+        {row.topic && <span className="badge badge-gray"><MathText>{row.topic}</MathText></span>}
         {row.variant && row.variant !== 'level1' && <span className="badge badge-gray">{row.variant}</span>}
         {row.verifier_ok
           ? <span className="badge badge-green" title="A second, independent AI solved it cold and got the same answer">✓ Second AI agreed</span>
@@ -30,20 +31,20 @@ export function QuestionView({ row, metaOnly }) {
         {row.flag_count > 0 && <span className="badge badge-red">{row.flag_count} open flag{row.flag_count === 1 ? '' : 's'}</span>}
         {row.source_model && <span className="badge badge-gray">{row.source_model}</span>}
       </div>
-      {!metaOnly && <div className="qb-q">{row.question}</div>}
+      {!metaOnly && <div className="qb-q"><MathText>{row.question}</MathText></div>}
       {!metaOnly && <div className="qb-opts">
         {opts.map((o, i) => {
           const key = LETTERS[i] === row.correct;
           return (
             <div key={i} className={`qb-opt ${key ? 'key' : ''}`}>
               <span className="qb-opt-l">{LETTERS[i]}</span>
-              <span className="qb-opt-t">{bareOption(o, i)}</span>
+              <span className="qb-opt-t"><MathText>{bareOption(o, i)}</MathText></span>
               {key && <span className="qb-keytag">KEY</span>}
             </div>
           );
         })}
       </div>}
-      {!metaOnly && row.solution && <div className="qb-sol"><span className="qb-sol-h">Solution</span>{row.solution}</div>}
+      {!metaOnly && row.solution && <div className="qb-sol"><span className="qb-sol-h">Solution</span><MathText steps>{row.solution}</MathText></div>}
       {row.review_status === 'rejected' && row.reject_reason && <div className="qb-note bad mt-12"><b>Rejected:</b> {row.reject_reason}</div>}
     </div>
   );
