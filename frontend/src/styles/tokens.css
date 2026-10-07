@@ -12,6 +12,20 @@
  */
 
 :root {
+  /* ── Safe area ─────────────────────────────────────────────────────────────
+     Room the system bars, the gesture bar and any camera cut-out take. Needs
+     viewport-fit=cover (index.html), otherwise nothing reports an inset.
+     In the Android app Capacitor's SystemBars plugin writes --safe-area-inset-*
+     onto <html> (and zeroes the bottom one while the keyboard is up, which the
+     WebView's own env() gets wrong before v144). Anywhere else env() is the
+     source: an iPhone, or 0px on a desktop. Every sticky bar, pinned footer and
+     full-screen layout pads itself with these four and nothing else, so one
+     override of them (devtools, or a test) shows what a notched phone will get. */
+  --safe-top:    var(--safe-area-inset-top,    env(safe-area-inset-top,    0px));
+  --safe-right:  var(--safe-area-inset-right,  env(safe-area-inset-right,  0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left:   var(--safe-area-inset-left,   env(safe-area-inset-left,   0px));
+
   /* ── Brand ─────────────────────────────────────────────────────────────── */
   --blue:        #2563EB;   /* primary action. 4.6:1 on --card, 8.6:1 as a fill with white text */
   --blue-press:  #1D4ED8;   /* pressed */

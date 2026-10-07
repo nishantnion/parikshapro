@@ -8,8 +8,8 @@
 .lg-head {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: var(--s1);
-  height: calc(var(--header) + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) var(--s2) 0 var(--s1);
+  height: calc(var(--header) + var(--safe-top));
+  padding: var(--safe-top) var(--s2) 0 var(--s1);
   background: var(--card); border-bottom: 1px solid var(--line);
 }
 .lg-back { flex: none; width: var(--tap); height: var(--tap); display: grid; place-items: center; border: none; background: none; cursor: pointer; border-radius: var(--rad-full); color: var(--ink); -webkit-tap-highlight-color: transparent; }
@@ -32,7 +32,7 @@
 .lg-toc a::before { content: counter(lg) "."; min-width: 1.6em; color: var(--ink-3); }
 .lg-toc a:active { text-decoration: underline; }
 
-.lg-sec { margin-top: var(--s6); scroll-margin-top: calc(var(--header) + var(--s4) + env(safe-area-inset-top, 0px)); }
+.lg-sec { margin-top: var(--s6); scroll-margin-top: calc(var(--header) + var(--s4) + var(--safe-top)); }
 .lg-sec h2 { font-size: var(--f-h2); font-weight: var(--w-bold); line-height: 1.3; margin-bottom: var(--s2); }
 .lg-sec h3 { font-size: var(--f-body); font-weight: var(--w-semi); margin: var(--s4) 0 var(--s1); }
 .lg-sec p, .lg-doc > p { margin-top: var(--s2); }
@@ -61,7 +61,7 @@
 .lg-btn.alt:active { background: var(--card-2); }
 
 /* Footer */
-.lg-foot { padding: var(--s3) var(--gutter) calc(var(--s5) + env(safe-area-inset-bottom, 0px)); text-align: center; }
+.lg-foot { padding: var(--s3) var(--gutter) calc(var(--s5) + var(--safe-bottom)); text-align: center; }
 .lg-foot-line { font-size: var(--f-sub); color: var(--ink-3); margin-top: var(--s1); }
 
 /* The links row — also used under the sign-in screens */

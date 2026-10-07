@@ -33,8 +33,8 @@ export default function AITutor() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 0px)' }}>
-      <div style={{ padding: '16px 24px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div className="tutor">
+      <div className="tutor-head">
         <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🤖</div>
         <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by ParikshaPro AI • Always online</div></div>
         <span className="badge badge-green" style={{ marginLeft: 'auto' }}>● Online</span>

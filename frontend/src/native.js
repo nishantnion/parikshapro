@@ -161,11 +161,12 @@ export async function initNative() {
   // the surface turned white.
   try {
     await StatusBar.setStyle({ style: Style.Light });
-    await StatusBar.setBackgroundColor({ color: '#F5F7FA' });
-    // Keep the page below the status bar instead of painting under it
-    await StatusBar.setOverlaysWebView({ overlay: false });
+    // setBackgroundColor and setOverlaysWebView({ overlay: false }) used to be here. Both are ignored from Android 15
+    // (the window is edge to edge and the app cannot opt out), and on older Androids overlay:false asked for the
+    // opposite of what index.html now does (viewport-fit=cover, the page draws under the bars and pads itself with
+    // --safe-*), which would have inset the page twice. The bars are the page background showing through.
   } catch {
-    // Not fatal — some Android builds disallow setting the bar colour
+    // Not fatal — an Android build without the plugin
   }
 
   await SplashScreen.hide();

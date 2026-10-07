@@ -117,7 +117,7 @@
   .qb-acts { grid-template-columns: 1.5fr 1.1fr 1fr .9fr; gap: 6px; }
   .qb-acts .btn { padding: 0 4px; font-size: 14px; }
   /* Thumb reach: the actions stay pinned to the bottom edge while a long question scrolls. */
-  .qb-acts { position: sticky; bottom: 0; z-index: 5; margin: var(--s4) calc(var(--s4) * -1) 0; padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); border-radius: 0 0 var(--rad-lg) var(--rad-lg); }
+  .qb-acts { position: sticky; bottom: 0; z-index: 5; margin: var(--s4) calc(var(--s4) * -1) 0; padding: var(--s3) var(--s4) calc(var(--s3) + var(--safe-bottom)); background: var(--card); border-top: 1px solid var(--line); border-radius: 0 0 var(--rad-lg) var(--rad-lg); }
   .qb-classes { grid-template-columns: 1fr; }
   .qb-q { font-size: var(--f-body); }
   .qb-pickers { grid-template-columns: 1fr 1fr; }

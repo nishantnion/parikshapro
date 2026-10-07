@@ -217,7 +217,7 @@ body {
 /* Exam room */
 .exam-room { display: grid; grid-template-columns: 1fr 240px; height: 100vh; background: var(--bg); }
 .exam-body { display: grid; grid-template-columns: 1fr 240px; }
-.exam-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 10; }
+.exam-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: calc(12px + var(--safe-top)) 20px 12px; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 10; }
 .exam-timer { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 700; }
 .exam-timer.warn { color: #ff8c00; }
 .exam-timer.danger { color: var(--red); animation: blink 1s infinite; }
@@ -279,7 +279,7 @@ body {
     transform: translateX(-100%);
     transition: transform .22s ease;
     z-index: 200;
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: var(--safe-top);
   }
   .sidebar-open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,.5); }
 
@@ -296,7 +296,7 @@ body {
     align-items: center;
     gap: 12px;
     padding: 10px 14px;
-    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    padding-top: calc(10px + var(--safe-top));
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     position: sticky;
@@ -316,7 +316,7 @@ body {
   .mobile-logo { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
   .mobile-logo span { color: var(--accent); }
 
-  .main-content { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .main-content { padding-bottom: var(--safe-bottom); }
   .page-container { padding: 16px; }
   .page-title { font-size: 32px; }
 
@@ -349,7 +349,7 @@ body {
     border-top: 1px solid var(--line);
     border-radius: var(--rad-xl) var(--rad-xl) 0 0;
     box-shadow: var(--lift-3);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-bottom);
     transform: translateY(101%);
     transition: transform .22s cubic-bezier(.4, 0, .2, 1);
   }
@@ -378,10 +378,23 @@ body {
 .shell-main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 .shell.has-tabbar .shell-main { padding-bottom: var(--s4); }
 
+/* The app window is edge to edge, so a page that does not draw its own top bar starts underneath the status bar. The
+   newer screens pad themselves (--safe-top in their own header); these are the older page-container ones: Notifications,
+   Forum, Study Notes, Contests, Billing. Scoped to .shell: on the web layout the mobile top bar already takes the inset. */
+.shell .page-container { padding-top: calc(var(--safe-top) + 28px); }
+@media (max-width: 768px) { .shell .page-container { padding-top: calc(var(--safe-top) + 16px); } }
+
+/* AI Tutor. It sized itself to the whole viewport, which inside the shell pushed the message box below the tab bar until
+   the page was scrolled; in the shell it now fills the space the shell gives it, and its header clears the status bar. */
+.tutor { display: flex; flex-direction: column; height: 100vh; }
+.tutor-head { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+.shell .tutor { height: 100%; }
+.shell .tutor-head { padding-top: calc(var(--safe-top) + 16px); }
+
 .tabbar {
   flex-shrink: 0; display: flex; align-items: stretch;
-  height: calc(var(--tabbar) + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
+  height: calc(var(--tabbar) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
   background: var(--card); border-top: 1px solid var(--line);
 }
 .tabbar-item {
@@ -429,7 +442,7 @@ body {
 .home-header {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
-  padding: calc(env(safe-area-inset-top) + var(--sp-3)) var(--sp-4) var(--sp-3);
+  padding: calc(var(--safe-top) + var(--sp-3)) var(--sp-4) var(--sp-3);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
@@ -518,7 +531,7 @@ body {
 
 .exam-actions {
   flex-shrink: 0; display: flex; align-items: center; gap: var(--s2);
-  padding: var(--s3) var(--gutter) calc(var(--s3) + env(safe-area-inset-bottom));
+  padding: var(--s3) var(--gutter) calc(var(--s3) + var(--safe-bottom));
   background: var(--card); border-top: 1px solid var(--line);
 }
 .exam-actions-spacer { flex: 1; }
@@ -561,7 +574,7 @@ body {
 .exam-header-meta { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 .exam-header-count { font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 @media (max-width: 768px) {
-  .exam-header { padding: 10px 16px; gap: 10px; }
+  .exam-header { padding: calc(10px + var(--safe-top)) 16px 10px; gap: 10px; }
   .exam-header-count { display: none; }
   .exam-timer { font-size: 20px; }
 }

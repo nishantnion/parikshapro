@@ -27,7 +27,7 @@
 
 .rs-reveal {
   background: var(--dark); color: var(--dark-ink);
-  padding: calc(env(safe-area-inset-top) + var(--s2)) var(--gutter) var(--s6);
+  padding: calc(var(--safe-top) + var(--s2)) var(--gutter) var(--s6);
 }
 
 .rs-nav { display: flex; align-items: center; min-height: var(--tap); margin: 0 calc(var(--s2) * -1) var(--s2); }
@@ -204,7 +204,7 @@
 .ai { min-height: 100%; background: var(--page); }
 .ai-head {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s2);
-  height: calc(var(--header) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--s2) 0;
+  height: calc(var(--header) + var(--safe-top)); padding: var(--safe-top) var(--s2) 0;
   background: color-mix(in srgb, var(--page) 90%, transparent);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -255,7 +255,7 @@
 
 .me-top {
   background: var(--dark); color: var(--dark-ink);
-  padding: calc(env(safe-area-inset-top) + var(--s5)) var(--gutter) var(--s6);
+  padding: calc(var(--safe-top) + var(--s5)) var(--gutter) var(--s6);
   display: flex; align-items: center; gap: var(--s4);
 }
 .me-avatar { display: grid; place-items: center; width: 56px; height: 56px; flex-shrink: 0; border-radius: var(--rad-full); background: var(--blue); color: var(--blue-ink); font-size: 22px; font-weight: var(--w-bold); }

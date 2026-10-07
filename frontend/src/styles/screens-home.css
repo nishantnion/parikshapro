@@ -12,7 +12,7 @@
   color: var(--ink);
   font-size: var(--f-body);
   line-height: 1.5;
-  padding: env(safe-area-inset-top) var(--gutter) var(--s8);
+  padding: var(--safe-top) var(--gutter) var(--s8);
 }
 .ui-wrap { max-width: 560px; margin: 0 auto; }
 

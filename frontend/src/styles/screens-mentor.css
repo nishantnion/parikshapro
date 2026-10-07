@@ -83,7 +83,7 @@ button.mn-card:active { background: var(--card-2); }
   width: 100%; max-height: 90vh; display: flex; flex-direction: column;
   background: var(--card); color: var(--ink); font-size: var(--f-body); line-height: 1.5;
   border-radius: var(--rad-xl) var(--rad-xl) 0 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-bottom);
   animation: mn-rise .2s cubic-bezier(.2, .8, .3, 1);
 }
 .mn-sheet-head { position: relative; display: flex; justify-content: center; padding: var(--s2) var(--s4) 0; min-height: var(--tap); }
