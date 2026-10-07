@@ -29,5 +29,12 @@
   .adm-scrim.open { display: block; position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 65; }
 }
 
-/* Phones: the role badge goes (it is in the drawer-less topbar only for context) so Log out can never be pushed off screen. */
-@media (max-width: 600px) { .adm-user { display: none; } }
+/* Phones: the name and role move into the drawer (.adm-who) so the title and Log out always fit in the topbar. */
+.adm-who { display: none; }
+@media (max-width: 600px) {
+  .adm-user { display: none; }
+  .adm-hide-xs { display: none; }
+  .adm-top { gap: 4px; }
+  .adm-brand { flex-shrink: 0; font-size: 16px; }
+  .adm-who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 20px 4px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+}
