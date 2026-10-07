@@ -88,7 +88,13 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     // an LLM call on any attempt not yet analysed) or /results (which ships the
     // whole paper). Scoped to the caller's own attempt: `attempts` was queried by
     // user_id above, so the id here can only be theirs.
-    let lastWrongTopics = [];
+    // Every wrong answer is accounted for: last_wrong_topics are the named topics (most first, up to 25),
+    // last_wrong_other is what has no usable topic (blank / "General") or fell past the 25, and last_wrong_total
+    // is all answered-wrong questions, so topics + other always add up to the total. This used to return only
+    // the top 3 topics, so a test with 12 wrong answers listed 4 of them and the rest silently disappeared.
+    // `last_wrong_topics` stays the top 3 (an installed APK bundles the old Home card, which renders every entry it gets);
+    // the full list is `last_wrong_all`, read by the current Home.
+    let lastWrongTopics = [], lastWrongOther = 0, lastWrongTotal = 0;
     if (attempts[0]) {
       try {
         const row = await ExamAttempt.findByPk(attempts[0].id, { attributes: ['answers', 'user_id'] });
@@ -96,21 +102,24 @@ userRouter.get('/dashboard', auth, async (req, res) => {
         if (typeof scored === 'string') { try { scored = JSON.parse(scored); } catch { scored = []; } } // TiDB may hand JSON back as a string
         const counts = new Map();
         (Array.isArray(scored) ? scored : []).forEach((a) => {
+          if (!a?.answered || a?.isCorrect) return;
+          lastWrongTotal++;
           const topic = typeof a?.topic === 'string' ? a.topic.trim() : '';
-          if (!a?.answered || a?.isCorrect || !topic || /^general$/i.test(topic)) return;
-          counts.set(topic, (counts.get(topic) || 0) + 1);
+          if (!topic || /^general$/i.test(topic)) { lastWrongOther++; return; }
+          const k = topic.toLowerCase(); // "Kinematics" and "kinematics" are one topic
+          counts.set(k, { topic, wrong: (counts.get(k)?.wrong || 0) + 1 });
         });
-        lastWrongTopics = [...counts.entries()]
-          .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
-          .slice(0, 3)
-          .map(([topic, wrong]) => ({ topic: topic.slice(0, 80), wrong }));
+        const ranked = [...counts.values()].sort((x, y) => y.wrong - x.wrong || x.topic.localeCompare(y.topic));
+        lastWrongTopics = ranked.slice(0, 25).map(({ topic, wrong }) => ({ topic: topic.slice(0, 80), wrong }));
+        lastWrongOther += ranked.slice(25).reduce((n, t) => n + t.wrong, 0);
       } catch (err) {
         // Home must never fail because of an optional extra.
         console.error('[dashboard] last_wrong_topics:', err.message);
+        lastWrongTopics = []; lastWrongOther = 0; lastWrongTotal = 0;
       }
     }
 
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
+    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

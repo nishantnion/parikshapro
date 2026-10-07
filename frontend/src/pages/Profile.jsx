@@ -215,6 +215,9 @@ export default function Profile() {
               {prep.counted < prep.tests && (
                 <div className="me-card-note">Questions and accuracy cover your last {prep.counted} tests.</div>
               )}
+              {/* Two different numbers live in this app. Accuracy is right answers out of questions attempted; the score on a test
+                  is marks (wrong answers subtract, floored at 0), so a test can score 0% with a non-zero accuracy. */}
+              <div className="me-card-note">Accuracy is right answers out of the questions you attempted. A test&apos;s score is marks, so negative marking can make it lower.</div>
             </>
           )}
         </section>

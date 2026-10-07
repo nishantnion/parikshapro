@@ -117,9 +117,9 @@ export default function Analysis() {
       <div className="an-body">
         <section className="an-card an-overall">
           <div>
-            <div className="an-label">Overall accuracy</div>
+            <div className="an-label">Average score</div>
             <div className="an-big">{overall}%</div>
-            <div className="an-sub">{trend.length} test{trend.length === 1 ? '' : 's'} completed</div>
+            <div className="an-sub">Marks scored out of total marks, averaged over {trend.length} test{trend.length === 1 ? '' : 's'}</div>
           </div>
           <svg className="an-ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />

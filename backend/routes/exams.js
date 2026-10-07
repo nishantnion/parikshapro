@@ -1,9 +1,10 @@
 const router = require('express').Router();
 const { auth } = require('../middleware/auth');
-const { User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionBank } = require('../models');
+const { sequelize, User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionBank } = require('../models');
 const { body, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
+const { withTimeout } = require('../utils/withTimeout');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
@@ -23,6 +24,13 @@ const PAID_QUESTIONS = Number(process.env.PAID_QUESTIONS) || 25;
 // unverified. At the ceiling generation stops; nothing else does.
 const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
 
+// A paper being built holds its scheduled row at status 'generating' (see /:id/start). Generation takes ~30s and the client gives
+// up at 120s, so a claim older than this is a crashed server's, not a live request, and a retry may take it over.
+const START_CLAIM_MS = 5 * 60 * 1000;
+// Generation is cut off well inside the claim window, so a request still running can never be mistaken for a crashed one and
+// taken over (which built a second paper and charged a second credit). The provider call itself cannot be cancelled; its result is dropped.
+const GENERATION_TIMEOUT_MS = 150 * 1000;
+
 const questionsFor = (user) => (dailyCapFor(user) > (Number(process.env.FREE_DAILY_CAP) || 1) ? PAID_QUESTIONS : FREE_QUESTIONS);
 
 // Autosaved progress, unpacked for the exam player. The raw answer map shares
@@ -32,6 +40,15 @@ const resumeState = (attempt) => {
   if (!raw || Array.isArray(raw) || typeof raw !== 'object') return { answers: {}, marked: {}, time_left_seconds: null };
   const { __marked, __time_left, ...answers } = raw;
   return { answers, marked: __marked || {}, time_left_seconds: __time_left ?? null };
+};
+
+// Marks before the floor at 0. score / percentage are stored floored (rankings, badges and the dashboard average read them), so a
+// paper that came to -5 shows 0. This is what it really came to, recomputed from the stored paper so attempts submitted before
+// raw_score existed have it too. The scored rows are in paper order; null if they do not line up with the paper.
+const rawScoreOf = (examData, scored) => {
+  const qs = (examData?.sections || []).flatMap(s => s.questions || []);
+  if (!Array.isArray(scored) || scored.length !== qs.length) return null;
+  return Math.round(qs.reduce((t, q, i) => t + (scored[i]?.isCorrect ? q.marks : scored[i]?.answered ? (q.negative || 0) : 0), 0) * 100) / 100;
 };
 
 // The paper as the candidate is allowed to see it. The stored exam_data carries
@@ -212,18 +229,36 @@ router.delete('/scheduled/:id', auth, async (req, res) => {
 
 // ── GENERATE & START EXAM ─────────────────────────────────────────────────────
 router.post('/:id/start', auth, async (req, res) => {
-  let reservations = [];
+  let reservations = [], restore = null;
   try {
     const user = await User.findByPk(req.user.id);
-    if (user.tests_remaining <= 0) return res.status(402).json({ error: 'No tests remaining' });
 
     const scheduled = await ScheduledExam.findOne({ where: { id: req.params.id, user_id: user.id } });
     if (!scheduled) return res.status(404).json({ error: 'Scheduled exam not found' });
     if (scheduled.status === 'completed') return res.status(400).json({ error: 'Exam already completed' });
     if (scheduled.status === 'expired') return res.status(400).json({ error: 'Exam has expired' });
 
+    // One start per paper at a time. A retry that arrives while the first request is still building the paper (a 30s+
+    // wait on a phone, "Try again" after a timeout, Home's Start on a paper that is still being made) used to find no
+    // paper yet, generate a second one, and take a second test credit. The claim is a conditional UPDATE to
+    // status 'generating', so exactly one request wins; a claim older than START_CLAIM_MS belongs to a crashed server.
+    // `restore` puts the status back when this request ends without having set a new one (a refusal, a failure).
+    // A pure resume (paper built, attempt open) creates and charges nothing, so it needs no claim and is never made to wait.
+    // A paper with an attempt in progress is already paid for, so it resumes even with no credits left; anything else needs one.
+    const genWhere = () => ({ where: { scheduled_exam_id: scheduled.id } });
+    const openCount = (g) => (g ? ExamAttempt.count({ where: { user_id: user.id, generated_exam_id: g.id, status: 'in_progress' } }) : 0);
     // Check if already generated
-    let generated = await GeneratedExam.findOne({ where: { scheduled_exam_id: scheduled.id } });
+    let generated = await GeneratedExam.findOne(genWhere());
+    let paidFor = await openCount(generated);
+    if (!paidFor) {
+      const [claimed] = await ScheduledExam.update({ status: 'generating' }, { where: { id: scheduled.id, [Op.or]: [{ status: { [Op.in]: ['pending', 'active'] } }, { status: 'generating', updated_at: { [Op.lt]: new Date(Date.now() - START_CLAIM_MS) } }] } });
+      if (!claimed) return res.status(409).json({ error: 'This test is already being prepared. Give it a minute, then try again.', reason: 'already_starting' });
+      restore = scheduled.status === 'generating' ? 'active' : scheduled.status;
+      // The request that held the claim before us may have finished since the read above.
+      generated = await GeneratedExam.findOne(genWhere());
+      paidFor = await openCount(generated);
+    }
+    if (!paidFor && user.tests_remaining <= 0) return res.status(402).json({ error: 'No tests remaining' });
 
     // Quota applies to GENERATION only. Resuming an exam already paid for, or
     // reopening one whose paper exists, must never be refused — the student has
@@ -324,7 +359,7 @@ router.post('/:id/start', auth, async (req, res) => {
           total_questions: paper.sections.reduce((s, sec) => s + sec.questions.length, 0),
           source: 'bank',
         });
-        await scheduled.update({ status: 'active', generated_at: new Date() });
+        await scheduled.update({ generated_at: new Date() }); restore = 'active';   // the claim is held until the attempt exists and is charged (released in finally)
         await QuestionBank.increment('times_served', { by: 1, where: { id: assembled.bank_ids } }).catch(() => {});
       }
       reservations = [];
@@ -364,14 +399,14 @@ router.post('/:id/start', auth, async (req, res) => {
 
       await scheduled.update({ status: 'generating' });
 
-      const examData = await generateExamPaper({
+      const examData = await withTimeout(generateExamPaper({
         examName: config.name,
         sections,
         difficulty,
         markingScheme: config.marking,
         weakTopics: weakTopics.slice(0, 5),
         language: scheduled.language,
-      });
+      }), GENERATION_TIMEOUT_MS, 'paper generation timed out');
 
       const totalQ = examData.sections.reduce((s, sec) => s + sec.questions.length, 0);
       const totalMarks = examData.total_marks;
@@ -379,14 +414,15 @@ router.post('/:id/start', auth, async (req, res) => {
       // Override AI-returned duration — scale it proportionally to actual question count
       examData.duration_minutes = Math.max(10, Math.round(config.duration * (totalQ / totalDefault)));
 
-      generated = await GeneratedExam.create({
+      // Another request may have stored a paper while this one was generating: use it, never build a second one.
+      generated = (await GeneratedExam.findOne(genWhere())) || await GeneratedExam.create({
         scheduled_exam_id: scheduled.id,
         exam_data: examData,
         total_marks: totalMarks,
         total_questions: totalQ,
       });
 
-      await scheduled.update({ status: 'active', generated_at: new Date() });
+      await scheduled.update({ generated_at: new Date() }); restore = 'active';   // the claim is held until the attempt exists and is charged (released in finally)
 
       // The paper is committed, so the AI calls really did happen. Anything that
       // throws from here on must NOT refund them: the retry finds `generated`
@@ -408,8 +444,12 @@ router.post('/:id/start', auth, async (req, res) => {
     });
 
     if (!attempt) {
-      await user.decrement('tests_remaining');
-      await user.increment('total_tests');
+      // Already sat and submitted, with the scheduled row left behind (the "mark completed" step after a submit did not land,
+      // or the row is older than that step). Starting it again would charge a second credit for a paper already taken.
+      if (await ExamAttempt.count({ where: { user_id: user.id, generated_exam_id: generated.id, status: 'submitted' } })) {
+        await ScheduledExam.update({ status: 'completed' }, { where: { id: scheduled.id } });
+        return res.status(400).json({ error: 'Exam already completed' });
+      }
 
       attempt = await ExamAttempt.create({
         user_id: user.id,
@@ -425,6 +465,16 @@ router.post('/:id/start', auth, async (req, res) => {
         total_questions: generated.total_questions,
         status: 'in_progress',
       });
+
+      // The credit is taken AFTER the attempt exists, and only if one is really there. The order used to be charge first,
+      // create second: an attempt that failed to write cost a credit, and the retry (no attempt yet) charged again. The
+      // conditional UPDATE is the lock: two different papers started together with one credit left cannot both pass the
+      // read at the top. If the charge fails the attempt is withdrawn, so the student is never out a credit for nothing.
+      let charged = 0;
+      try {
+        [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { id: user.id, tests_remaining: { [Op.gt]: 0 } } });
+      } catch (e) { await attempt.destroy().catch(() => {}); throw e; }
+      if (!charged) { await attempt.destroy(); return res.status(402).json({ error: 'No tests remaining' }); }
     }
 
     res.json({
@@ -444,6 +494,10 @@ router.post('/:id/start', auth, async (req, res) => {
     // paper for the day.
     for (const r of reservations) await release(r).catch(() => {});
     res.status(500).json({ error: 'Could not start the exam' });
+  } finally {
+    // Hand the row back so a retry is not told to wait for a request that is over. Only if still 'generating':
+    // a paper that was built set 'active' itself, and a completed row must stay completed.
+    if (restore) await ScheduledExam.update({ status: restore }, { where: { id: req.params.id, status: 'generating' } }).catch(() => {});
   }
 });
 
@@ -543,8 +597,9 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     });
 
     // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
-    score = Math.round(Math.max(0, score) * 100) / 100;
-    const percentage = Math.round((score / attempt.max_score) * 100);
+    const rawScore = Math.round(score * 100) / 100;
+    score = Math.max(0, rawScore);
+    const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
 
     await attempt.update({
       answers: processedAnswers,
@@ -580,7 +635,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
 
     res.json({
       attempt_id: attempt.id,
-      score, max_score: attempt.max_score, percentage,
+      score, raw_score: rawScore, max_score: attempt.max_score, percentage,
       correct, wrong, skipped,
       total_questions: attempt.total_questions,
     });
@@ -624,6 +679,7 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
         ...attemptJson,
         answers: parseJson(attemptJson.answers) || [],
         exam_data: parseJson(generated.exam_data) || { sections: [] },
+        raw_score: rawScoreOf(parseJson(generated.exam_data), parseJson(attemptJson.answers)),
       },
       analytics: { national_avg: nationalAvg, better_than_percent: betterThan },
     });
