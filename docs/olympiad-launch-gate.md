@@ -30,7 +30,7 @@ The backend ships with the flag off; nothing below is done by merging the backen
 ## Filling the bank: what it takes
 
 Per class a paper needs 50 approved questions: Logical Reasoning 15, Mathematical Reasoning 20, Everyday Mathematics 10,
-Achievers Section 5. v1 serves classes 6 to 10, so 250 for the series (310 with the 20% spare the admin screen builds by default,
+Achievers Section 5. v1 serves classes 6 to 10, so 250 for the series (305 with the 20% spare the admin screen builds by default,
 so that one suspended question does not take a class offline: a class is open to students only while EVERY section is at its count).
 
 Admin -> Question bank -> Build -> "Build what is missing" fills only what is short, for one class or all five, one verified
