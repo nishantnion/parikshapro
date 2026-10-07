@@ -31,6 +31,10 @@ const BUILD_DAILY_CAP = Number(process.env.OLYMPIAD_BUILD_DAILY_CAP) || 10;     
 // Same ceiling the student path uses (routes/exams.js reads the same env var), so a bank
 // build and student generation draw down ONE provider budget.
 const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
+// OLYMPIAD_AUTO_APPROVE=true: a draft that passed ALL the automatic gates (structure, no duplicate, and the independent second model
+// answering the same key: `verify`) is stored as approved instead of waiting for a human. Never applies to allow_unverified builds.
+// The safety net is the student flag (OLYMPIAD_FLAG_SUSPEND_AT auto-suspends) and the reviewer screen, which still lists everything.
+const AUTO_APPROVE = /^(1|true|yes)$/i.test(process.env.OLYMPIAD_AUTO_APPROVE || '');
 const FLAG_SUSPEND_AT = Number(process.env.OLYMPIAD_FLAG_SUSPEND_AT) || 2;
 const FLAGS_PER_ATTEMPT = 3;      // a student reporting more than this from one paper is not reporting, it is sweeping
 
@@ -89,7 +93,7 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
     res.status(202).json({ job_id: job.id, planned_provider_calls: planned });
 
     // ── from here on the response is sent; the job reports through GET /bank/jobs/:id ──
-    const out = { requested: count, generated: 0, inserted: 0, verified: 0, calls: 0, rejected: { structural: 0, self_check: 0, duplicate: 0, verifier: 0 }, samples: [], errors: [], unverified: !verify };
+    const out = { requested: count, generated: 0, inserted: 0, verified: 0, auto_approved: 0, calls: 0, rejected: { structural: 0, self_check: 0, duplicate: 0, verifier: 0 }, samples: [], errors: [], unverified: !verify };
     const reject = (kind, why) => { out.rejected[kind]++; if (out.samples.length < 10) out.samples.push(`${kind}: ${why}`); };
     try {
       const secDef = pattern.section_defs.find(s => s.name === section_name);
@@ -130,12 +134,13 @@ adminRouter.post('/bank/build', adminAuth, bankBuildLimiter, [
             series_id, class_level, variant, section_name, language: 'en', q_type: 'MCQ', topic: s.topic || topic,
             question: s.question, options: s.options, correct: s.correct, solution: s.solution,
             marks: secDef.marking.correct, negative: secDef.marking.wrong,        // from the section, never from the model
-            review_status: 'draft', source_model: String(draft.model).slice(0, 50), verifier_ok: verify, content_hash: s.hash,
+            ...(AUTO_APPROVE && verify ? { review_status: 'approved', reviewed_at: new Date() } : { review_status: 'draft' }),
+            source_model: String(draft.model).slice(0, 50), verifier_ok: verify, content_hash: s.hash,
           }));
           await QuestionBank.bulkCreate(rows, { ignoreDuplicates: true });
           // bulkCreate's return length is the rows ATTEMPTED (ignoreDuplicates hides skipped ones), so count what is stored.
           const stored = await QuestionBank.count({ where: { content_hash: { [Op.in]: keep.map(k => k.hash) } } });
-          out.inserted += stored; if (verify) out.verified += stored;
+          out.inserted += stored; if (verify) out.verified += stored; if (AUTO_APPROVE && verify) out.auto_approved += stored;
         }
       }
       jobs.set(job.id, { ...job, status: 'done', finished_at: new Date().toISOString(), result: out });

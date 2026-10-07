@@ -209,6 +209,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `OLYMPIAD_BUILD_MAX` | `20` | `20` — questions one `POST /api/admin/bank/build` may ask for (hard ceiling 40); provider calls per build = ceil(n/10) x 2 |
 | `OLYMPIAD_BUILD_DAILY_CAP` | `10` | `10` — bank builds per day across all admins; each also draws from `GLOBAL_DAILY_AI` and any Claude verification from `FALLBACK_DAILY_PAISE` |
 | `OLYMPIAD_FLAG_SUSPEND_AT` | `2` | `2` — flags from distinct students who **answered** the question that auto-suspend an approved bank question |
+| `OLYMPIAD_AUTO_APPROVE` | `false` | `true` only if you accept AI-verified questions without a human read: a draft that passes structure checks, is not a duplicate AND whose answer key the second model (Claude) reproduces cold is stored as `approved`. Builds with `allow_unverified` never auto-approve. Safety net: student flags auto-suspend a question (`OLYMPIAD_FLAG_SUSPEND_AT`), and the admin bank screen still lists everything. Needs both `GEMINI_API_KEY` and `ANTHROPIC_API_KEY`. |
 | `BANK_BUILD_RATE_LIMIT_MAX` | `3` | `3` — per-user, per-minute limit on `POST /api/admin/bank/build` |
 | `BANK_ADMIN_RATE_LIMIT_MAX` | `120` | `120` — per-user, per-minute limit on the other admin bank routes (list, approve, reject, flags) |
 | `AI_CHUNK_SIZE` | `15` | same |
