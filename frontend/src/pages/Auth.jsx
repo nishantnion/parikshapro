@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, Navigate, Link, useSearchParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../hooks/useAuth';
 import toast from 'react-hot-toast';
@@ -32,14 +32,19 @@ const EXAMS = [
   { id: 'rrb', icon: '🚂', name: 'RRB' },
 ];
 
-// Where to go after sign-in when a page sent us here (Pricing's Buy button, for one). Only a plain
-// in-app path is accepted, so ?next= can never be used as an open redirect.
-const safeNext = (n) => (typeof n === 'string' && /^\/[a-z][a-z0-9/-]*$/i.test(n) ? n : null);
+// Where to go after sign-in when a page sent us here (the route guard, Pricing's Buy button). Only a plain
+// in-app path is accepted, so ?next= can never be used as an open redirect: one leading slash then a letter (no
+// `//host`, no `/\`, no scheme), path characters limited to letters, digits, `/` and `-`, and at most a simple
+// query (/test-instructions?exam=<id>). Screens that need state from the flow that opened them (the exam, the
+// generating screen, onboarding) and the auth screens themselves (incl. verify-email, whose own ?back= would otherwise carry a second hop) are never a destination. A UX guard, not a security boundary: the server enforces access.
+const safeNext = (n) => (typeof n === 'string' && /^\/(?!(?:exam|generating|welcome|login|register|forgot-password|reset-password|verify-email|intro)(?:[/?]|$))[a-z][a-z0-9/-]*(?:\?[a-z0-9_=&.%-]*)?$/i.test(n) ? n : null);
+
+// Home for a signed-in account. On web an admin lands in the admin panel; native never routes there (the APK has no admin routes).
+const homeFor = (u) => (!Capacitor.isNativePlatform() && ['admin', 'superadmin'].includes(u?.role) ? '/admin' : '/dashboard');
 
 // ── LOGIN ─────────────────────────────────────────────────────────────────────
 export function Login() {
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const { user, loading: authLoading, login } = useAuth();
   const [params] = useSearchParams();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPw, setShowPw] = useState(false);
@@ -50,16 +55,18 @@ export function Login() {
     e?.preventDefault();
     setLoading(true);
     try {
-      const { user: u } = await login(form.email, form.password);
+      await login(form.email, form.password);
       toast.success('Welcome back! 👋');
-      // On web an admin lands in the admin panel; native never routes there (the APK has no admin routes).
-      const home = !Capacitor.isNativePlatform() && ['admin', 'superadmin'].includes(u?.role) ? '/admin' : '/dashboard';
-      navigate(safeNext(params.get('next')) || home);
+      // No navigate() here: login() has set the user, and the redirect below takes them on (replace, so Back never returns to this form).
     } catch (err) {
       toast.error(err.response?.data?.error || 'Login failed');
     }
     setLoading(false);
   };
+
+  // Someone already signed in has no business here (Back from the dashboard used to land on this form). Replace, never push.
+  if (authLoading) return <div style={{ minHeight: '100vh', background: 'var(--bg)' }} />;
+  if (user) return <Navigate to={safeNext(params.get('next')) || homeFor(user)} replace />;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
@@ -129,7 +136,7 @@ const clearDraft = () => { try { sessionStorage.removeItem(DRAFT_KEY); } catch {
 
 // ── REGISTER ──────────────────────────────────────────────────────────────────
 export function Register() {
-  const { register } = useAuth();
+  const { user, loading: authLoading, register } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [verifyEmail, setVerifyEmail] = useState('');
@@ -171,7 +178,12 @@ export function Register() {
     setLoading(false);
   };
 
-  if (step === 2) return <OTPVerify email={verifyEmail || form.email} initialSent={emailSent} onSuccess={() => navigate('/dashboard')} />;
+  // Already signed in when they arrived: back to the app, as for /login. register() itself signs the new account in, so
+  // this must not fire while the call is in flight (`loading`) or once the code step is showing (`step` 2).
+  if (authLoading) return <div style={{ minHeight: '100vh', background: 'var(--bg)' }} />;
+  if (user && step === 1 && !loading) return <Navigate to={homeFor(user)} replace />;
+
+  if (step === 2) return <OTPVerify email={verifyEmail || form.email} initialSent={emailSent} onSuccess={() => navigate('/dashboard', { replace: true })} />;
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 20 }}>
@@ -259,6 +271,7 @@ export function Register() {
 // was never sent.
 export function OTPVerify({ email, onSuccess, initialSent }) {
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -279,8 +292,12 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
     try {
       await authAPI.verifyEmail({ email, otp });
       toast.success('✅ Email verified!');
+      // The signed-in copy of the user was taken at register() with is_verified false, and nothing else ever updates it,
+      // so every screen that reads it kept treating this account as unverified until a full reload. Refresh it here,
+      // for every caller, before moving on. The server is the gate, so a failed refresh must not block the student.
+      try { await refreshUser(); } catch { /* stale copy is harmless; the next load fixes it */ }
       if (onSuccess) onSuccess();
-      else navigate('/dashboard');
+      else navigate('/dashboard', { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.error || 'Invalid OTP');
     }

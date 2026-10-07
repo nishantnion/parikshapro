@@ -17,6 +17,9 @@ const normalize = (u) => {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  // True from an explicit logout until the next sign-in. The route guard uses it to send the person to a plain /login
+  // instead of remembering the page they just signed out of (?next= is for a session that ran out, not a goodbye).
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('pp_access_token');
@@ -38,6 +41,7 @@ export function AuthProvider({ children }) {
     const { data } = await authAPI.login({ email, password });
     localStorage.setItem('pp_access_token', data.tokens.access);
     localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+    setSignedOut(false);
     setUser(normalize(data.user));
     initPush().catch(() => {});
     return data;
@@ -47,6 +51,7 @@ export function AuthProvider({ children }) {
     const { data } = await authAPI.register(formData);
     localStorage.setItem('pp_access_token', data.tokens.access);
     localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+    setSignedOut(false);
     setUser(normalize(data.user));
     initPush().catch(() => {});
     return data;
@@ -63,6 +68,7 @@ export function AuthProvider({ children }) {
     // it behind on a shared device would hand the next person the previous
     // student's paper, and any submit from it would hit their attempt.
     localStorage.removeItem('pp_active_exam');
+    setSignedOut(true);
     setUser(null);
   };
 
@@ -73,7 +79,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, login, register, logout, refreshUser, loading }}>
+    <AuthContext.Provider value={{ user, setUser, login, register, logout, refreshUser, loading, signedOut }}>
       {children}
     </AuthContext.Provider>
   );

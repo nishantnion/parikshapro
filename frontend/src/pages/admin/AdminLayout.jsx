@@ -44,7 +44,7 @@ export default function AdminLayout() {
 
   const cur = ITEMS.find(i => (i.end ? pathname === i.to : pathname.startsWith(i.to)));
   const env = health && health.app_env;
-  const handleLogout = async () => { await logout(); navigate('/login'); };
+  const handleLogout = async () => { await logout(); navigate('/login', { replace: true }); };
 
   return (
     <div className="adm">

@@ -2,6 +2,7 @@
 // web build, so importing this from main.jsx is safe for both targets.
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { notificationDestination } from './config';
+import { androidBackAction } from './androidBack';
 // Both of these are already in the main bundle (useAuth.jsx and friends import
 // them statically), so there is no lazy-load win in dynamically importing them
 // here — plain imports, unlike the native-only plugins below.
@@ -149,7 +150,7 @@ export async function initNative() {
     const handled = !window.dispatchEvent(new CustomEvent('pp-android-back', { cancelable: true }));
     if (handled) return;
 
-    if (canGoBack) window.history.back();
+    if (androidBackAction(window.location.pathname, canGoBack) === 'back') window.history.back();
     else App.exitApp();
   });
 

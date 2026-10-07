@@ -66,7 +66,10 @@ api.interceptors.response.use(
         // really rejected the session (401). A network error, timeout, 5xx or refresh-rotation race must not wipe a student's local answers mid-exam.
         if (e?.response?.status === 401) localStorage.removeItem('pp_active_exam');
         if (!isPublicPath(window.location.pathname)) {
-          window.location.href = '/login';
+          // replace, not assign: assigning leaves the page that just lost its session as the Back target.
+          // The page they were on rides along as ?next= (Login validates it), so re-signing-in lands back there.
+          const here = window.location.pathname + window.location.search;
+          window.location.replace(here === '/' || window.location.pathname === '/dashboard' ? '/login' : `/login?next=${encodeURIComponent(here)}`);
         }
       }
     }
