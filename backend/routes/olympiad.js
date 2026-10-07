@@ -11,7 +11,7 @@ const { body, query, param, validationResult } = require('express-validator');
 const { auth, adminAuth } = require('../middleware/auth');
 const { bankBuildLimiter, bankAdminLimiter, olympiadSpecLimiter, flagLimiter } = require('../middleware/limiters');
 const { QuestionBank, QuestionFlag, ExamAttempt, GeneratedExam } = require('../models');
-const { reserve, release, nextReset } = require('../utils/quota');
+const { reserve, release, usage, nextReset } = require('../utils/quota');
 const { generateOlympiadDrafts, verifyAnswers, hasVerifier } = require('../utils/ai');
 const { olympiadEnabled } = require('../utils/settings');
 const { audit } = require('../utils/audit');
@@ -165,6 +165,23 @@ adminRouter.get('/bank/jobs/:id', adminAuth, bankAdminLimiter, async (req, res) 
   const job = jobs.get(req.params.id);
   if (!job) return res.status(404).json({ error: 'No such job (jobs are kept in memory and lost on restart)' });
   res.json({ job });
+});
+
+// ── GET /admin/bank/budget — what a build run may still spend today ──────────
+// Read-only. The admin screen plans a multi-class run from this (and says how many days it needs) instead of discovering the cap
+// by being refused. `used` is what the counters say right now; they reset at 06:00 IST like every other daily quota.
+const FALLBACK_DAILY_PAISE = Number(process.env.FALLBACK_DAILY_PAISE ?? 5000);
+adminRouter.get('/bank/budget', adminAuth, bankAdminLimiter, async (req, res) => {
+  try {
+    const [builds, ai, paise] = await Promise.all([usage({ scope: 'global', metric: 'bank_builds' }), usage({ scope: 'global', metric: 'ai_requests' }), usage({ scope: 'global', metric: 'fallback_paise' })]);
+    res.json({
+      builds: { cap: BUILD_DAILY_CAP, used: builds, remaining: Math.max(0, BUILD_DAILY_CAP - builds) },
+      max_per_build: BUILD_MAX, chunk: CHUNK,
+      ai_requests: { cap: GLOBAL_DAILY_AI, used: ai }, claude_paise: { cap: FALLBACK_DAILY_PAISE, used: paise },
+      auto_approve: AUTO_APPROVE, build_rate_per_minute: Number(process.env.BANK_BUILD_RATE_LIMIT_MAX) || 3,
+      resets_at: nextReset(),
+    });
+  } catch (err) { fail(res, 'budget')(err); }
 });
 
 // ── GET /admin/bank — the review queue ────────────────────────────────────────
