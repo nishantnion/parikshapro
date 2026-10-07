@@ -525,7 +525,7 @@ export default function Dashboard() {
             {!hasSession && toFix > 0 && (
               <section className="ui-card" aria-label="Practise your mistakes">
                 <ul className="hm-start">
-                  <li><LinkRow icon={Target} title={`Practise your mistakes · ${toFix} to fix`} sub="Untimed. Uses no test credit." onClick={() => navigate('/mistakes')} /></li>
+                  <li><LinkRow icon={Target} title={`Practise your mistakes · ${toFix}\u00a0to\u00a0fix`} sub="Untimed. Uses no test credit." onClick={() => navigate('/mistakes')} /></li>
                 </ul>
               </section>
             )}
