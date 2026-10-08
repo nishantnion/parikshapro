@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { Send } from 'lucide-react';
 import MathText from '../components/MathText';
 import usePlans from '../hooks/usePlans';
-import { IS_NATIVE } from '../config';
+import { BILLING_VISIBLE } from '../config';
 import { tutorAllowed, firstTutorPlan } from '../legal/facts';
 
 // ── AI TUTOR ──────────────────────────────────────────────────────────────────
@@ -63,7 +63,7 @@ export default function AITutor() {
         <div className="card" style={{ margin: 24 }} role="status">
           <div className="bold mb-8">The AI Tutor is not part of your current plan</div>
           <div className="text-sm text-muted mb-12">{p ? `It is included in ${p.name} and above.` : 'It is included in a higher plan.'} Your tests, analysis and solutions work as before.</div>
-          {!IS_NATIVE && <Link to="/billing" className="btn btn-primary btn-sm">See plans</Link>}
+          {BILLING_VISIBLE && <Link to="/billing" className="btn btn-primary btn-sm">See plans</Link>}
         </div>
       </div>
     );

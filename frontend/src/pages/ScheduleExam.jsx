@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Info, WifiOff, TriangleAlert, CalendarClock,
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
-import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
+import { MULTI_LANGUAGE, BILLING_VISIBLE } from '../config';
 import { examBadgeStyle, examInitials, num2 } from './shared';
 import { paidActive, EASY_ONLY_NOTE } from '../legal/facts';
 import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
@@ -266,7 +266,7 @@ function ScheduleForm() {
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
               No tests left on your plan.
-              {!IS_NATIVE && <button type="button" className="cs-banner-retry" onClick={() => navigate('/billing')}>See plans</button>}
+              {BILLING_VISIBLE && <button type="button" className="cs-banner-retry" onClick={() => navigate('/billing')}>See plans</button>}
             </div>
           </div>
         )}
@@ -423,7 +423,7 @@ function ScheduleForm() {
             </div>
             {!canPickLevels && (
               <div className="cs-label" style={{ marginTop: 'var(--s2)', marginBottom: 0, color: 'var(--ink-3)', fontWeight: 'var(--w-reg)' }}>
-                {EASY_ONLY_NOTE}{IS_NATIVE ? '' : <> <a href="/billing" onClick={(e) => { e.preventDefault(); navigate('/billing'); }}>See packages</a>.</>}
+                {EASY_ONLY_NOTE}{!BILLING_VISIBLE ? '' : <> <a href="/billing" onClick={(e) => { e.preventDefault(); navigate('/billing'); }}>See packages</a>.</>}
               </div>
             )}
             {difficulty === 'AI-Based' && (

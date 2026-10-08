@@ -40,6 +40,7 @@ jobs:
           # Set these as repository variables to point a build at another
           # environment; the defaults are production.
           VITE_API_URL: ${{ vars.VITE_API_URL || 'https://p01--parikshapro-api--695g6fmmy7vq.code.run/api' }}
+          VITE_ANDROID_BILLING: 'true'   # this APK is shared directly, not through Play: show the Billing screen
           VITE_RAZORPAY_KEY: ${{ vars.VITE_RAZORPAY_KEY || 'rzp_test_SrUV4FheUn2Aq8' }}
         run: npm run build
 

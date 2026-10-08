@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
-import { IS_NATIVE } from '../config';
+import { BILLING_VISIBLE } from '../config';
 import { PLAN_NAMES, tutorAllowed } from '../legal/facts';
 import usePlans from '../hooks/usePlans';
 import useContestsEnabled from '../hooks/useContestsEnabled';
@@ -21,7 +21,7 @@ const NAV = [
   ]},
   { label: 'Account', items: [
     { path: '/notifications', icon: '🔔', label: 'Notifications', badge: true },
-    ...(IS_NATIVE ? [] : [{ path: '/billing', icon: '💳', label: 'Billing' }]),
+    ...(!BILLING_VISIBLE ? [] : [{ path: '/billing', icon: '💳', label: 'Billing' }]),
     { path: '/profile', icon: '👤', label: 'Profile' },
   ]},
 ];

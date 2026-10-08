@@ -35,8 +35,8 @@ export function notificationDestination(type, metadata = {}) {
       // Shape-checked like the ids above: it ends up in a path (and in window.location.href on a push tap).
       const post = String(metadata.post_id || '');
       if (/^[0-9a-f-]{36}$/i.test(post)) return `/forum/${post}`;
-      // "Plan activated" confirmations carry plan_id; billing does not exist in the Android app.
-      if (metadata.plan_id && !IS_NATIVE) return '/billing';
+      // "Plan activated" confirmations carry plan_id; billing may be hidden in a Play Store build of the Android app.
+      if (metadata.plan_id && BILLING_VISIBLE) return '/billing';
       return null; // broadcast / welcome: nowhere to go
     }
     case 'exam_ready':
@@ -53,7 +53,7 @@ export function notificationDestination(type, metadata = {}) {
     case 'contest_result':
       return '/contests';
     case 'plan_expiry':
-      return IS_NATIVE ? null : '/billing'; // the Android app has no billing screen
+      return BILLING_VISIBLE ? '/billing' : null; // a Play Store build of the Android app has no billing screen
     case 'referral_bonus':
     case 'badge_earned':
       return '/profile';
@@ -76,12 +76,13 @@ export const canGenerate = () => true;
 // has to check this first, or a student is sent to a page that cannot sell them anything.
 export const PAYMENTS_LIVE = false;
 
-// The Android app sells nothing and says nothing about where to buy (Play policy: no in-app
-// digital purchases through Razorpay, and no steering to another payment route). Every link to
-// /billing is hidden there and the route itself is not registered (routes.jsx). Purchasing
-// exists only on the web, and only once PAYMENTS_LIVE is true.
+// A Play Store build of the Android app sells nothing and says nothing about where to buy (Play policy: no in-app
+// digital purchases through Razorpay, and no steering to another payment route). There every link to /billing is
+// hidden and the route is not registered (routes.jsx). A directly distributed APK (the GitHub Actions build) sets
+// VITE_ANDROID_BILLING=true and shows the same Billing screen as the web. Buying still needs PAYMENTS_LIVE.
 export const IS_NATIVE = Capacitor.isNativePlatform();
-export const CAN_BUY = PAYMENTS_LIVE && !IS_NATIVE;
+export const BILLING_VISIBLE = !IS_NATIVE || import.meta.env.VITE_ANDROID_BILLING === 'true';
+export const CAN_BUY = PAYMENTS_LIVE && BILLING_VISIBLE;
 
 // A rank among 1 or 2 students is true and means nothing, so Home waits until
 // there is a small cohort to be ranked in. (Percentiles have their own, higher
