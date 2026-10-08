@@ -165,3 +165,9 @@ test('POST /exams/schedule stores the real size (or the cap, never more than rea
   await withCap(10, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 10); });
   await withCap(undefined, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 25, 'an old 25-question row keeps its 25'); });
 });
+
+test('GET /exams/categories reports the paper a student will really get (paper_questions, paper_duration_minutes), real size by default and the cap when set', async () => {
+  const get = async () => (await (await fetch(`${base}/categories`)).json()).categories.find(c => c.id === 'neet');
+  await withCap(undefined, async () => { const c = await get(); assert.strictEqual(c.paper_questions, c.total_questions); assert.strictEqual(c.paper_duration_minutes, c.duration_minutes); });
+  await withCap(15, async () => { const c = await get(); assert.strictEqual(c.paper_questions, 15); assert.strictEqual(c.total_questions, totalQuestions(EXAMS.neet)); assert.strictEqual(c.paper_duration_minutes, Math.max(10, Math.round(EXAMS.neet.duration * 15 / totalQuestions(EXAMS.neet)))); });
+});

@@ -126,6 +126,9 @@ router.get('/categories', async (req, res) => {
     sections: cfg.sections,
     total_questions: cfg.sections.reduce((a, s) => a + s.count, 0),
     duration_minutes: cfg.duration,
+    // What a generated paper will really have (the real size, or PAPER_QUESTIONS_CAP) and its time, scaled exactly as /start scales it.
+    paper_questions: paperSizeFor(cfg),
+    paper_duration_minutes: Math.max(10, Math.round(cfg.duration * paperSizeFor(cfg) / totalQuestions(cfg))),
     marking_scheme: cfg.marking,
     caveat: cfg.caveat,
     verified: cfg.verified,
