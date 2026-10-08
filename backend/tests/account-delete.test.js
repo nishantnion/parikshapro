@@ -395,7 +395,9 @@ test('admin: total_users, plan distribution, the user list and broadcasts leave 
   assert.strictEqual(stats.json.total_users, live);
   const an = await call('GET', '/admin/analytics', { token: admin.access });
   assert.strictEqual(an.status, 200, an.text);
-  assert.strictEqual(an.json.plan_distribution.reduce((s, p) => s + Number(p.count), 0), live);
+  const liveStudents = await M.User.count({ where: { role: 'student', email: { [require('sequelize').Op.notLike]: '%@deleted.invalid' } } });
+  assert.ok(liveStudents < live, 'the admin is a live user but not a customer');
+  assert.strictEqual(an.json.plan_distribution.reduce((s, p) => s + Number(p.count), 0), liveStudents, 'plan distribution counts live students only');
   const list = await call('GET', '/admin/users?limit=100', { token: admin.access });
   assert.strictEqual(list.status, 200, list.text);
   assert.strictEqual(list.json.total, live);
