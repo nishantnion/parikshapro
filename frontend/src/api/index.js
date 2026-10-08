@@ -191,6 +191,7 @@ export const adminAPI = {
   users: (params) => api.get('/admin/users', { params }),
   updateUser: (id, d) => api.patch(`/admin/users/${id}`, d),
   transactions: (params) => api.get('/admin/transactions', { params }),
+  contests: (params) => api.get('/admin/contests', { params }),
   createContest: d => api.post('/admin/contests', d),
   updateContest: (id, d) => api.put(`/admin/contests/${id}`, d),
   broadcast: d => api.post('/admin/notifications/broadcast', d),

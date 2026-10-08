@@ -32,6 +32,13 @@
 /* Phones: the role badge goes (it is in the drawer-less topbar only for context) so Log out can never be pushed off screen. */
 @media (max-width: 600px) { .adm-user { display: none; } }
 
+/* Contest list rows (admin Contests): date | title and facts | status and Edit; stacked on a phone. */
+.ct-list { list-style: none; margin: 0; padding: 0; }
+.ct-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.ct-row:first-child { border-top: 0; padding-top: 0; }
+.ct-what { min-width: 0; overflow-wrap: anywhere; }
+.ct-act { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .ct-row { grid-template-columns: minmax(0, 1fr); } }
 /* Admin Users: the table on a wide screen, one card per user on a phone. */
 .usr-cards { display: none; list-style: none; margin: 0; padding: 0; }
 .usr-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }

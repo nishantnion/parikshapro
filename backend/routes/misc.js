@@ -699,6 +699,22 @@ adminRouter.post('/contests', adminAuth, contestRules(true), async (req, res) =>
   } catch (err) { aFail(res)(err); }
 });
 
+// Every contest, newest start first, for the admin list (the student list hides switched-off, cancelled and draft contests).
+adminRouter.get('/contests', adminAuth, adminReadLimiter, [
+  query('page').optional().not().isArray().bail().isInt({ min: 1, max: 10000 }).toInt(),
+  query('limit').optional().not().isArray().bail().isInt({ min: 1, max: 100 }).toInt(),
+  query('status').optional().isString().bail().isIn(['upcoming', 'registration_open', 'live', 'completed', 'cancelled']),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
+  try {
+    const { page = 1, limit = 20, status } = req.query;
+    const r = await Contest.findAndCountAll({ where: status ? { status } : {}, order: [['scheduled_at', 'DESC'], ['id', 'DESC']], limit, offset: (page - 1) * limit });
+    const counts = r.rows.length ? await ContestEnrollment.findAll({ where: { contest_id: r.rows.map(c => c.id) }, attributes: ['contest_id', [require('../models').sequelize.fn('COUNT', '*'), 'n']], group: ['contest_id'], raw: true }) : [];
+    const n = new Map(counts.map(c => [c.contest_id, Number(c.n)]));
+    res.json({ contests: r.rows.map(c => ({ ...c.toJSON(), participant_count: n.get(c.id) || 0 })), total: r.count, page, limit });
+  } catch (err) { aFail(res)(err); }
+});
+
 adminRouter.put('/contests/:id', adminAuth, [param('id').isString().isUUID(), ...contestRules(false)], async (req, res) => {
   if (aInvalid(req, res)) return;
   try {
