@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap, Target } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -9,8 +9,11 @@ import { examLabel, difficultyText, TEST_MODE_CAP, openExamState } from './share
 import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
 import { roadmapSummary } from '../lib/roadmapModel';
+import { excludeParam } from '../lib/mistakes';
 import MathText from '../components/MathText';
 import '../styles/screens-home.css';
+
+let lastMistakesAt = 0;   // module-level: survives Home remounts within a session
 
 // Home (design-system-v2 section 2). Every element is bound to a field the
 // dashboard endpoint actually returns; what the mockup shows but the backend
@@ -359,12 +362,16 @@ export default function Dashboard() {
   const online = useOnline();
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [toFix, setToFix] = useState(0);   // wrong answers not yet fixed on this device; the card shows only when > 0
   const [starting, setStarting] = useState(null);
   const [active, setActive] = useState(readActiveExam);
   const [now, setNow] = useState(() => Date.now());
   const ranks = useRankSummary();
 
   const load = useCallback(() => {
+    // Optional extra: a failure just leaves the card out, it never blocks or flags Home.
+    // The count costs the server up to 20 paper reads, and load() also runs on every tab-visible: ask at most once a minute.
+    if (Date.now() - lastMistakesAt > 60000) { lastMistakesAt = Date.now(); userAPI.mistakes({ limit: 1, exclude: excludeParam() }).then(r => setToFix(Number(r.data?.total_wrong) || 0)).catch(() => { lastMistakesAt = 0; }); }
     return userAPI.dashboard()
       .then(r => { setData(r.data); setFailed(false); })
       // Never swallowed: an offline student must not be shown "0 tests, 0%" as fact.
@@ -515,6 +522,15 @@ export default function Dashboard() {
                 onOpen={() => navigate('/results/' + last.id)}
                 onNotes={(t) => goNotes(t, last.exam_category_id)}
               />
+            )}
+
+            {/* Own wrong answers, untimed, no credit and no AI. Nothing at all when there are none to fix. */}
+            {!hasSession && toFix > 0 && (
+              <section className="ui-card" aria-label="Practise your mistakes">
+                <ul className="hm-start">
+                  <li><LinkRow icon={Target} title={`Practise your mistakes · ${toFix}\u00a0to\u00a0fix`} sub="Untimed. Uses no test credit." onClick={() => navigate('/mistakes')} /></li>
+                </ul>
+              </section>
             )}
 
             {/* Nothing that starts a paper while one is in progress: a second paper

@@ -14,7 +14,7 @@ const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
 const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
@@ -120,6 +120,55 @@ userRouter.get('/dashboard', auth, async (req, res) => {
     }
 
     res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// ── Practise your mistakes ────────────────────────────────────────────────────
+// The wrong answers of the student's OWN recent papers, served back as untimed practice. Zero AI cost and no side effects: it
+// reads the paper (GeneratedExam.exam_data) and the scored rows (ExamAttempt.answers) that /submit already stored, and writes
+// nothing, so it cannot touch tests_remaining or create an attempt. Olympiad is left out on three counts: the attempt carries a
+// class_level / paper_variant, its exam_category_id is a series, or its paper was assembled from the bank (source 'bank').
+// Authorised by user_id in the WHERE, never by an id from the client. `key` is a hash of the question text, so it is the same for
+// the same question in any paper; the client keeps the keys it has fixed on its device and sends them back as `exclude`.
+const MISTAKE_SCAN = 20; // newest submitted attempts looked at
+userRouter.get('/mistakes', auth, mistakesLimiter, [
+  query('limit').optional().isString().bail().isInt({ min: 1, max: 20 }).toInt(),
+  query('topic').optional().isString().bail().isLength({ max: 80 }),
+  query('exclude').optional({ values: 'falsy' }).isString().bail().isLength({ max: 6000 }).matches(/^[a-f0-9]{10}(,[a-f0-9]{10})*$/).withMessage('exclude must be a comma-separated list of keys'),
+], async (req, res) => {
+  const bad = validationResult(req); if (!bad.isEmpty()) return res.status(400).json({ error: bad.array()[0].msg });
+  try {
+    const { SERIES, contentHash } = require('../utils/olympiad');
+    const limit = req.query.limit || 10;
+    const want = typeof req.query.topic === 'string' ? req.query.topic.trim().toLowerCase() : '';
+    const skip = new Set(typeof req.query.exclude === 'string' ? req.query.exclude.split(',') : []);
+    const json = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } }; // TiDB may hand JSON back as a string
+    const attempts = await ExamAttempt.findAll({
+      where: { user_id: req.user.id, status: 'submitted', class_level: null, paper_variant: null, [Op.or]: [{ exam_category_id: null }, { exam_category_id: { [Op.notIn]: Object.keys(SERIES) } }] },
+      order: [['submitted_at', 'DESC']], limit: MISTAKE_SCAN, attributes: ['id', 'generated_exam_id', 'answers', 'submitted_at'],
+    });
+    const papers = attempts.length ? await GeneratedExam.findAll({ where: { id: attempts.map(a => a.generated_exam_id), source: { [Op.ne]: 'bank' } }, attributes: ['id', 'exam_data'] }) : [];
+    const byId = new Map(papers.map(p => [p.id, p]));
+    // Newest attempt first: the latest result for a question wins, so a question wrong last month and right last week is fixed, not a mistake.
+    const seen = new Set(), pool = [];
+    for (const at of attempts) {
+      const paper = byId.get(at.generated_exam_id); if (!paper) continue;
+      const qs = (json(paper.exam_data)?.sections || []).flatMap(s => s.questions || []), scored = json(at.answers);
+      if (!Array.isArray(scored) || scored.length !== qs.length) continue; // does not line up with the paper: not guessing
+      qs.forEach((q, i) => {
+        const a = scored[i];
+        if (!a?.answered || !q || q.bank_id || typeof q.question !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || typeof q.correct !== 'string') return;
+        const key = contentHash(q.question).slice(0, 10);
+        if (seen.has(key)) return; seen.add(key);
+        if (a.isCorrect || skip.has(key)) return;
+        pool.push({ key, question: q.question, options: q.options, topic: (typeof q.topic === 'string' && q.topic.trim() ? q.topic.trim() : 'General').slice(0, 80), correct: q.correct, solution: typeof q.solution === 'string' ? q.solution : '', chosen: a.userAnswer || null });
+      });
+    }
+    const counts = new Map(); // "Kinematics" and "kinematics" are one topic
+    pool.forEach(m => { const k = m.topic.toLowerCase(); counts.set(k, { topic: counts.get(k)?.topic || m.topic, count: (counts.get(k)?.count || 0) + 1 }); });
+    const topics = [...counts.values()].sort((x, y) => y.count - x.count || x.topic.localeCompare(y.topic)).slice(0, 30);
+    const matching = want ? pool.filter(m => m.topic.toLowerCase() === want) : pool;
+    res.set('Cache-Control', 'no-store').json({ questions: matching.slice(0, limit), total_wrong: pool.length, matching: matching.length, topics, scanned: attempts.length });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

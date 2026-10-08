@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ChevronLeft, PartyPopper, Users, Clock, Check, AlertTriangle,
-  Sparkles, RotateCcw, WifiOff, CircleAlert, CircleX, Minus, Flag,
+  Sparkles, RotateCcw, Target, WifiOff, CircleAlert, CircleX, Minus, Flag,
 } from 'lucide-react';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
@@ -308,6 +308,12 @@ export default function Results({ attemptId }) {
           {!fromBank && (
             <button type="button" className="rs-btn rs-btn-primary" onClick={() => navigate(`/results/${id}/analysis`)}>
               <Sparkles size={18} aria-hidden="true" /> View AI analysis
+            </button>
+          )}
+          {/* Their own wrong answers from recent papers, not this paper alone. Not for olympiad papers (left out on purpose). */}
+          {!fromBank && (attempt.wrong_count || 0) > 0 && (
+            <button type="button" className="rs-btn rs-btn-ghost" onClick={() => navigate('/mistakes')}>
+              <Target size={18} aria-hidden="true" /> Practise these mistakes
             </button>
           )}
           <button
