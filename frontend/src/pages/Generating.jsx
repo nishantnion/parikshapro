@@ -87,6 +87,9 @@ function classify(err) {
   if (res?.status === 402 || reason === 'no_tests_remaining') {
     return { kind: 'plan', tone: 'warn', title: 'No tests left', message: server || 'You have used every test on your plan.', ...(IS_NATIVE ? {} : { action: { label: 'See plans', to: '/billing' } }) };
   }
+  if (res?.status === 403 && reason === 'free_tests_expired') {
+    return { kind: 'plan', tone: 'warn', title: 'Your free tests expired', message: server || 'Your free tests expired. Pick a pack to continue.', ...(IS_NATIVE ? {} : { action: { label: 'See plans', to: '/billing' } }) };
+  }
   if (res?.status === 403 && reason === 'email_unverified') {
     return { kind: 'unverified', tone: 'warn', title: 'Verify your email first', message: server || 'Confirm your email address before generating a test.', action: { label: 'Enter verification code', to: '/verify-email?back=/schedule' } };
   }
