@@ -460,12 +460,17 @@ studyRouter.get('/notes/:id', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
+// No provider key, or the provider failed (quota, outage, bad output): a 503 the UI can word, not a bare 500.
+const AI_UNAVAILABLE = { error: 'AI is busy or unavailable right now. Please try again in a little while.', reason: 'ai_unavailable' };
+
 studyRouter.post('/ai-note', auth, async (req, res) => {
   try {
     const { topic, exam_category_id, language } = req.body;
     if (!topic) return res.status(400).json({ error: 'Topic required' });
 
-    const content = await generateStudyNote({ topic, examName: catalogueName(exam_category_id) || 'competitive exams', language: language || 'en' });
+    let content;
+    try { content = await generateStudyNote({ topic, examName: catalogueName(exam_category_id) || 'competitive exams', language: language || 'en' }); }
+    catch (aiErr) { console.error('[misc] ai-note provider:', aiErr.message); return res.status(503).json(AI_UNAVAILABLE); }
 
     const note = await StudyNote.create({
       exam_category_id, topic,
@@ -490,7 +495,9 @@ tutorRouter.post('/chat', auth, async (req, res) => {
     if (error) return res.status(400).json({ error });
     const examName = catalogueName((req.user.target_exams || [])[0]) || 'competitive exams';
     // No name/email/phone to the AI provider — see utils/tutorContext.js.
-    const reply = await chatWithTutor({ messages, examName, userContext: { plan: req.user.plan_type, total_tests: req.user.total_tests } });
+    let reply;
+    try { reply = await chatWithTutor({ messages, examName, userContext: { plan: req.user.plan_type, total_tests: req.user.total_tests } }); }
+    catch (aiErr) { console.error('[misc] tutor provider:', aiErr.message); return res.status(503).json(AI_UNAVAILABLE); }
     res.json({ reply });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
