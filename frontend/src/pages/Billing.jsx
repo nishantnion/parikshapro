@@ -6,7 +6,7 @@ import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
 import { PAYMENTS_LIVE, CAN_BUY } from '../config';
-import { validityText, orderedPlans, freeExpiry, formatStamp, FREE_EXPIRY_NOTE } from '../legal/facts';
+import { validityText, orderedPlans, freeExpiry, formatStamp, firstTutorPlan, FREE_EXPIRY_NOTE, FREE_TEST_DAYS } from '../legal/facts';
 
 // ── BILLING ───────────────────────────────────────────────────────────────────
 // Web-only: the route is not registered in the Android app (routes.jsx) and every link to it is
@@ -21,7 +21,7 @@ export default function Billing() {
   const [history, setHistory] = useState([]);
   const [buying, setBuying] = useState(null);
 
-  // Prices, test counts, validity and daily cap all come from GET /payments/plans (the object
+  // Prices, test counts, validity and the tutor flag all come from GET /payments/plans (the object
   // checkout charges from), so this page cannot show a number the customer is not billed.
   const fetchPlans = () => paymentAPI.plans()
     .then(r => { setPlans(r.data.plans || {}); setGstRate(Number.isFinite(r.data.gst_rate) ? r.data.gst_rate : 0); setPlansState('ready'); })
@@ -88,20 +88,20 @@ export default function Billing() {
     setBuying(null);
   };
 
-  // Display-only flags. Every number on a card (price, tests, validity, daily cap) is read from
+  // Display-only flags. Every number on a card (price, tests, validity, tutor) is read from
   // `plans`; nothing about a plan's size or length is written here. The line-up and its order
   // are the same as on the Pricing page (orderedPlans).
   const PLAN_DISPLAY = orderedPlans(plans).map(([id, pl]) => {
-    const cap = Number.isFinite(pl.daily_cap) ? pl.daily_cap : null;
     return {
       id, label: pl.name, basePrice: pl.price,
       popular: id === 'monthly',
       highlight: `${pl.tests} mock tests`,
-      // Validity is how long the higher daily limit and longer papers last. The tests themselves
+      // Validity is how long Medium/Hard/Adaptive papers (and the tutor, where the plan has it) stay unlocked. The tests themselves
       // never expire in the backend (tests_remaining is not reset), so the card says so.
       features: [
         `${pl.tests} AI-generated mock tests in total`,
-        `${cap ? `Up to ${cap} papers a day and longer` : 'Longer'} papers for ${validityText(pl.validity_days)}`,
+        `Easy, Medium, Hard and Adaptive papers for ${validityText(pl.validity_days)}`,
+        pl.tutor ? 'AI Tutor included' : 'AI Tutor not included',
         'Your tests do not expire',
       ],
     };
@@ -119,6 +119,7 @@ export default function Billing() {
   const when = (d) => new Date(d).toLocaleDateString('en-IN');
   const planName = (id) => (plans[id]?.name || id).toUpperCase(); // display names (e.g. '3 Month Pack' for `semester`) come from the API
   const fx = freeExpiry(user);
+  const tutorPlan = firstTutorPlan(plans);
 
   const getPlanAction = (p) => {
     const rank = PLAN_RANK[p.id] ?? 0;
@@ -137,7 +138,7 @@ export default function Billing() {
         <div className="flex-between">
           <div>
             <div className="bold text-lg">Current Plan: <span style={{ color: PLAN_COLORS[activePlan] || 'var(--accent)' }}>{planName(activePlan)}</span></div>
-            <div className="text-muted text-sm mt-4">{user?.tests_remaining} tests remaining{activePlan !== 'free' && user?.plan_expiry ? ` • Higher daily limit until ${when(user.plan_expiry)}` : ''}</div>
+            <div className="text-muted text-sm mt-4">{user?.tests_remaining} tests remaining{activePlan !== 'free' && user?.plan_expiry ? ` • Medium, Hard and Adaptive papers until ${when(user.plan_expiry)}` : ''}</div>
             {fx && <div className="text-muted text-sm mt-4">{fx.expired ? `Your free tests expired on ${formatStamp(fx.ms)}. Buy a package to continue.` : `Free tests expire on ${formatStamp(fx.ms)}. ${FREE_EXPIRY_NOTE}`}</div>}
             {planExpired && <div className="text-muted text-sm mt-4">Your {planName(paidType)} package ended on {when(user.plan_expiry)}. Your remaining tests stay on your account, and you can buy a package again below.</div>}
           </div>
@@ -222,13 +223,14 @@ export default function Billing() {
 
       <div className="card mb-24">
         <div className="bold mb-12">Included with every account</div>
-        <div className="text-sm text-muted mb-8">These come with every account, free or paid. A paid plan adds more tests, a higher daily limit and longer papers while it is active.</div>
+        <div className="text-sm text-muted mb-8">These come with every account, free or paid. A paid plan adds more tests and unlocks Medium, Hard and Adaptive papers while it is active; free accounts take Easy papers.</div>
         <ul className="text-sm" style={{ margin: 0, paddingLeft: 18 }}>
           <li>AI-generated mock tests with scoring</li>
           <li>AI analysis of each test you finish</li>
           <li>Rankings among ParikshaPro students</li>
-          <li>AI tutor, study material and the student forum</li>
+          <li>AI analysis and worked solutions for every test, study material and the student forum</li>
         </ul>
+        {tutorPlan && <div className="text-sm text-muted mt-8">The AI Tutor is included in {tutorPlan.name} and above, and for a free account during its first {FREE_TEST_DAYS} days.</div>}
       </div>
 
       <div className="card mb-24">
