@@ -202,8 +202,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` | test secrets | **alag** prod secrets. `JWT_SECRET` rotate karne par deleted-account email tags reset ho jaate hain — purane deleted emails dobara free tests/referral le sakte hain |
 | `GEMINI_API_KEY` | same key chalega | same |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
-| `FREE_DAILY_CAP` | `1` | `1` — papers a free account can generate per day, resets 06:00 IST |
-| `FREE_QUESTIONS` / `PAID_QUESTIONS` | `15` / `25` | same — full-length papers stay off until a question bank exists |
+| `PAPER_QUESTIONS_CAP` | `15` | **`15` jab tak cost reconcile na ho.** Khaali / `0` = har paper exam ka asli size (JEE Main 75, NEET 180, NDA 270 ...) sabke liye, free ya paid. Number = har non-olympiad paper itne questions par cap. Asli size 6-23 provider calls aur ~₹8-48 ka hai (15-question paper ke mukable kai guna); isse `GLOBAL_DAILY_AI` bhi jaldi bharta hai (23-call paper = 400 ka ~6%). Per-user daily limit ab nahi hai, purane `FREE_DAILY_CAP` / `FREE_QUESTIONS` / `PAID_QUESTIONS` / `TEST_MODE_QUESTIONS` ignore hote hain |
 | `GLOBAL_DAILY_AI` | `400` | `400` — provider requests/day across all users; at the ceiling generation stops, nothing else does |
 | `FALLBACK_DAILY_PAISE` | `5000` | `5000` — ₹50/day ceiling on the Claude fallback |
 | `OLYMPIAD_BUILD_MAX` | `20` | `20` — questions one `POST /api/admin/bank/build` may ask for (hard ceiling 40); provider calls per build = ceil(n/10) x 2 |
