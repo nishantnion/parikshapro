@@ -166,6 +166,10 @@ export default function TestInstructions() {
                 <div className="ti-check"><Check size={18} strokeWidth={2.4} />Questions cannot be changed after submission</div>
                 <div className="ti-check"><Check size={18} strokeWidth={2.4} />Timer starts immediately</div>
                 <div className="ti-check"><Check size={18} strokeWidth={2.4} />Your answers are saved automatically</div>
+                {/* Olympiad bank papers carry difficulty 'Olympiad' on every question (utils/olympiad.js). */}
+                {questions.some(q => q.difficulty === 'Olympiad') && (
+                  <div className="ti-check"><Check size={18} strokeWidth={2.4} />Practice paper: written by AI and checked by a second AI. You can report a mistake after the test.</div>
+                )}
               </div>
             </section>
           </>

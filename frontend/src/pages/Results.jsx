@@ -197,7 +197,7 @@ export default function Results({ attemptId }) {
     return { q, section: s, number: n, key: `${si}-${qi}`, answer: answers.find(a => a.questionId === q.id) };
   }));
   const visible = showAll ? questions : questions.slice(0, 10);
-  // A paper assembled from the reviewed question bank (the School Olympiads). The results payload has
+  // A paper assembled from the stored question bank (the School Olympiads). The results payload has
   // no `source` field; the bank id on each question (and the class on the attempt) is what marks it.
   const fromBank = attempt.class_level != null || questions.some(x => x.q.bank_id);
 
@@ -240,11 +240,17 @@ export default function Results({ attemptId }) {
             the pill leads to the ranking among ParikshaPro students, and says so,
             which is a different and honest number. It replaces a pill that read
             "Rank estimate unavailable" once rankings existed to link to. */}
-        <button type="button" className="rs-rank rs-rank-link" onClick={() => navigate('/rankings')}>
-          <Users size={16} aria-hidden="true" />
-          See your rank
-        </button>
-        <div className="rs-rank-note">Among ParikshaPro students. Not a real exam rank.</div>
+        {/* Olympiad papers are not ranked (the server has no board for them), so no rank pill: it would open a screen with nothing for this paper. */}
+        {!fromBank && (
+          <>
+            <button type="button" className="rs-rank rs-rank-link" onClick={() => navigate('/rankings')}>
+              <Users size={16} aria-hidden="true" />
+              See your rank
+            </button>
+            <div className="rs-rank-note">Among ParikshaPro students. Not a real exam rank.</div>
+          </>
+        )}
+        {fromBank && <div className="rs-rank-note">Practice paper. It is not ranked and is not an official olympiad score.</div>}
 
         <div className="rs-tiles">
           <div className="rs-tile good"><div className="rs-tile-n">{attempt.correct_count || 0}</div><div className="rs-tile-l">Correct</div></div>
@@ -343,7 +349,7 @@ export default function Results({ attemptId }) {
         {fromBank && questions.length > 0 && (
           <div className="rs-note" style={{ marginBottom: 12 }}>
             <Flag size={18} aria-hidden="true" />
-            Found a wrong answer or a typo? Use Report this question under it. Reported questions are reviewed.
+            These questions are written by AI and checked by a second AI. Found a wrong answer or a typo? Use Report this question under it.
           </div>
         )}
 

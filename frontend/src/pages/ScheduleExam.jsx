@@ -8,6 +8,7 @@ import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
 import { TEST_MODE_CAP, examBadgeStyle, examInitials, num2 } from './shared';
 import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
 import ExamSheet from '../components/ExamSheet';
+import { classStatus, readiness } from '../lib/olympiadClasses';
 import '../styles/screens-create.css';
 
 // Create a test — design-system-v2 §3.
@@ -151,8 +152,10 @@ function ScheduleForm() {
   const specState = !specKey ? 'none' : !specEntry ? 'loading' : specEntry.error ? specEntry.error : 'ok';
   const ready = specState === 'ok' && spec?.availability?.status === 'ready';
   const retrySpec = () => { setSpecs(s => { const n = { ...s }; delete n[specKey]; return n; }); setSpecTry(t => t + 1); };
-  // What the spec endpoint last said for another class, so its chip can say "Coming soon".
-  const classStatus = (c) => specs[`${exam.id}|${c}|${variant}`]?.data?.availability?.status;
+  // Which classes have a paper. The catalogue carries one status per class (so every chip is honest before it is tapped);
+  // the spec call for the picked class is fresher and wins for that class. Start is gated by the spec alone.
+  const statusOf = (c) => classStatus(exam, variant, c, (c === classLevel && specState === 'ok' ? spec?.availability?.status : specs[`${exam?.id}|${c}|${variant}`]?.data?.availability?.status) || null);
+  const { noneReady, availableNow } = readiness(classes, statusOf);
 
   const testsLeft = user?.tests_remaining ?? 0;
   const blocked = !online || loading || !exam || testsLeft <= 0 || (isOly && !ready);
@@ -317,11 +320,11 @@ function ScheduleForm() {
               <div className="cs-label">Class</div>
               <div className="ct-classes" role="group" aria-label="Class">
                 {classes.map(c => {
-                  const st = classStatus(c);
-                  const soon = st && st !== 'ready';
+                  const st = statusOf(c);
+                  const off = st && st !== 'ready';
                   return (
-                    <button key={c} type="button" className="ct-pill" aria-pressed={classLevel === c} onClick={() => pickClass(c)}>
-                      Class {c}{soon && <span className="ct-soon">Coming soon</span>}
+                    <button key={c} type="button" className={`ct-pill${off ? ' ct-pill-off' : ''}`} aria-pressed={classLevel === c} onClick={() => pickClass(c)}>
+                      Class {c}{off && <span className="ct-soon">Not available yet</span>}
                     </button>
                   );
                 })}
@@ -341,16 +344,22 @@ function ScheduleForm() {
             )}
 
             <section aria-live="polite">
-              {specState === 'none' && <div className="ct-spec muted">Pick your class to see the paper.</div>}
+              {specState === 'none' && (noneReady
+                ? <div className="ct-spec"><div className="ct-spec-line">{exam.name} practice papers are being prepared. Not available yet.</div></div>
+                : <div className="ct-spec muted">Pick your class to see the paper.{availableNow ? ` ${availableNow}` : ''}</div>)}
               {specState === 'loading' && <div className="ct-skel ct-skel-shimmer" style={{ height: 64 }} />}
-              {specState === 'ok' && (
+              {specState === 'ok' && (ready ? (
                 <div className="ct-spec">
                   <div className="ct-spec-line">
                     {spec.name} &middot; {spec.total_questions} questions &middot; {spec.duration_minutes} min &middot; {num2(spec.total_marks)} marks &middot; {negative ? 'negative marking' : 'no negative marking'}
                   </div>
-                  {!ready && <div className="ct-spec-soon">Coming soon. This paper is not open yet, so it cannot be started.</div>}
                 </div>
-              )}
+              ) : (
+                <div className="ct-spec" role="status">
+                  <div className="ct-spec-line">Class {classLevel} papers are being prepared. Not available yet.</div>
+                  {availableNow && <div className="ct-spec-soon">{availableNow}</div>}
+                </div>
+              ))}
               {(specState === 'failed' || specState === 'busy') && (
                 <div className="cs-banner bad" role="alert">
                   <TriangleAlert size={18} />
@@ -428,8 +437,8 @@ function ScheduleForm() {
           <Info size={18} />
           {isOly ? (
             <div>
-              <div className="ct-info-title">Reviewed questions</div>
-              <p>A fresh paper drawn from a reviewed olympiad question bank.</p>
+              <div className="ct-info-title">Practice paper</div>
+              <p>The questions are written by AI and checked by a second AI. If you find a mistake, use the Report this question button under it after the test.</p>
               <p>You will see the exact paper before the timer starts.</p>
             </div>
           ) : (

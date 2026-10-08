@@ -147,14 +147,45 @@ const approvedWhere = (p, sectionName) => ({
   ...(sectionName ? { section_name: sectionName } : {}), review_status: 'approved',
 });
 
+// Readiness from approved counts per section: ready only when EVERY section has enough (a surplus in one cannot cover another).
+const availabilityOf = (p, have) => {
+  const short = p.sections.filter(s => (have[s.name] || 0) < s.count).map(s => s.name);
+  const approved = p.sections.reduce((a, s) => a + (have[s.name] || 0), 0);
+  return { status: !short.length ? 'ready' : approved > 0 ? 'building' : 'unavailable', approved_questions: approved, required: p.total_questions, short_sections: short, by_section: have };
+};
+
 // How many approved questions exist per section, vs what the paper needs.
 const bankAvailability = async (p) => {
   const { QuestionBank } = require('../models');
   const rows = await QuestionBank.findAll({ attributes: ['section_name', [fn('COUNT', '*'), 'n']], where: approvedWhere(p), group: ['section_name'], raw: true });
-  const have = Object.fromEntries(rows.map(r => [r.section_name, Number(r.n)]));
-  const short = p.sections.filter(s => (have[s.name] || 0) < s.count).map(s => s.name);
-  const approved = p.sections.reduce((a, s) => a + (have[s.name] || 0), 0);
-  return { status: !short.length ? 'ready' : approved > 0 ? 'building' : 'unavailable', approved_questions: approved, required: p.total_questions, short_sections: short, by_section: have };
+  return availabilityOf(p, Object.fromEntries(rows.map(r => [r.section_name, Number(r.n)])));
+};
+
+// Readiness of EVERY (variant, class) of a series in one grouped read, for the picker: { level1: { 6: 'ready', 7: 'building', 8: 'unavailable' } }.
+// Public (it rides on GET /exams/categories) and cached 30s so the picker cannot turn into a query per visit. Informational only:
+// /start re-checks the bank itself and stays the one gate.
+const AVAIL_TTL_MS = 30 * 1000;
+const availCache = new Map();
+const clearAvailabilityCache = () => availCache.clear();
+// Concurrent misses share one in-flight query, and a failed read is remembered for a few seconds (as 'no availability') so a database
+// problem cannot turn every anonymous request into its own query.
+const AVAIL_FAIL_TTL_MS = 5 * 1000;
+const seriesAvailability = (seriesId) => {
+  const hit = availCache.get(seriesId);
+  if (hit && Date.now() - hit.at < (hit.failed ? AVAIL_FAIL_TTL_MS : AVAIL_TTL_MS)) return hit.failed ? Promise.reject(hit.err) : Promise.resolve(hit.value);
+  if (hit && hit.pending) return hit.pending;
+  const pending = loadAvailability(seriesId).then((value) => { availCache.set(seriesId, { at: Date.now(), value }); return value; }, (err) => { availCache.set(seriesId, { at: Date.now(), failed: true, err }); throw err; });
+  availCache.set(seriesId, { at: 0, pending });
+  return pending;
+};
+const loadAvailability = async (seriesId) => {
+  const { QuestionBank } = require('../models');
+  const rows = await QuestionBank.findAll({ attributes: ['class_level', 'variant', 'section_name', [fn('COUNT', '*'), 'n']], where: { series_id: seriesId, language: 'en', review_status: 'approved' }, group: ['class_level', 'variant', 'section_name'], raw: true });
+  const have = {};
+  for (const r of rows) (have[`${r.variant}|${r.class_level}`] ||= {})[r.section_name] = Number(r.n);
+  const value = {};
+  for (const pat of SERIES[seriesId].patterns) for (const c of pat.classes) (value[pat.variant] ||= {})[c] = availabilityOf(patternFor(seriesId, c, pat.variant), have[`${pat.variant}|${c}`] || {}).status;
+  return value;
 };
 
 // Build the exam_data a paper is stored as — the exact shape generateExamPaper
@@ -202,4 +233,4 @@ const assembleFromBank = async ({ pattern: p, userId, seed }) => {
   return { exam_data: { exam_title: `${p.name} Mock`, total_marks: totalMarks, duration_minutes: p.duration_minutes, sections }, bank_ids: picked.flatMap(x => x.ids) };
 };
 
-module.exports = { SERIES, patternFor, seriesClasses, categoryEntries, modalMarking, validateQuestion, normaliseOptions, contentHash, pickQuestions, bankAvailability, assembleFromBank, approvedWhere, NotEnoughQuestions, LETTERS };
+module.exports = { SERIES, patternFor, seriesClasses, categoryEntries, modalMarking, validateQuestion, normaliseOptions, contentHash, pickQuestions, bankAvailability, seriesAvailability, clearAvailabilityCache, assembleFromBank, approvedWhere, NotEnoughQuestions, LETTERS };

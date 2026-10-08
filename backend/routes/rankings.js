@@ -3,6 +3,7 @@ const { QueryTypes } = require('sequelize');
 const { sequelize, ExamCategory } = require('../models');
 const { auth } = require('../middleware/auth');
 const { REGIONS } = require('../utils/regions');
+const { SERIES } = require('../utils/olympiad');
 
 // ── RANKINGS ──────────────────────────────────────────────────────────────────
 // A rank here is ONLY a rank among ParikshaPro students. There is no peer data for a real
@@ -49,7 +50,9 @@ const clearRankingCache = () => topCache.clear();
 async function categories() {
   if (catCache.ids && Date.now() - catCache.at < TTL_MS) return catCache.ids;
   const rows = await ExamCategory.findAll({ attributes: ['id', 'name'], raw: true });
-  catCache = { at: Date.now(), ids: new Map(rows.map(r => [r.id, r.name])) };
+  // School Olympiad papers are never ranked (docs/olympiad-launch-gate.md, open item 2: a small bank is not a competition),
+  // even if someone later adds an exam_categories row for a series id: it stays "Unknown exam" here and out of /summary.
+  catCache = { at: Date.now(), ids: new Map(rows.filter(r => !Object.prototype.hasOwnProperty.call(SERIES, r.id)).map(r => [r.id, r.name])) };
   return catCache.ids;
 }
 
