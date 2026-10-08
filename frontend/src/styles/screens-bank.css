@@ -51,6 +51,11 @@
 .qb-miss-text { flex: 1 1 220px; min-width: 0; }
 .qb-miss-acts { display: flex; gap: var(--s2); flex-wrap: wrap; }
 
+/* Student readiness: above the tabs */
+.qb-ready-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.qb-ready-top > div { flex: 1 1 260px; min-width: 0; }
+.qb code { padding: 1px 6px; border-radius: 4px; background: var(--card-2); border: 1px solid var(--line); font-family: 'JetBrains Mono', monospace; font-size: .92em; overflow-wrap: anywhere; }
+
 /* Small buttons that still meet the 44px target */
 .qb .btn-sm { min-height: var(--tap); padding: 0 var(--s4); }
 

@@ -213,6 +213,8 @@ export const bankAPI = {
   job: id => api.get(`/admin/bank/jobs/${encodeURIComponent(id)}`),
   list: (params) => api.get('/admin/bank', { params }),
   coverage: (params) => api.get('/admin/bank/coverage', { params }),
+  // { builds: { cap, used, remaining }, max_per_build, ai_requests, claude_paise, auto_approve, build_rate_per_minute, resets_at }
+  budget: () => api.get('/admin/bank/budget'),
   update: (id, d) => api.patch(`/admin/bank/${encodeURIComponent(id)}`, d),
   flags: (params) => api.get('/admin/flags', { params }),
   resolveFlag: (id, status) => api.patch(`/admin/flags/${encodeURIComponent(id)}`, { status }),
