@@ -120,6 +120,7 @@ app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/study/ai-note', aiLimiter);
 app.use('/api/tutor/chat', aiLimiter);
+// POST /api/exams/:id/start is rate limited inside the route (routes/exams.js startLimiter), so no path variant can skip it.
 // /exams/attempts/:id/analyze and /translate both call an LLM and were covered
 // only by the general 1000-per-15-minutes limit — one account could spend the
 // whole day's provider quota from a loop. Matched by regex because the routes

@@ -4,7 +4,7 @@ import { paymentAPI } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { PAYMENTS_LIVE, CAN_BUY, IS_NATIVE } from '../config';
 import LegalPage from './LegalPage';
-import { FREE_TESTS, FREE_DAILY_CAP, FREE_VALIDITY_SHORT, FREE_EXPIRY_SENTENCE, VALIDITY_NOTE, orderedPlans, formatStamp, validityText } from './facts';
+import { FREE_TESTS, FREE_VALIDITY_SHORT, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, orderedPlans, firstTutorPlan, formatStamp, validityText } from './facts';
 import { BUSINESS as B } from './business';
 
 // Prices come from GET /api/payments/plans (backend/routes/payments.js PLANS) — the same
@@ -58,9 +58,9 @@ export default function Pricing() {
   const gstRate = Number.isFinite(data?.gst_rate) ? data.gst_rate : null;
   const rows = data ? orderedPlans(data.plans) : [];
   // The API has no `free` block today, so these fall back to facts.js. If /payments/plans ever sends
-  // one ({ tests, daily_cap }) it wins, and the constants stop being a second source of truth.
+  // one ({ tests }) it wins, and the constants stop being a second source of truth.
   const freeTests = Number.isFinite(data?.free?.tests) ? data.free.tests : FREE_TESTS;
-  const freeCap = Number.isFinite(data?.free?.daily_cap) ? data.free.daily_cap : FREE_DAILY_CAP;
+  const tutorPlan = firstTutorPlan(data?.plans);   // the cheapest plan with tutor:true, named from the API
   const withGst = (price) => Math.round(price * (1 + gstRate));
 
   // Billing is part of the web app and of the Android app (routes.jsx), so the same link works in
@@ -72,7 +72,7 @@ export default function Pricing() {
       title="Pricing"
       updated={false}
       wide
-      lead="Every account starts free. Paid packages add more tests, a higher daily limit and longer papers."
+      lead="Every account starts free. Paid packages add more tests and unlock Medium, Hard and Adaptive papers."
     >
       {!PAYMENTS_LIVE && !IS_NATIVE && <div className="lg-note" role="status">Purchases open soon. You can see what each package includes below.</div>}
 
@@ -108,11 +108,10 @@ export default function Pricing() {
                   <td data-label="Price"><span className="lg-price">Free</span></td>
                   <td data-label="Validity">{FREE_VALIDITY_SHORT}<span className="lg-sub">{FREE_EXPIRY_SENTENCE}</span></td>
                   <td data-label="Refund conditions">Nothing to refund.</td>
-                  <td data-label="What the user gets">AI-generated mock tests with scoring and AI analysis of each test. Up to {freeCap} paper a day.</td>
+                  <td data-label="What the user gets">AI-generated Easy mock tests with scoring and AI analysis of each test. The AI Tutor is open {FREE_TUTOR_PHRASE}.</td>
                 </tr>
 
                 {rows.map(([id, p]) => {
-                  const cap = Number.isFinite(p.daily_cap) ? p.daily_cap : null;
                   return (
                     <tr key={id}>
                       <td className="pkg" data-label="Package">
@@ -129,8 +128,8 @@ export default function Pricing() {
                       <td data-label="Validity">{validityText(p.validity_days)}<span className="lg-sub">{VALIDITY_NOTE}</span></td>
                       <td data-label="Refund conditions">{REFUND_SHORT}</td>
                       <td data-label="What the user gets">
-                        AI-generated mock tests with scoring and AI analysis of each test, {p.tests} in total.
-                        {cap ? ` Up to ${cap} papers a day, and longer papers than a free account, while the package is active.` : ''}
+                        AI-generated mock tests with scoring and AI analysis of each test, {p.tests} in total. Easy, Medium, Hard and Adaptive papers while the package is active.
+                        {p.tutor ? ' Includes the AI Tutor.' : ' Does not include the AI Tutor.'}
                       </td>
                     </tr>
                   );
@@ -144,10 +143,12 @@ export default function Pricing() {
       <section className="lg-sec">
         <h2>Good to know</h2>
         <ul>
-          <li>A paid package gives you more tests, a higher daily limit and longer papers than a free account while it is active. The other features are the same. It does not make papers error-free.</li>
+          <li>A free account takes Easy papers (School Olympiad papers follow their own levels). A paid package unlocks Medium, Hard and Adaptive papers while it is active. It does not make papers error-free.</li>
+          {tutorPlan && <li>The AI Tutor is included in {tutorPlan.name} and above, and open to a free account {FREE_TUTOR_PHRASE}. AI analysis and worked solutions are open to everyone.</li>}
+          <li>There is no daily limit: you can take all your tests in one day if you want to.</li>
           <li>Tests from a package, your free tests and referral bonus tests all go into one balance. A test is used when its paper is generated, when you tap to start it.</li>
           <li>{FREE_EXPIRY_SENTENCE} Tests you buy never expire.</li>
-          <li>A daily limit applies to every account, so no package is unlimited.</li>
+          <li>Every package has a fixed number of tests, so none is unlimited.</li>
           <li>Papers are generated by AI for practice. They can contain mistakes, so check important points against official sources. {B.brand} is not affiliated with any exam body.</li>
           <li>Prices are in rupees. {gstRate > 0 ? 'GST is added at checkout and the total is shown before you pay.' : 'Prices are final amounts: no additional tax is added at checkout.'}</li>
           <li>{IS_NATIVE ? '' : 'Payments are handled by Razorpay. '}See the <Link to="/refund">Refund &amp; Cancellation Policy</Link> and <Link to="/terms">Terms</Link>.</li>

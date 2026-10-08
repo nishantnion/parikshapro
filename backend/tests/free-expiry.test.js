@@ -82,7 +82,6 @@ test('buying any pack clears the expiry and adds to the balance; tests then outl
   // The pack's validity lapses later: the plan is no longer active, but there is no free expiry to hit, so the balance is still usable.
   await M.User.update({ plan_expiry: past() }, { where: { id: u.id } });
   assert.strictEqual(payments.paidActive(await M.User.findByPk(u.id)), false);
-  await M.UsageCounter.destroy({ where: { scope: u.id } }); // a lapsed pack is back on the free daily cap of 1; this is about the balance, not the day's paper
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
 });
 
@@ -92,11 +91,11 @@ test('Monthly Plus: buying it adds 21 tests, sets plan_type plus for 30 days and
   const row = await M.User.findByPk(u.id);
   assert.strictEqual(row.plan_type, 'plus'); assert.strictEqual(row.tests_remaining, 21); assert.strictEqual(row.free_tests_expire_at, null);
   assert.ok(Math.abs(new Date(row.plan_expiry).getTime() - (Date.now() + 30 * day)) < 60000);
-  assert.strictEqual(payments.dailyCapFor(row), 3);
+  assert.strictEqual(payments.tutorAllowed(row), true, 'Monthly Plus includes the tutor');
 });
 
-test('freeTestsExpired / paidActive / dailyCapFor: boundaries, NULL, and a user still carrying the retired elite plan', () => {
-  const { freeTestsExpired, dailyCapFor, PLANS } = payments;
+test('freeTestsExpired / paidActive: boundaries, NULL, and a user still carrying the retired elite plan', () => {
+  const { freeTestsExpired, paidActive, PLANS } = payments;
   assert.strictEqual(freeTestsExpired({ plan_type: 'free', free_tests_expire_at: null }), false);
   assert.strictEqual(freeTestsExpired({ plan_type: 'free', free_tests_expire_at: past() }), true);
   assert.strictEqual(freeTestsExpired({ plan_type: 'free', free_tests_expire_at: new Date(Date.now() + 1000) }), false);
@@ -104,13 +103,11 @@ test('freeTestsExpired / paidActive / dailyCapFor: boundaries, NULL, and a user 
   assert.strictEqual(freeTestsExpired(null), false);
   assert.strictEqual(freeTestsExpired({ plan_type: 'annual', plan_expiry: new Date(Date.now() + day), free_tests_expire_at: past() }), false);
   assert.strictEqual(freeTestsExpired({ plan_type: 'annual', plan_expiry: past(), free_tests_expire_at: past() }), true, 'a lapsed plan with a stale free expiry is a free account again');
-  // elite has no PLANS row: nothing throws, and it keeps the paid cap while its expiry is open or in the future
+  // elite has no PLANS row: nothing throws, and it counts as an active paid plan while its expiry is open or in the future
   assert.strictEqual(PLANS.elite, undefined);
-  assert.strictEqual(dailyCapFor({ plan_type: 'elite', plan_expiry: null }), 3);
-  assert.strictEqual(dailyCapFor({ plan_type: 'elite', plan_expiry: new Date(Date.now() + day) }), 3);
-  assert.strictEqual(dailyCapFor({ plan_type: 'elite', plan_expiry: past() }), 1);
-  assert.strictEqual(dailyCapFor({ plan_type: 'free' }), 1); assert.strictEqual(dailyCapFor(undefined), 1);
-  assert.strictEqual(dailyCapFor({ plan_type: 'semester', plan_expiry: new Date(Date.now() + day) }), 3);
+  assert.strictEqual(paidActive({ plan_type: 'elite', plan_expiry: null }), true);
+  assert.strictEqual(paidActive({ plan_type: 'elite', plan_expiry: past() }), false);
+  assert.strictEqual(paidActive({ plan_type: 'free' }), false); assert.strictEqual(paidActive(undefined), false);
 });
 
 test('a user carrying plan_type elite can still start a test', async () => {

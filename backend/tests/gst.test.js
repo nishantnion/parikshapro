@@ -56,7 +56,7 @@ test('plan prices are the listed ones', () => { for (const [id, p] of Object.ent
 
 test('plan table shape: five finite packs, elite retired, `semester` id kept as the 3 Month Pack', () => {
   assert.deepStrictEqual(Object.keys(PLANS), ['starter', 'monthly', 'plus', 'semester', 'annual']);
-  assert.deepStrictEqual(Object.values(PLANS).map(p => [p.tests, p.validity_days, p.daily_cap]), [[5, 30, 3], [20, 30, 3], [21, 30, 3], [45, 90, 3], [120, 365, 3]]);
+  assert.deepStrictEqual(Object.values(PLANS).map(p => [p.tests, p.validity_days, p.tutor]), [[5, 30, false], [20, 30, false], [21, 30, true], [45, 90, true], [120, 365, true]]);
   assert.strictEqual(PLANS.semester.name, '3 Month Pack'); assert.strictEqual(PLANS.plus.name, 'Monthly Plus');
   assert.ok(Object.values(PLANS).every(p => p.tests > 0 && p.tests < 1000), 'no uncapped pack');
 });

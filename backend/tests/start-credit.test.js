@@ -111,13 +111,13 @@ test('a resume is never made to wait behind another request for the same paper',
   assert.strictEqual(await left(u), 4);
 });
 
-test('a start claim abandoned by a crashed server (generating for over 4 minutes) can be taken over; a fresh one cannot', async () => {
+test('a start claim abandoned by a crashed server (generating for over the claim window) can be taken over; a fresh one cannot', async () => {
   const { u, token } = await newUser();
   const s = await sched(u);
   await M.ScheduledExam.update({ status: 'generating' }, { where: { id: s.id } });
   assert.strictEqual((await start(token, s.id)).status, 409, 'fresh claim: wait');
   assert.strictEqual(await left(u), 5);
-  await M.sequelize.query('UPDATE scheduled_exams SET updated_at = :t WHERE id = :id', { replacements: { t: new Date(Date.now() - 10 * 60 * 1000).toISOString().replace('T', ' ').replace('Z', ' +00:00'), id: s.id } });
+  await M.sequelize.query('UPDATE scheduled_exams SET updated_at = :t WHERE id = :id', { replacements: { t: new Date(Date.now() - 12 * 60 * 1000).toISOString().replace('T', ' ').replace('Z', ' +00:00'), id: s.id } });
   const r = await start(token, s.id);
   assert.strictEqual(r.status, 200, JSON.stringify(r.json));
   assert.strictEqual(await left(u), 4);

@@ -144,7 +144,7 @@ const boot = async (impl) => {
   const base = `http://127.0.0.1:${server.address().port}/api/exams`;
   return {
     categories: async () => (await fetch(`${base}/categories`)).json(),
-    schedule: async (exam_category_id) => { const r = await fetch(`${base}/schedule`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ exam_category_id }) }); return { status: r.status, json: await r.json() }; },
+    schedule: async (exam_category_id) => { const r = await fetch(`${base}/schedule`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ exam_category_id, difficulty: 'Easy' }) }); return { status: r.status, json: await r.json() }; },
     close: () => server.close(),
   };
 };

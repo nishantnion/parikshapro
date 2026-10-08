@@ -9,12 +9,13 @@ const path = require('node:path');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-start-'));
 process.env.QA_SQLITE_FILE = path.join(scratch, 'qa.sqlite');
 process.env.JWT_SECRET = 'x'; process.env.JWT_REFRESH_SECRET = 'y';
+process.env.PAPER_QUESTIONS_CAP = '0';   // these tests schedule rows of exact sizes; the default (15) is asserted explicitly below with withCap(undefined)
 require('./sqlite-db.js');
 const M = require('../models');
 const jwt = require('jsonwebtoken');
 const express = require('express');
 const ai = require('../utils/ai');
-const { EXAMS, scaleSections } = require('../config/examCatalogue');
+const { EXAMS, scaleSections, totalQuestions } = require('../config/examCatalogue');
 
 // Replace the one paid call before the router destructures it. Records what the route asked for.
 const asked = [];
@@ -26,7 +27,7 @@ ai.generateExamPaper = async ({ examName, sections }) => {
 let server, base, n = 0;
 const globalCalls = async () => { const r = await M.UsageCounter.findOne({ where: { scope: 'global', metric: 'ai_requests' } }); return r ? r.count : 0; };
 const newUser = async () => { n++; const u = await M.User.create({ name: 'T', email: `t${n}@example.test`, password_hash: 'x', is_verified: true, tests_remaining: 5, referral_code: `T${n}` }); return { u, token: jwt.sign({ id: u.id }, process.env.JWT_SECRET) }; };
-const scheduleRow = (u, exam_category_id, num_questions) => M.ScheduledExam.create({ user_id: u.id, exam_category_id, difficulty: 'Medium', num_questions, language: 'en', scheduled_at: new Date(), expires_at: new Date(Date.now() + 7200000), status: 'active' });
+const scheduleRow = (u, exam_category_id, num_questions) => M.ScheduledExam.create({ user_id: u.id, exam_category_id, difficulty: 'Easy', num_questions, language: 'en', scheduled_at: new Date(), expires_at: new Date(Date.now() + 7200000), status: 'active' });
 const start = async (token, id) => { const r = await fetch(`${base}/${id}/start`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }); return { status: r.status, json: await r.json() }; };
 
 before(async () => {
@@ -68,16 +69,46 @@ test('a free paper of a many-section exam is exactly the cap long and reserves o
   assert.strictEqual(r.json.duration_minutes, Math.max(10, Math.round(EXAMS.nabard_grade_a.duration * 15 / 200)), 'duration follows the real question count');
 });
 
-test('a scheduled row with num_questions 0 (the column default) gets the normal paper size, not an empty paper', async () => {
+const withCap = async (cap, fn) => { const was = process.env.PAPER_QUESTIONS_CAP; if (cap === undefined) delete process.env.PAPER_QUESTIONS_CAP; else process.env.PAPER_QUESTIONS_CAP = String(cap); try { return await fn(); } finally { if (was === undefined) delete process.env.PAPER_QUESTIONS_CAP; else process.env.PAPER_QUESTIONS_CAP = was; } };
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+test('a scheduled row with num_questions 0 (the column default) gets the capped paper size, not an empty paper', () => withCap(15, async () => {
   const { u, token } = await newUser();
   const before1 = await globalCalls();
   const s = await scheduleRow(u, 'ssc', 0);
   const r = await start(token, s.id);
   assert.strictEqual(r.status, 200, JSON.stringify(r.json));
-  assert.strictEqual(asked.at(-1).counts.reduce((a, b) => a + b, 0), 15, 'the free paper size, from questionsFor()');
+  assert.strictEqual(sum(asked.at(-1).counts), 15, 'PAPER_QUESTIONS_CAP');
   assert.strictEqual(await globalCalls() - before1, 4);                  // 4 sections, one chunk each
   assert.strictEqual(r.json.exam_data.sections.reduce((a, x) => a + x.questions.length, 0), 15);
   assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 4, 'one credit for a real paper');
+}));
+
+test('PAPER_QUESTIONS_CAP=0 (explicit): num_questions 0 is the exam REAL size for everyone (free or paid), and every chunk is reserved', () => withCap(0, async () => {
+  const { chunkCalls } = ai;
+  const { u, token } = await newUser();
+  const before1 = await globalCalls();
+  const s = await scheduleRow(u, 'ssc', 0);
+  const r = await start(token, s.id);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.strictEqual(sum(asked.at(-1).counts), totalQuestions(EXAMS.ssc));
+  assert.strictEqual(await globalCalls() - before1, chunkCalls(EXAMS.ssc.sections));
+  assert.strictEqual(r.json.exam_data.sections.reduce((a, x) => a + x.questions.length, 0), totalQuestions(EXAMS.ssc));
+  assert.strictEqual(r.json.duration_minutes, Math.max(10, EXAMS.ssc.duration), 'a full paper keeps the own duration of the exam');
+}));
+
+test('generation timeout scales with the provider calls and always stays well inside the claim window (a live request can never be taken over)', () => {
+  const { generationTimeoutMs, START_CLAIM_MS, GENERATION_TIMEOUT_MAX_MS } = require('../routes/exams');
+  const { chunkCalls, MAX_PARALLEL_CHUNKS } = ai;
+  assert.strictEqual(generationTimeoutMs(1), 150000, 'a small paper keeps the old 150s');
+  assert.ok(generationTimeoutMs(12) > generationTimeoutMs(6) && generationTimeoutMs(6) >= generationTimeoutMs(1));
+  assert.strictEqual(generationTimeoutMs(12), 45000 + Math.ceil(12 / MAX_PARALLEL_CHUNKS) * 75000, 'NEET: 12 calls, 3 waves');
+  assert.ok(START_CLAIM_MS - GENERATION_TIMEOUT_MAX_MS >= 60000, 'claim window outlives the longest timeout by a minute at least');
+  for (const [id, e] of Object.entries(EXAMS)) {
+    const t = generationTimeoutMs(chunkCalls(e.sections), true);
+    assert.ok(t >= 150000 && t <= GENERATION_TIMEOUT_MAX_MS && t < START_CLAIM_MS, `${id}: ${t}`);
+  }
+  assert.strictEqual(generationTimeoutMs(10000, true), GENERATION_TIMEOUT_MAX_MS, 'capped');
 });
 
 test('a paper that already exists resumes even if its exam is hidden or no longer in the catalogue; a new paper for an unknown id is a 400', async () => {
@@ -123,4 +154,24 @@ test('scaleSections edge cases: more sections than questions, exact size, and pr
   assert.deepStrictEqual(scaleSections(secs, 500).map(s => s.count), [50, 30, 5, 5]);
   assert.deepStrictEqual(scaleSections(secs, 9).map(s => s.count), [4, 3, 1, 1]);
   assert.deepStrictEqual(scaleSections([{ name: 'Only', count: 125 }], 25).map(s => s.count), [25]);
+});
+
+// After the hiding test: /schedule fills the 60s exam-list cache, which that test needs empty.
+test('POST /exams/schedule stores the real size (or the cap, never more than real); a row scheduled earlier is bounded by the cap at /start', async () => {
+  const { u, token } = await newUser();
+  const post = async () => { const r = await fetch(`${base}/schedule`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ exam_category_id: 'neet', difficulty: 'Easy' }) }); return r.json(); };
+  await withCap(0, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, totalQuestions(EXAMS.neet), '0 = real size'));
+  for (const unset of [undefined, '', '  ', 'abc', '-3']) await withCap(unset, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, 15, `unset or unusable (${JSON.stringify(unset)}) means 15, never "no cap"`));
+  await withCap(15, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, 15));
+  await withCap(100000, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, totalQuestions(EXAMS.neet), 'a cap above the real size changes nothing'));
+  await withCap(10, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 10); });
+  await withCap(0, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 25, 'with the cap off an old 25-question row keeps its 25'); });
+  await withCap(undefined, async () => { const s = await scheduleRow(u, 'jee', 75); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 15, 'by default a stored real-size row is bounded to 15 at /start'); });
+});
+
+test('GET /exams/categories reports the paper a student will really get (paper_questions, paper_duration_minutes), 15 by default, the cap when set, the real size only for 0', async () => {
+  const get = async () => (await (await fetch(`${base}/categories`)).json()).categories.find(c => c.id === 'neet');
+  await withCap(0, async () => { const c = await get(); assert.strictEqual(c.paper_questions, c.total_questions); assert.strictEqual(c.paper_duration_minutes, c.duration_minutes); });
+  await withCap(undefined, async () => { const c = await get(); assert.strictEqual(c.paper_questions, 15, 'unset = 15'); assert.strictEqual(c.total_questions, totalQuestions(EXAMS.neet)); });
+  await withCap(15, async () => { const c = await get(); assert.strictEqual(c.paper_questions, 15); assert.strictEqual(c.total_questions, totalQuestions(EXAMS.neet)); assert.strictEqual(c.paper_duration_minutes, Math.max(10, Math.round(EXAMS.neet.duration * 15 / totalQuestions(EXAMS.neet)))); });
 });

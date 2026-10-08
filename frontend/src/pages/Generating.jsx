@@ -90,6 +90,10 @@ function classify(err) {
   if (res?.status === 403 && reason === 'free_tests_expired') {
     return { kind: 'plan', tone: 'warn', title: 'Your free tests expired', message: IS_NATIVE ? 'Your free tests have expired.' : (server || 'Your free tests expired. Pick a pack to continue.'), ...(IS_NATIVE ? {} : { action: { label: 'See plans', to: '/billing' } }) };
   }
+  if (res?.status === 403 && reason === 'plan_required') {
+    // A free account asked for Medium / Hard / Adaptive (an old scheduled paper, or a hand-made request). Nothing was charged.
+    return { kind: 'plan', tone: 'warn', title: 'This level needs a package', message: IS_NATIVE ? 'Free accounts can take Easy papers. Schedule an Easy paper to continue.' : (server || 'Free accounts can take Easy papers. Pick a pack to unlock Medium, Hard and Adaptive.'), ...(IS_NATIVE ? { action: { label: 'Choose another paper', to: '/schedule' } } : { action: { label: 'See plans', to: '/billing' } }) };
+  }
   if (res?.status === 403 && reason === 'email_unverified') {
     return { kind: 'unverified', tone: 'warn', title: 'Verify your email first', message: server || 'Confirm your email address before generating a test.', action: { label: 'Enter verification code', to: '/verify-email?back=/schedule' } };
   }
@@ -109,9 +113,10 @@ function classify(err) {
   if (res?.status === 429) {
     const again = whenAgain(data.retry_at);
     return {
-      kind: 'cap', tone: 'warn', title: 'Daily limit reached',
-      message: server || (data.cap ? `You have generated ${data.cap} tests today.` : 'You have hit today\'s generation limit.'),
-      meta: again ? `You can generate another test ${again}.` : null,
+      kind: 'cap', tone: 'warn', title: 'Too many requests',
+      message: server || 'Please wait a moment, then try again.',
+      meta: again ? `You can try again ${again}.` : null,
+      retry: true,
     };
   }
   if (res?.status === 503) {
@@ -330,8 +335,8 @@ export default function Generating() {
                   ? 'Taking longer than usual, most likely a slow connection. Please keep this screen open.'
                   : 'This usually takes a few seconds.')
                 : (elapsed >= 45
-                  ? 'Taking longer than usual. The paper is still being written — leaving this screen will not cancel it.'
-                  : 'This usually takes about 30 seconds.')}
+                  ? 'Taking longer than usual. The paper is still being written — leaving this screen will not cancel it. A full-length paper can take several minutes.'
+                  : 'A short paper takes about 30 seconds; a full-length one can take a few minutes.')}
             </div>
 
             {/* The mockup's line is "We'll notify you when it's ready."

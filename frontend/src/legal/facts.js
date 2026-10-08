@@ -8,34 +8,51 @@ export const REPLY_TIME = '2 working days';
 
 // What a free account gets. There is no API for these two, so they mirror the backend:
 //   FREE_TESTS     backend/routes/auth.js (tests_remaining at registration; 7 with a valid referral code)
-//   FREE_DAILY_CAP backend/routes/payments.js (env FREE_DAILY_CAP, default 1)
 //   FREE_TEST_DAYS backend/routes/payments.js (users.free_tests_expire_at = registration + this many days)
 // If any changes there, change it here.
 export const FREE_TESTS = 5;
-export const FREE_DAILY_CAP = 1;
 export const FREE_TEST_DAYS = 30;
 export const FREE_EXPIRY_NOTE = 'Buy any package and your whole balance, free tests included, stops expiring.';
 // The free-test expiry is only enforced once purchases are open (backend PAYMENTS_LIVE, same switch as config.PAYMENTS_LIVE). Until then the
 // copy must not promise an end date that nothing enforces, so every page takes its wording from here and is true in both states.
 export const FREE_VALIDITY_SHORT = PAYMENTS_LIVE ? `${FREE_TEST_DAYS} days from sign-up` : 'No end date for now';
+// Who has the AI Tutor besides the plans that include it (backend tutorAllowed): a free account inside its free window once payments are live,
+// every account until then (nothing can be bought yet, so nothing is taken away).
+export const FREE_TUTOR_PHRASE = PAYMENTS_LIVE ? `during its first ${FREE_TEST_DAYS} days` : 'for now';
 export const FREE_EXPIRY_SENTENCE = PAYMENTS_LIVE
   ? `Free tests, and any referral bonus tests, expire ${FREE_TEST_DAYS} days after you sign up. When you buy any package, your whole test balance, including any free tests you still have, no longer expires.`
   : `Free tests have no end date for now. Once purchases open, free tests (referral bonus tests included) will last ${FREE_TEST_DAYS} days, and buying any package will make your whole test balance permanent.`;
 
-// Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
-// every number; this list only decides which ids are displayed (an id the UI has no copy for is
-// skipped) so Pricing and Billing can never disagree about the line-up.
 // Short names for the plan badge (Profile, Sidebar), keyed by users.plan_type. `elite` is not sold any more but an old row can carry it;
 // `semester` is the 3 Month Pack (the id is kept so old rows stay valid).
 export const PLAN_NAMES = { free: 'Free', starter: 'Starter', monthly: 'Monthly', plus: 'Monthly Plus', semester: '3 Month', annual: 'Annual', elite: 'Elite' };
+
+// Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
+// every number and every feature flag (tutor); this list only decides which ids are displayed (an id
+// the UI has no copy for is skipped) so Pricing and Billing can never disagree about the line-up.
 export const PLAN_ORDER = ['starter', 'monthly', 'plus', 'semester', 'annual'];
 const validPlan = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
 export const orderedPlans = (plans) => PLAN_ORDER.filter(id => validPlan(plans && plans[id])).map(id => [id, plans[id]]);
 
-// What a paid plan's validity period actually controls. In the backend plan_expiry only turns
-// the higher daily limit and the longer papers off (payments.js dailyCapFor, exams.js
-// questionsFor); tests_remaining is never reset, so purchased tests stay in the balance.
-export const VALIDITY_NOTE = 'How long the higher daily limit and longer papers last. Your tests do not expire.';
+// What a paid plan's validity period actually controls (backend: payments.js paidActive). While plan_expiry is in the future the plan's
+// features are on: Medium, Hard and Adaptive papers (a free account gets Easy only) and, on plans with tutor:true, the AI Tutor.
+// tests_remaining is never reset, so purchased tests stay in the balance.
+export const VALIDITY_NOTE = 'How long the extras of a plan stay on: Medium, Hard and Adaptive papers, and the AI Tutor on plans that include it. Your tests do not expire.';
+export const EASY_ONLY_NOTE = 'Free accounts take Easy papers. A package unlocks Medium, Hard and Adaptive.';
+
+// A paid plan that has not run out (no expiry counts as active, like the backend).
+export const paidActive = (u) => !!(u && u.plan_type && u.plan_type !== 'free' && (!u.plan_expiry || new Date(u.plan_expiry).getTime() > Date.now()));
+
+// Whether the AI Tutor is on for this account, from the plan table (GET /payments/plans), never from a list of plan ids here. Mirrors
+// backend tutorAllowed: open to all until payments are live; then an active plan with tutor:true, or a free account whose window is open or has no deadline. `plans` not loaded yet (null): true, the
+// server is the authority and answers 403 plan_required.
+export const tutorAllowed = (u, plans) => {
+  if (!PAYMENTS_LIVE || !u || !plans) return true;   // not live: open to everyone, like the backend
+  if (paidActive(u)) return plans[u.plan_type] ? !!plans[u.plan_type].tutor : true;
+  return u.plan_type === 'free' && (!u.free_tests_expire_at || new Date(u.free_tests_expire_at).getTime() > Date.now());
+};
+// The cheapest plan that includes the tutor, by the order the pricing screens use.
+export const firstTutorPlan = (plans) => (orderedPlans(plans || {}).find(([, p]) => p.tutor) || [])[1] || null;
 
 // The free-test deadline (users.free_tests_expire_at) of an account with no active paid package, or null when there is
 // nothing to say: no deadline, or a paid package is active (the backend ignores a stale deadline then, and a purchase clears it).
@@ -44,8 +61,7 @@ export const freeExpiry = (u) => {
   if (!PAYMENTS_LIVE || !u || !u.free_tests_expire_at) return null;   // nothing is enforced (or shown) until purchases are open
   const ms = new Date(u.free_tests_expire_at).getTime();
   if (!Number.isFinite(ms)) return null;
-  const paid = u.plan_type && u.plan_type !== 'free' && (!u.plan_expiry || new Date(u.plan_expiry).getTime() > Date.now());
-  return paid ? null : { ms, expired: ms <= Date.now() };
+  return paidActive(u) ? null : { ms, expired: ms <= Date.now() };
 };
 
 // "5 October 2026" in the reader's own time zone (India for our users), from epoch milliseconds.

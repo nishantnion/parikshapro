@@ -510,4 +510,4 @@ const getAIDifficulty = async (recentScores) => {
   return 'Easy';
 };
 
-module.exports = { QUESTIONS_PER_CHUNK, chunkCalls, generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };
+module.exports = { QUESTIONS_PER_CHUNK, MAX_PARALLEL_CHUNKS, chunkCalls, generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };

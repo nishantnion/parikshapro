@@ -16,10 +16,10 @@ import { examBadgeStyle, examInitials } from '../pages/shared';
 const OLY = 'olympiad';
 
 // The line under an exam name. For a competitive exam it describes the real exam
-// (question count and time are the full paper, not the shorter mock that is generated).
+// (the paper a student will really get: the exam's own size, or the server's PAPER_QUESTIONS_CAP if it sets one).
 const subLine = (e) => (e.family === 'olympiad'
   ? `Classes ${e.classes[0]}–${e.classes[e.classes.length - 1]}${(e.variants || []).length > 1 ? ` · ${e.variants.map(v => v.label).join(' / ')}` : ''}`
-  : [`${e.total_questions} Q`, `${e.duration_minutes} min`, markingLine(e)].filter(Boolean).join(' · '));
+  : [Number.isFinite(e.paper_questions) ? `${e.paper_questions} Q` : null, Number.isFinite(e.paper_duration_minutes) ? `${e.paper_duration_minutes} min` : null, markingLine(e)].filter(Boolean).join(' · '));   // the paper's size and time come only from a live /exams/categories response
 
 function Row({ e, tag, selected, onPick }) {
   return (

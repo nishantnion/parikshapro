@@ -1,8 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { tutorAPI } from '../api';
+import { Link } from 'react-router-dom';
 import { Send } from 'lucide-react';
 import MathText from '../components/MathText';
+import usePlans from '../hooks/usePlans';
+import { IS_NATIVE } from '../config';
+import { tutorAllowed, firstTutorPlan } from '../legal/facts';
 
 // ── AI TUTOR ──────────────────────────────────────────────────────────────────
 export default function AITutor() {
@@ -12,6 +16,10 @@ export default function AITutor() {
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState('');   // why the last send failed; '' = fine. A failed message stays in the thread with a Retry.
   const listRef = useRef(null);
+  // Whether the tutor is on comes from the plan table's `tutor` flag (usePlans), never from a list of plan ids here. The server is the authority:
+  // a 403 plan_required on send also switches the card on (plans not loaded yet, or the plan changed under us).
+  const plans = usePlans();
+  const [denied, setDenied] = useState(false);
 
   // Scroll the message list itself. scrollIntoView on a bottom marker also scrolls every ancestor, which is what shoved the
   // header under the top bar on a phone.
@@ -34,6 +42,7 @@ export default function AITutor() {
       const r = await tutorAPI.chat(history);
       setMessages(m => [...m, { role: 'assistant', content: r.data.reply }]);
     } catch (err) {
+      if (err.response?.status === 403 && err.response?.data?.reason === 'plan_required') { setDenied(true); setLoading(false); return; }
       setMessages(m => m.map(x => x === userMsg ? { ...x, failed: true } : x));
       setInput(cur => cur || text);
       setFailure(err.response?.data?.error || (err.response ? "Sorry, I'm having trouble. Please try again." : 'Could not reach the tutor. Check your connection and try again.'));
@@ -42,6 +51,23 @@ export default function AITutor() {
   };
 
   const status = loading ? ['badge-gold', 'Thinking…'] : failure ? ['badge-red', 'Unavailable'] : ['badge-green', 'Ready'];
+
+  if (denied || !tutorAllowed(user, plans)) {
+    const p = firstTutorPlan(plans);
+    return (
+      <div className="tutor">
+        <div className="tutor-head">
+          <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🤖</div>
+          <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by ParikshaPro AI</div></div>
+        </div>
+        <div className="card" style={{ margin: 24 }} role="status">
+          <div className="bold mb-8">The AI Tutor is not part of your current plan</div>
+          <div className="text-sm text-muted mb-12">{p ? `It is included in ${p.name} and above.` : 'It is included in a higher plan.'} Your tests, analysis and solutions work as before.</div>
+          {!IS_NATIVE && <Link to="/billing" className="btn btn-primary btn-sm">See plans</Link>}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="tutor">
