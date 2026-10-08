@@ -38,3 +38,17 @@
   .adm-brand { flex-shrink: 0; font-size: 16px; }
   .adm-who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 20px 4px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 }
+/* Phones: the role badge goes (it is in the drawer-less topbar only for context) so Log out can never be pushed off screen. */
+@media (max-width: 600px) { .adm-user { display: none; } }
+
+/* Audit log rows: one grid row on a wide screen, stacked on a phone. */
+.aud-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.aud-filters .select { flex: 1 1 160px; min-width: 0; width: auto; }
+.aud-list { list-style: none; margin: 0; padding: 0; }
+.aud-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.aud-row:first-child { border-top: 0; padding-top: 0; }
+.aud-what, .aud-diff, .aud-change { min-width: 0; overflow-wrap: anywhere; }
+.aud-from { color: var(--bad-ink); }
+.aud-to { color: var(--good-ink); font-weight: 600; }
+.aud-reason { margin-top: 4px; }
+@media (max-width: 700px) { .aud-row { grid-template-columns: minmax(0, 1fr); } }
