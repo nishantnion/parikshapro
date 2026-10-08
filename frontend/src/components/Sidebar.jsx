@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
 import { IS_NATIVE } from '../config';
-import { PLAN_NAMES } from '../legal/facts';
+import { PLAN_NAMES, tutorAllowed } from '../legal/facts';
+import usePlans from '../hooks/usePlans';
 import useContestsEnabled from '../hooks/useContestsEnabled';
 
 const NAV = [
@@ -30,6 +31,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
+  const plans = usePlans();   // the tutor entry shows a lock when the plan table says this account does not have it
   const contestsOn = useContestsEnabled();   // Contests stay out of the menu while the flag is off, like on the dashboard
 
   useEffect(() => {
@@ -94,6 +96,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
             >
               <span style={{ fontSize: 16 }}>{item.icon}</span>
               <span style={{ flex: 1 }}>{item.label}</span>
+              {item.path === '/ai-tutor' && !tutorAllowed(user, plans) && <span aria-label="Not in your plan" title="Not in your plan" style={{ fontSize: 12 }}>🔒</span>}
               {item.badge && unread > 0 && (
                 <span style={{ background: 'var(--red)', color: '#fff', borderRadius: 10, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>{unread}</span>
               )}
