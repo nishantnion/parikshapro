@@ -301,9 +301,14 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     // before it was set. Unused for olympiad (the bank paper has its own size).
     const paperSize = capped(scheduled.num_questions >= 1 ? scheduled.num_questions : (config ? totalQuestions(config) : 0));
     // A free account's Easy-only rule also holds for a row scheduled earlier (or by hand). A paper already in progress still resumes.
-    // Not a refusal: a row scheduled before this rule (Medium, Hard, Adaptive) must not dead-end the student, so it is clamped to Easy on the
-    // server and the paper is built at Easy. (/schedule is where a non-Easy request is refused, so nothing new can be queued above Easy.)
-    if (!paidFor && !series && needsPack(user, scheduled.difficulty)) { await scheduled.update({ difficulty: 'Easy' }); }
+    // Not a refusal for a paper that has not been built: a row scheduled before this rule (Medium, Hard, Adaptive) must not dead-end the student, so it is
+    // clamped to Easy IN MEMORY here and persisted only where the paper is actually generated (below), so a start that is refused later (unverified email,
+    // ceiling, ...) never rewrites the row. A paper that ALREADY exists was built at the old level: it cannot be recorded as Easy, and rebuilding it would be a
+    // second paid generation, so a free account is refused for that one (403 plan_required) and it stays as it was. (/schedule refuses non-Easy outright.)
+    if (!paidFor && !series && needsPack(user, scheduled.difficulty)) {
+      if (generated) return res.status(403).json({ error: EASY_ONLY_MSG, reason: 'plan_required' });
+      scheduled.difficulty = 'Easy';
+    }
 
     let assembled = null;
     if (!generated) {
@@ -418,7 +423,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       const totalDefault = config.sections.reduce((a, s) => a + s.count, 0);
       const sections = scaleSections(config.sections, paperSize);
 
-      await scheduled.update({ status: 'generating' });
+      await scheduled.update({ status: 'generating', difficulty: scheduled.difficulty });   // persists the Easy clamp, only now that a paper is really being built
 
       // From here a provider call may be (or has been) made, and it is billed whether or not this request lives to see the answer: a timeout drops
       // the RESULT, not the call (it cannot be cancelled), and a retry will generate again. So the global AI reservation is no longer refundable:

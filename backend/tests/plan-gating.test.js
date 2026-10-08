@@ -95,3 +95,38 @@ test('a start that fails BEFORE any provider call gives its global AI reservatio
   const src = require('node:fs').readFileSync(require.resolve('../routes/exams'), 'utf8');
   assert.ok(/reservations = \[\];\s+const examData = await withTimeout\(/.test(src), 'reservations are cleared right before the timed provider span');
 });
+
+test('the limiter keys by user for ANY scheme word auth accepts (`Authorization: x <jwt>`), so changing the scheme cannot dodge the per-user budget', async () => {
+  const a = await newUser();
+  const hit = (scheme) => fetch(`${urls.exams}/00000000-0000-4000-8000-000000000001/start`, { method: 'POST', headers: { Authorization: `${scheme} ${a.token}` } });
+  const schemes = ['Bearer', 'x', 'Token', 'bearer', 'JWT'];
+  for (let i = 0; i < 10; i++) assert.notStrictEqual((await hit(schemes[i % schemes.length])).status, 429, `request ${i + 1}`);
+  for (const sc of schemes) assert.strictEqual((await hit(sc)).status, 429, `${sc}: one shared per-user budget`);
+  const { limiterKey } = require('../middleware/limiters');
+  assert.strictEqual(limiterKey({ headers: { authorization: `x ${a.token}` }, ip: '1.2.3.4' }), `u:${a.u.id}`);
+  assert.strictEqual(limiterKey({ headers: { authorization: `Bearer ${a.token}` }, ip: '1.2.3.4' }), `u:${a.u.id}`);
+});
+
+test('a free account restarting a paper that already exists at Medium (e.g. after a timed_out attempt) is refused 403 plan_required, and the row, the attempt list and the credits are untouched', async () => {
+  const { u, token } = await newUser();
+  const row = await sched(u); await row.update({ difficulty: 'Medium', status: 'active' });
+  const g = await M.GeneratedExam.create({ scheduled_exam_id: row.id, exam_data: { exam_title: 'T', duration_minutes: 10, total_marks: 4, sections: [{ name: 'S', questions: [{ id: 1, type: 'MCQ', question: 'q', options: ['A) a'], correct: 'A', marks: 4, negative: -1 }] }] }, total_marks: 4, total_questions: 1 });
+  await M.ExamAttempt.create({ user_id: u.id, generated_exam_id: g.id, exam_category_id: 'jee', status: 'timed_out', started_at: new Date(), max_score: 4, total_questions: 1 });
+  const before = await M.ExamAttempt.count({ where: { user_id: u.id } });
+  const r = await start(token, row.id);
+  assert.strictEqual(r.status, 403, JSON.stringify(r.json)); assert.strictEqual(r.json.reason, 'plan_required');
+  assert.strictEqual((await M.ScheduledExam.findByPk(row.id)).difficulty, 'Medium', 'not rewritten to Easy');
+  assert.strictEqual(await M.ExamAttempt.count({ where: { user_id: u.id } }), before); assert.strictEqual(await left(u), 5);
+  assert.strictEqual((await M.ScheduledExam.findByPk(row.id)).status, 'active');
+});
+
+test('the Easy clamp is persisted only when a paper is really generated: a start refused afterwards (unverified email) leaves the row at its old level', async () => {
+  const { u, token } = await newUser({ is_verified: false });
+  const row = await sched(u); await row.update({ difficulty: 'Hard' });
+  const r = await start(token, row.id);
+  assert.strictEqual(r.status, 403); assert.strictEqual(r.json.reason, 'email_unverified');
+  assert.strictEqual((await M.ScheduledExam.findByPk(row.id)).difficulty, 'Hard');
+  await u.update({ is_verified: true });
+  assert.strictEqual((await start(token, row.id)).status, 200);
+  assert.strictEqual((await M.ScheduledExam.findByPk(row.id)).difficulty, 'Easy', 'persisted once the paper was built');
+});
