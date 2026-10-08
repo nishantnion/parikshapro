@@ -9,6 +9,7 @@ const path = require('node:path');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-start-'));
 process.env.QA_SQLITE_FILE = path.join(scratch, 'qa.sqlite');
 process.env.JWT_SECRET = 'x'; process.env.JWT_REFRESH_SECRET = 'y';
+process.env.PAPER_QUESTIONS_CAP = '0';   // these tests schedule rows of exact sizes; the default (15) is asserted explicitly below with withCap(undefined)
 require('./sqlite-db.js');
 const M = require('../models');
 const jwt = require('jsonwebtoken');
@@ -83,7 +84,7 @@ test('a scheduled row with num_questions 0 (the column default) gets the capped 
   assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 4, 'one credit for a real paper');
 }));
 
-test('PAPER_QUESTIONS_CAP unset: num_questions 0 is the exam REAL size for everyone (free or paid), and every chunk is reserved', () => withCap(undefined, async () => {
+test('PAPER_QUESTIONS_CAP=0 (explicit): num_questions 0 is the exam REAL size for everyone (free or paid), and every chunk is reserved', () => withCap(0, async () => {
   const { chunkCalls } = ai;
   const { u, token } = await newUser();
   const before1 = await globalCalls();
@@ -159,15 +160,18 @@ test('scaleSections edge cases: more sections than questions, exact size, and pr
 test('POST /exams/schedule stores the real size (or the cap, never more than real); a row scheduled earlier is bounded by the cap at /start', async () => {
   const { u, token } = await newUser();
   const post = async () => { const r = await fetch(`${base}/schedule`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ exam_category_id: 'neet', difficulty: 'Easy' }) }); return r.json(); };
-  await withCap(undefined, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, totalQuestions(EXAMS.neet)));
+  await withCap(0, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, totalQuestions(EXAMS.neet), '0 = real size'));
+  for (const unset of [undefined, '', '  ', 'abc', '-3']) await withCap(unset, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, 15, `unset or unusable (${JSON.stringify(unset)}) means 15, never "no cap"`));
   await withCap(15, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, 15));
   await withCap(100000, async () => assert.strictEqual((await post()).scheduled_exam.num_questions, totalQuestions(EXAMS.neet), 'a cap above the real size changes nothing'));
   await withCap(10, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 10); });
-  await withCap(undefined, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 25, 'an old 25-question row keeps its 25'); });
+  await withCap(0, async () => { const s = await scheduleRow(u, 'jee', 25); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 25, 'with the cap off an old 25-question row keeps its 25'); });
+  await withCap(undefined, async () => { const s = await scheduleRow(u, 'jee', 75); assert.strictEqual((await start(token, s.id)).status, 200); assert.strictEqual(sum(asked.at(-1).counts), 15, 'by default a stored real-size row is bounded to 15 at /start'); });
 });
 
-test('GET /exams/categories reports the paper a student will really get (paper_questions, paper_duration_minutes), real size by default and the cap when set', async () => {
+test('GET /exams/categories reports the paper a student will really get (paper_questions, paper_duration_minutes), 15 by default, the cap when set, the real size only for 0', async () => {
   const get = async () => (await (await fetch(`${base}/categories`)).json()).categories.find(c => c.id === 'neet');
-  await withCap(undefined, async () => { const c = await get(); assert.strictEqual(c.paper_questions, c.total_questions); assert.strictEqual(c.paper_duration_minutes, c.duration_minutes); });
+  await withCap(0, async () => { const c = await get(); assert.strictEqual(c.paper_questions, c.total_questions); assert.strictEqual(c.paper_duration_minutes, c.duration_minutes); });
+  await withCap(undefined, async () => { const c = await get(); assert.strictEqual(c.paper_questions, 15, 'unset = 15'); assert.strictEqual(c.total_questions, totalQuestions(EXAMS.neet)); });
   await withCap(15, async () => { const c = await get(); assert.strictEqual(c.paper_questions, 15); assert.strictEqual(c.total_questions, totalQuestions(EXAMS.neet)); assert.strictEqual(c.paper_duration_minutes, Math.max(10, Math.round(EXAMS.neet.duration * 15 / totalQuestions(EXAMS.neet)))); });
 });

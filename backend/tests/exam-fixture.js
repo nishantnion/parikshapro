@@ -43,7 +43,7 @@ const install = (before, after) => {
 
 let n = 0;
 const newUser = async (extra = {}) => { n++; const u = await M.User.create({ name: 'T', email: `s${n}@example.test`, password_hash: 'x', is_verified: true, tests_remaining: 5, referral_code: `S${n}`, ...extra }); return { u, token: jwt.sign({ id: u.id }, process.env.JWT_SECRET) }; };
-// Daily cap 3 instead of the free 1, so a second start in one test is not refused by the daily cap.
+// An ACTIVE pack: not Easy-only, and the tutor/plan gates see a paying account. (There is no per-user daily cap any more, so this is not needed for that.)
 const paid = () => newUser({ plan_type: 'monthly', plan_expiry: new Date(Date.now() + 30 * 86400000) });
 const sched = (u, exam = 'jee') => M.ScheduledExam.create({ user_id: u.id, exam_category_id: exam, difficulty: 'Easy', num_questions: 15, language: 'en', scheduled_at: new Date(), expires_at: new Date(Date.now() + 7200000), status: 'active' });
 const call = async (token, method, url, body) => { const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, json: await r.json() }; };

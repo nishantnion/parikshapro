@@ -281,7 +281,7 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq(llmCount(), callsBefore, 'serving a paper makes zero LLM calls');
     eq(await counter('global', 'ai_requests'), aiBefore, 'serving does NOT reserve against the global AI ceiling');
     eq(await M.QuestionCache.count(), 0);
-    eq(await counter(ctx.s1.id, 'papers'), 0, 'there is no per-user daily paper any more');
+    eq(await M.UsageCounter.count({ where: { scope: ctx.s1.id } }), 0, 'serving writes no per-user usage counter at all (there is no per-user daily paper)');
   });
   await check('B12 exam_data shape + total_marks is the SUM of marks (60), duration 60, renumbered 1..50', async () => {
     const paper = first;
@@ -309,7 +309,7 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     const r = await start(ctx.s1, ctx.sched1);
     eq(r.status, 200); eq(r.json.attempt_id, ctx.attempt1);
     eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: ctx.sched1 } }), 1);
-    eq(await counter(ctx.s1.id, 'papers'), 0);
+    eq(await M.UsageCounter.count({ where: { scope: ctx.s1.id } }), 0);
     assert.deepStrictEqual(r.json.exam_data.sections.map(s => s.questions.map(q => q.question)), ctx.start1.exam_data.sections.map(s => s.questions.map(q => q.question)));
   });
   await check('B15 Hindi translate on an olympiad paper is refused and spends no LLM call', async () => {
@@ -476,7 +476,7 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
   });
 
   await check('B31 there is no per-user daily cap: the student has taken 3 papers today and no per-user counter was written (a 4th start is covered by plan-gating.test.js; this paper is left unstarted for phase C)', async () => {
-    eq(await counter(ctx.s1.id, 'papers'), 0);
+    eq(await M.UsageCounter.count({ where: { scope: ctx.s1.id } }), 0, 'three papers started today and no per-user counter row exists');
     const s = await schedule(ctx.s1);
     eq(s.status, 201);
     ctx.sched5 = s.json.scheduled_exam.id;

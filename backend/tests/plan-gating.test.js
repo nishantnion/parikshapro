@@ -27,17 +27,20 @@ test('an active pack unlocks every level; a lapsed pack is a free account again;
   }
 });
 
-test('/start refuses a free account on a Medium row scheduled earlier (no AI call, no credit), but an Easy row and a paid account start; a paper in progress resumes', async () => {
+test('/start CLAMPS the older Medium/Hard/Adaptive row to Easy instead of dead-ending it (/schedule is where non-Easy is refused); an Easy row and a paid account are untouched; a paper in progress resumes', async () => {
   const { u, token } = await newUser();
-  const med = await sched(u); await med.update({ difficulty: 'Medium' });
-  const calls = ctl.aiCalls;
-  const r = await start(token, med.id);
-  assert.strictEqual(r.status, 403); assert.strictEqual(r.json.reason, 'plan_required'); assert.strictEqual(ctl.aiCalls, calls); assert.strictEqual(await left(u), 5);
-  assert.strictEqual((await M.ScheduledExam.findByPk(med.id)).status, 'active', 'not stuck on generating');
-  assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
+  for (const difficulty of ['Medium', 'Hard', 'AI-Based']) {
+    const row = await sched(u); await row.update({ difficulty });
+    const r = await start(token, row.id);
+    assert.strictEqual(r.status, 200, `${difficulty}: ${JSON.stringify(r.json)}`);
+    assert.strictEqual((await M.ScheduledExam.findByPk(row.id)).difficulty, 'Easy', `${difficulty} row is now Easy`);
+    assert.strictEqual((await M.ExamAttempt.findOne({ where: { user_id: u.id, generated_exam_id: (await M.GeneratedExam.findOne({ where: { scheduled_exam_id: row.id } })).id } })).difficulty, 'Easy', 'and so is the attempt');
+  }
+  assert.strictEqual(await left(u), 2, 'each was charged one credit like any other paper');
   const p = await paid(); const pm = await sched(p.u); await pm.update({ difficulty: 'Hard' });
   assert.strictEqual((await start(p.token, pm.id)).status, 200);
-  // in progress: started as Easy, then the row is edited to Medium by hand; resuming is still free
+  assert.strictEqual((await M.ScheduledExam.findByPk(pm.id)).difficulty, 'Hard', 'a paid account keeps its level');
+  // in progress: started as Easy, then the row is edited to Medium by hand; resuming is still free and does not touch it
   const s = await sched(u); assert.strictEqual((await start(token, s.id)).status, 200); await s.update({ difficulty: 'Medium' });
   assert.strictEqual((await start(token, s.id)).status, 200);
 });
@@ -66,16 +69,29 @@ test('papers already being built are bounded by the credits left: more than cred
 // Olympiad bank papers (stored as Medium, difficulty is the series) are exempt from the Easy-only rule on purpose: olympiad-student.test.js starts
 // Medium series rows as a free account, and that is the test that would fail if the exemption broke.
 
-test('the per-minute start limiter (what bounds a single account now): the 11th start in a minute is 429 rate_limited, per user', async () => {
-  const express = require('express'); const jwt = require('jsonwebtoken');
-  const { startLimiter } = require('../middleware/limiters');
-  const app = express(); app.use(/^\/api\/exams\/[^/]+\/start$/, startLimiter); app.post('/api/exams/:id/start', (req, res) => res.json({ ok: true }));
-  const srv = await new Promise(r => { const s = app.listen(0, () => r(s)); });
-  try {
-    const go = async (tok) => (await fetch(`http://127.0.0.1:${srv.address().port}/api/exams/x/start`, { method: 'POST', headers: { Authorization: `Bearer ${tok}` } }));
-    const a = jwt.sign({ id: 'user-a' }, process.env.JWT_SECRET), b = jwt.sign({ id: 'user-b' }, process.env.JWT_SECRET);
-    for (let i = 0; i < 10; i++) assert.strictEqual((await go(a)).status, 200);
-    const r = await go(a); assert.strictEqual(r.status, 429); assert.strictEqual((await r.json()).reason, 'rate_limited');
-    assert.strictEqual((await go(b)).status, 200, 'another user is not throttled');
-  } finally { srv.close(); }
+test('the start limiter is on the REAL route: /x/start, /x/start/, /X/START and /API/Exams/... all draw from one budget, the 11th is 429 rate_limited, another user is not throttled', async () => {
+  const a = await newUser(), b = await newUser();
+  const variants = (id) => [`${urls.exams}/${id}/start`, `${urls.exams}/${id}/start/`, `${urls.exams}/${id}/START`, urls.exams.replace('/api/exams', '/API/Exams') + `/${id}/start`, urls.exams.replace('/api/exams', '/API/EXAMS') + `/${id}/Start/`];
+  const hit = (tok, url) => fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${tok}` } });
+  const urlsA = variants('00000000-0000-4000-8000-000000000000');
+  for (let i = 0; i < 10; i++) assert.notStrictEqual((await hit(a.token, urlsA[i % urlsA.length])).status, 429, `request ${i + 1} (${urlsA[i % urlsA.length]})`);
+  for (const u of urlsA) { const r = await hit(a.token, u); assert.strictEqual(r.status, 429, u); assert.strictEqual((await r.json()).reason, 'rate_limited'); }
+  assert.notStrictEqual((await hit(b.token, urlsA[0])).status, 429, 'another user has their own budget');
+});
+
+test('a start that fails BEFORE any provider call gives its global AI reservation back; one that fails AFTER generation began (timeout or error) does not, because the call was made and billed', async () => {
+  const globalCount = async () => ((await M.UsageCounter.findOne({ where: { scope: 'global', metric: 'ai_requests' } })) || { count: 0 }).count;
+  const { u, token } = await newUser();
+  // before: the weak-topics read throws after the reservation was taken, before generateExamPaper is called
+  let s = await sched(u); let c0 = await globalCount(); const calls = ctl.aiCalls;
+  const real = M.ExamAttempt.findAll; M.ExamAttempt.findAll = async () => { throw new Error('db hiccup'); };
+  try { assert.strictEqual((await start(token, s.id)).status, 500); } finally { M.ExamAttempt.findAll = real; }
+  assert.strictEqual(ctl.aiCalls, calls, 'no provider call'); assert.strictEqual(await globalCount(), c0, 'released: nothing was spent');
+  // after: the provider call was started and then failed
+  c0 = await globalCount(); ctl.failNext = true;
+  assert.strictEqual((await start(token, s.id)).status, 500);
+  assert.ok(ctl.aiCalls > calls); assert.strictEqual(await globalCount(), c0 + 3, 'NOT released: JEE at 15 questions is 3 provider calls, made and billed');
+  // and the timeout path is the same code: the reservation list is emptied before the timed span, so the catch has nothing to release
+  const src = require('node:fs').readFileSync(require.resolve('../routes/exams'), 'utf8');
+  assert.ok(/reservations = \[\];\s+const examData = await withTimeout\(/.test(src), 'reservations are cleared right before the timed provider span');
 });

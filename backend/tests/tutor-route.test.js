@@ -116,7 +116,13 @@ test('gate: a Starter buyer has no tutor (and no free window), and a user carryi
   assert.strictEqual(payments.tutorAllowed(null), false);
 });
 
-test('GET /payments/plans carries tutor: boolean on every plan and no daily_cap', () => {
-  const { PLANS } = require('../routes/payments');
-  for (const p of Object.values(PLANS)) { assert.strictEqual(typeof p.tutor, 'boolean'); assert.ok(!('daily_cap' in p)); }
+test('GET /payments/plans (the real route) carries tutor: boolean on every plan, and no daily_cap', async () => {
+  const app = express(); app.use('/api/payments', require('../routes/payments'));
+  const srv = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  try {
+    const j = await (await fetch(`http://127.0.0.1:${srv.address().port}/api/payments/plans`)).json();
+    assert.deepStrictEqual(Object.keys(j.plans), ['starter', 'monthly', 'plus', 'semester', 'annual']);
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(j.plans).map(([id, p]) => [id, p.tutor])), { starter: false, monthly: false, plus: true, semester: true, annual: true });
+    for (const p of Object.values(j.plans)) assert.ok(!('daily_cap' in p));
+  } finally { srv.close(); }
 });

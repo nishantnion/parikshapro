@@ -49,3 +49,10 @@ test('the boundary is the injected clock: exactly 10 minutes is not yet stuck', 
   assert.strictEqual(await status(id), 'generating');
   assert.strictEqual(await releaseStuckGenerating(new Date(Date.now() + 60000)), 1);
 });
+
+test('the sweep never fires inside the /start claim window: STUCK_GENERATING_MS >= START_CLAIM_MS (and the claim outlives the longest generation)', () => {
+  const { STUCK_GENERATING_MS } = require('../utils/sweeps');
+  const { START_CLAIM_MS, GENERATION_TIMEOUT_MAX_MS } = require('../routes/exams');
+  assert.ok(STUCK_GENERATING_MS >= START_CLAIM_MS, `${STUCK_GENERATING_MS} < ${START_CLAIM_MS}`);
+  assert.ok(START_CLAIM_MS > GENERATION_TIMEOUT_MAX_MS);
+});

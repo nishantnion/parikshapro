@@ -11,12 +11,14 @@ const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
+const { startLimiter } = require('../middleware/limiters');
 const { paidActive, freeTestsExpired, paymentsLive } = require('./payments');
 
-// Paper size: one size for everyone, the exam's REAL size from the catalogue (config/examCatalogue.js). PAPER_QUESTIONS_CAP, when set to a
-// number, caps every non-olympiad paper at that many questions (unset or 0 = no cap). It is read on every call so it can be changed with a
-// restart and nothing else. Real size costs several times the 15-question test paper: see DEPLOYMENT.md before leaving it unset.
-const paperCap = () => Math.max(0, Math.floor(Number(process.env.PAPER_QUESTIONS_CAP) || 0));
+// Paper size: one size for everyone. PAPER_QUESTIONS_CAP caps every non-olympiad paper at that many questions; UNSET (or empty, or not a number) means
+// 15, the test-paper size, because a real-size paper costs several times as much (see DEPLOYMENT.md): real size has to be asked for with an explicit
+// PAPER_QUESTIONS_CAP=0, which means "no cap, the exam's REAL size from config/examCatalogue.js". Read on every call, so a restart is all it takes.
+const DEFAULT_PAPER_CAP = 15;
+const paperCap = () => { const raw = process.env.PAPER_QUESTIONS_CAP; if (raw === undefined || String(raw).trim() === '') return DEFAULT_PAPER_CAP; const n = Math.floor(Number(raw)); return Number.isFinite(n) && n >= 0 ? n : DEFAULT_PAPER_CAP; };
 const capped = (n) => (paperCap() ? Math.min(paperCap(), n) : n);
 const paperSizeFor = (config) => capped(totalQuestions(config));
 
@@ -247,7 +249,8 @@ router.delete('/scheduled/:id', auth, async (req, res) => {
 });
 
 // ── GENERATE & START EXAM ─────────────────────────────────────────────────────
-router.post('/:id/start', auth, async (req, res) => {
+// The limiter is on the ROUTE, not a path pattern mounted in server.js: a mount regex can be sidestepped (/start/, /START, /Exams/...), the route cannot.
+router.post('/:id/start', startLimiter, auth, async (req, res) => {
   let reservations = [], restore = null;
   try {
     const user = await User.findByPk(req.user.id);
@@ -298,7 +301,9 @@ router.post('/:id/start', auth, async (req, res) => {
     // before it was set. Unused for olympiad (the bank paper has its own size).
     const paperSize = capped(scheduled.num_questions >= 1 ? scheduled.num_questions : (config ? totalQuestions(config) : 0));
     // A free account's Easy-only rule also holds for a row scheduled earlier (or by hand). A paper already in progress still resumes.
-    if (!paidFor && !series && needsPack(user, scheduled.difficulty)) return res.status(403).json({ error: EASY_ONLY_MSG, reason: 'plan_required' });
+    // Not a refusal: a row scheduled before this rule (Medium, Hard, Adaptive) must not dead-end the student, so it is clamped to Easy on the
+    // server and the paper is built at Easy. (/schedule is where a non-Easy request is refused, so nothing new can be queued above Easy.)
+    if (!paidFor && !series && needsPack(user, scheduled.difficulty)) { await scheduled.update({ difficulty: 'Easy' }); }
 
     let assembled = null;
     if (!generated) {
@@ -387,15 +392,11 @@ router.post('/:id/start', auth, async (req, res) => {
 
     // !series is the whole guarantee: nothing olympiad can ever reach generateExamPaper.
     if (!generated && !series) {
-      // Get AI difficulty if needed
-      let difficulty = scheduled.difficulty;
-      if (difficulty === 'AI-Based') {
-        const recentAttempts = await ExamAttempt.findAll({
-          where: { user_id: user.id, exam_category_id: scheduled.exam_category_id },
-          order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'],
-        });
-        difficulty = await getAIDifficulty(recentAttempts.map(a => a.percentage));
-      }
+      // Adaptive: the last five percentages (a DB read). The provider call that turns them into a level happens INSIDE the timed span below.
+      const adaptive = scheduled.difficulty === 'AI-Based';
+      const recentPct = adaptive
+        ? (await ExamAttempt.findAll({ where: { user_id: user.id, exam_category_id: scheduled.exam_category_id }, order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'] })).map(a => a.percentage)
+        : [];
 
       // Weak topics, from finished papers only. `answers` holds the scored array
       // after submit but a raw answer map while an attempt is still open, so an
@@ -419,14 +420,22 @@ router.post('/:id/start', auth, async (req, res) => {
 
       await scheduled.update({ status: 'generating' });
 
-      const examData = await withTimeout(generateExamPaper({
-        examName: config.name,
-        sections,
-        difficulty,
-        markingScheme: config.marking,
-        weakTopics: weakTopics.slice(0, 5),
-        language: scheduled.language,
-      }), generationTimeoutMs(chunkCalls(sections), scheduled.difficulty === 'AI-Based'), 'paper generation timed out');
+      // From here a provider call may be (or has been) made, and it is billed whether or not this request lives to see the answer: a timeout drops
+      // the RESULT, not the call (it cannot be cancelled), and a retry will generate again. So the global AI reservation is no longer refundable:
+      // clearing `reservations` is what stops the catch below from releasing it. It is released only when a start fails BEFORE this point
+      // (a refusal, a bank that is not ready, a DB error), when no provider call was ever started.
+      reservations = [];
+      const examData = await withTimeout((async () => {
+        const difficulty = adaptive ? await getAIDifficulty(recentPct) : scheduled.difficulty;   // the extra provider call is covered by the +30s in generationTimeoutMs
+        return generateExamPaper({
+          examName: config.name,
+          sections,
+          difficulty,
+          markingScheme: config.marking,
+          weakTopics: weakTopics.slice(0, 5),
+          language: scheduled.language,
+        });
+      })(), generationTimeoutMs(chunkCalls(sections), adaptive), 'paper generation timed out');
 
       const totalQ = examData.sections.reduce((s, sec) => s + sec.questions.length, 0);
       const totalMarks = examData.total_marks;

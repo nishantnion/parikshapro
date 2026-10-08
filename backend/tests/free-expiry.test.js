@@ -82,7 +82,6 @@ test('buying any pack clears the expiry and adds to the balance; tests then outl
   // The pack's validity lapses later: the plan is no longer active, but there is no free expiry to hit, so the balance is still usable.
   await M.User.update({ plan_expiry: past() }, { where: { id: u.id } });
   assert.strictEqual(payments.paidActive(await M.User.findByPk(u.id)), false);
-  await M.UsageCounter.destroy({ where: { scope: u.id } }); // a lapsed pack is back on the free daily cap of 1; this is about the balance, not the day's paper
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
 });
 
