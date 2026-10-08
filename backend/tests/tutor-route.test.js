@@ -10,6 +10,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'tutor-route-'));
 process.env.QA_SQLITE_FILE = path.join(scratch, 'qa.sqlite');
 process.env.JWT_SECRET = 'x'; process.env.JWT_REFRESH_SECRET = 'y';
 process.env.GEMINI_API_KEY = 'stub-gemini';
+process.env.PAYMENTS_LIVE = 'true';   // the tutor gate only applies once payments are live (payments.js paymentsLive)
 require('./sqlite-db.js');
 
 // Patch the SDK in require.cache BEFORE utils/ai.js loads it (same trick as llm-stub.js).
@@ -93,14 +94,22 @@ test('gate: Monthly Plus, 3 Month Pack and Annual get the tutor while the plan i
   assert.deepStrictEqual(Object.keys(PLANS).filter(id => PLANS[id].tutor), ['plus', 'semester', 'annual']);
 });
 
-test('gate: a lapsed Plus plan is out, a free user is in only while the free window is open, a returning/NULL free user is out', async () => {
-  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ plan_type: 'plus', plan_expiry: past() }))).status, 403);
+test('gate: a lapsed Plus pack is out; a free user is in while the window is open OR has no deadline (NULL = no expiry), out once it has closed', async () => {
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ plan_type: 'plus', plan_expiry: past() }))).status, 403, 'a lapsed pack does not fall back to the free window');
   assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ free_tests_expire_at: future() }))).status, 200);
   assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ free_tests_expire_at: past() }))).status, 403);
-  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({}))).status, 403);
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({}))).status, 200, 'NULL deadline: a legacy or un-backfilled user keeps the tutor');
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ plan_type: 'monthly', plan_expiry: past(), free_tests_expire_at: null }))).status, 403, 'a lapsed Monthly Pro buyer has no free window to fall back to');
 });
 
-test('gate: a Starter buyer loses the free-window tutor (buying clears the window), and a user carrying the retired elite plan keeps it', async () => {
+test('gate: PAYMENTS_LIVE not true: the tutor is open to everyone (as before), whatever the plan or deadline', async () => {
+  const was = process.env.PAYMENTS_LIVE; process.env.PAYMENTS_LIVE = 'false';
+  try {
+    for (const extra of [{ plan_type: 'starter', plan_expiry: future() }, { free_tests_expire_at: past() }, {}]) assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser(extra))).status, 200);
+  } finally { process.env.PAYMENTS_LIVE = was; }
+});
+
+test('gate: a Starter buyer has no tutor (and no free window), and a user carrying the retired elite plan keeps it', async () => {
   const payments = require('../routes/payments');
   assert.strictEqual(payments.tutorAllowed({ plan_type: 'starter', plan_expiry: future(), free_tests_expire_at: null }), false);
   assert.strictEqual(payments.tutorAllowed({ plan_type: 'elite', plan_expiry: null }), true);
