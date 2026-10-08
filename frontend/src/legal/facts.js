@@ -1,5 +1,6 @@
 // Numbers and wording that more than one legal page repeats, kept here so the Pricing table's
 // short "Refund conditions" and the full Refund policy cannot drift apart.
+import { PAYMENTS_LIVE } from '../config';
 
 export const ACTIVATION_FIX_DAYS = 3;         // working days support gets to fix a paid-but-not-activated pack
 export const REFUND_PAYOUT = '5-7 working days';
@@ -14,6 +15,12 @@ export const FREE_TESTS = 5;
 export const FREE_DAILY_CAP = 1;
 export const FREE_TEST_DAYS = 30;
 export const FREE_EXPIRY_NOTE = 'Buy any package and your whole balance, free tests included, stops expiring.';
+// The free-test expiry is only enforced once purchases are open (backend PAYMENTS_LIVE, same switch as config.PAYMENTS_LIVE). Until then the
+// copy must not promise an end date that nothing enforces, so every page takes its wording from here and is true in both states.
+export const FREE_VALIDITY_SHORT = PAYMENTS_LIVE ? `${FREE_TEST_DAYS} days from sign-up` : 'No end date for now';
+export const FREE_EXPIRY_SENTENCE = PAYMENTS_LIVE
+  ? `Free tests, and any referral bonus tests, expire ${FREE_TEST_DAYS} days after you sign up. When you buy any package, your whole test balance, including any free tests you still have, no longer expires.`
+  : `Free tests have no end date for now. Once purchases open, free tests (referral bonus tests included) will last ${FREE_TEST_DAYS} days, and buying any package will make your whole test balance permanent.`;
 
 // Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
 // every number; this list only decides which ids are displayed (an id the UI has no copy for is
@@ -32,9 +39,9 @@ export const VALIDITY_NOTE = 'How long the higher daily limit and longer papers 
 
 // The free-test deadline (users.free_tests_expire_at) of an account with no active paid package, or null when there is
 // nothing to say: no deadline, or a paid package is active (the backend ignores a stale deadline then, and a purchase clears it).
-// { ms, expired }: the line is only worth showing while it is still ahead (!expired).
+// { ms, expired }: the line is only worth showing while it is still ahead (!expired). Null while payments are not live.
 export const freeExpiry = (u) => {
-  if (!u || !u.free_tests_expire_at) return null;
+  if (!PAYMENTS_LIVE || !u || !u.free_tests_expire_at) return null;   // nothing is enforced (or shown) until purchases are open
   const ms = new Date(u.free_tests_expire_at).getTime();
   if (!Number.isFinite(ms)) return null;
   const paid = u.plan_type && u.plan_type !== 'free' && (!u.plan_expiry || new Date(u.plan_expiry).getTime() > Date.now());

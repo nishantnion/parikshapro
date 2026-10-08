@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { BUSINESS as B } from './business';
 import LegalPage from './LegalPage';
 import { FREE_TEST_DAYS } from './facts';
+import { PAYMENTS_LIVE } from '../config';
 
 const sections = [
   {
@@ -13,7 +14,7 @@ const sections = [
     body: (
       <>
         <p>{B.brand} is a practice platform for students preparing for Indian competitive exams. You pick an exam and a difficulty, and it generates a timed mock test with every section of that exam, marked the way that exam marks. After the test you see your score, a section-wise breakdown and an AI analysis of where you lost marks. You can also follow topic roadmaps, read study notes and compare yourself with other {B.brand} students.</p>
-        <p>Every account starts with a few free tests, valid for {FREE_TEST_DAYS} days from sign-up. More tests are available as paid packages: see <Link to="/pricing">Pricing</Link>.</p>
+        <p>Every account starts with a few free tests{PAYMENTS_LIVE ? `, valid for ${FREE_TEST_DAYS} days from sign-up` : ''}. More tests are available as paid packages: see <Link to="/pricing">Pricing</Link>.</p>
       </>
     ),
   },

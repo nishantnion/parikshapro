@@ -7,7 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
 import { examLabel, difficultyText, TEST_MODE_CAP, openExamState } from './shared';
 import { useCatalogue } from '../lib/catalogue';
-import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
+import { canGenerate, PAYMENTS_LIVE, CAN_BUY, MIN_RANK_COHORT } from '../config';
 import { freeExpiry, formatStamp } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
 import { excludeParam } from '../lib/mistakes';
@@ -222,14 +222,14 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, 
   if (testsLeft <= 0) {
     return (
       <NoticeCard icon={ClipboardList} title="You have used your free tests" label="No tests left">
-        {PAYMENTS_LIVE ? 'You can get more from the plans page.' : 'The tutor and study notes are still open.'}
+        {CAN_BUY ? 'You can get more from the plans page.' : PAYMENTS_LIVE ? 'You have used all your tests.' : 'The tutor and study notes are still open.'}
       </NoticeCard>
     );
   }
   if (freeEnds && freeEnds.expired) {
     return (
       <NoticeCard icon={ClipboardList} title="Your free tests expired" label="Free tests expired">
-        {PAYMENTS_LIVE ? 'Pick a pack from the plans page to continue.' : 'The tutor and study notes are still open.'}
+        {CAN_BUY ? 'Pick a pack from the plans page to continue.' : 'Your free tests have ended.'}
       </NoticeCard>
     );
   }

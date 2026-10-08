@@ -3,6 +3,7 @@ import { BUSINESS as B } from './business';
 import LegalPage from './LegalPage';
 import { Reach } from './parts';
 import { ACTIVATION_FIX_DAYS, REFUND_PAYOUT, REPLY_TIME, FREE_TEST_DAYS } from './facts';
+import { PAYMENTS_LIVE } from '../config';
 
 // DRAFT DEFAULTS — the owner must confirm these before they are relied on. The numbers
 // (3 working days, 5-7 working days) live in facts.js so the Pricing table's short
@@ -13,7 +14,7 @@ const sections = [
     body: (
       <>
         <p>{B.brand} sells digital test packages that are available as soon as payment succeeds. Because of that, a package that has been used is not refundable. We refund in the three cases below and in no others.</p>
-        <p>How we tell whether a package has been used: tests you buy go into one balance together with your free tests and any referral bonus tests (free tests expire {FREE_TEST_DAYS} days after sign-up unless you buy a package). A test is used when its paper is generated (when you tap to start it), not when you begin answering. So we look at whether any test has been generated from your account since you paid.</p>
+        <p>How we tell whether a package has been used: tests you buy go into one balance together with your free tests and any referral bonus tests{PAYMENTS_LIVE ? ` (free tests expire ${FREE_TEST_DAYS} days after sign-up unless you buy a package)` : ''}. A test is used when its paper is generated (when you tap to start it), not when you begin answering. So we look at whether any test has been generated from your account since you paid.</p>
       </>
     ),
   },
