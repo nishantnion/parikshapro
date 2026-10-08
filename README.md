@@ -151,12 +151,13 @@ parikshapro/
 ### Plans
 | Plan | Price | Tests | Validity |
 |------|-------|-------|----------|
-| Free | ₹0 | 5 | Forever |
-| Starter | ₹9 | 5 | 30 days |
-| Monthly | ₹49 | 20 | 1 month |
-| Semester | ₹59 | 15 | 2 months |
-| Annual | ₹299 | 100 | 1 year |
-| Elite | ₹499 | Unlimited | 1 year |
+| Free | ₹0 | 5 | 30 days from sign-up (7 with a referral code) |
+| Starter | ₹19 | 5 | 30 days |
+| Monthly | ₹59 | 20 | 30 days |
+| 3 Month Pack | ₹149 | 45 | 90 days |
+| Annual | ₹399 | 120 | 1 year |
+
+Prices are before GST. Purchased tests never expire; the validity is how long the higher daily limit lasts.
 
 ### Admin Panel (/admin)
 - 📊 Dashboard stats
