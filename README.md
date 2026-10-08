@@ -154,8 +154,9 @@ parikshapro/
 | Free | ₹0 | 5 | 30 days from sign-up (7 with a referral code) |
 | Starter | ₹19 | 5 | 30 days |
 | Monthly | ₹59 | 20 | 30 days |
-| 3 Month Pack | ₹149 | 45 | 90 days |
-| Annual | ₹399 | 120 | 1 year |
+| Monthly Plus | ₹89 | 21 | 30 days |
+| 3 Month Pack | ₹299 | 45 | 90 days |
+| Annual | ₹699 | 120 | 1 year |
 
 Prices are before GST. Purchased tests never expire; the validity is how long the higher daily limit lasts.
 
