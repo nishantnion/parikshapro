@@ -84,6 +84,15 @@ test('buying any pack clears the expiry and adds to the balance; tests then outl
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
 });
 
+test('Monthly Plus: buying it adds 21 tests, sets plan_type plus for 30 days and clears the free expiry', async () => {
+  const { u } = await newUser({ tests_remaining: 0, free_tests_expire_at: past() });
+  await buy(u, 'plus');
+  const row = await M.User.findByPk(u.id);
+  assert.strictEqual(row.plan_type, 'plus'); assert.strictEqual(row.tests_remaining, 21); assert.strictEqual(row.free_tests_expire_at, null);
+  assert.ok(Math.abs(new Date(row.plan_expiry).getTime() - (Date.now() + 30 * day)) < 60000);
+  assert.strictEqual(payments.dailyCapFor(row), 3);
+});
+
 test('freeTestsExpired / paidActive / dailyCapFor: boundaries, NULL, and a user still carrying the retired elite plan', () => {
   const { freeTestsExpired, dailyCapFor, PLANS } = payments;
   assert.strictEqual(freeTestsExpired({ plan_type: 'free', free_tests_expire_at: null }), false);

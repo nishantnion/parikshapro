@@ -607,7 +607,7 @@ adminRouter.put('/users/:id', adminAuth, (req, res) => res.status(410).json({ er
 // Allow-list: plan_type, tests_remaining, is_verified, role; anything else in the body is ignored. role and plan_type are
 // superadmin-only, but only when the value actually changes (the UI form sends all four fields back unchanged).
 // 'elite' is retired from sale (payments.js PLANS) but stays valid here: it is still a users.plan_type value, and the edit form sends it back unchanged.
-const PLANS = ['free', 'starter', 'monthly', 'semester', 'annual', 'elite'];
+const PLANS = ['free', 'starter', 'monthly', 'plus', 'semester', 'annual', 'elite'];
 adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
   param('id').isString().isUUID(),
   body('plan_type').optional().isString().isIn(PLANS),

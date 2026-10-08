@@ -10,7 +10,7 @@ const User = sequelize.define('User', {
   avatar_url: { type: DataTypes.STRING(500), defaultValue: null },
   preferred_language: { type: DataTypes.ENUM('en', 'hi'), defaultValue: 'en' },
   target_exams: { type: DataTypes.JSON, defaultValue: ['jee'] },
-  plan_type: { type: DataTypes.ENUM('free', 'starter', 'monthly', 'semester', 'annual', 'elite'), defaultValue: 'free' },
+  plan_type: { type: DataTypes.ENUM('free', 'starter', 'monthly', 'semester', 'annual', 'elite', 'plus'), defaultValue: 'free' },
   plan_expiry: { type: DataTypes.DATE, defaultValue: null },
   tests_remaining: { type: DataTypes.INTEGER, defaultValue: 5 },
   contest_credits: { type: DataTypes.INTEGER, defaultValue: 1 },

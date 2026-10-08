@@ -32,7 +32,7 @@ const jwt = require('jsonwebtoken');
 const express = require('express');
 const { PLANS } = require('../routes/payments');
 
-const PRICES = { starter: 19, monthly: 59, semester: 149, annual: 399 };
+const PRICES = { starter: 19, monthly: 59, plus: 89, semester: 299, annual: 699 };
 let server, base, n = 0;
 const newUser = async () => { n++; const u = await M.User.create({ name: 'T', email: `g${n}@example.test`, password_hash: 'x', is_verified: true, tests_remaining: 0, referral_code: `G${n}` }); return { u, token: jwt.sign({ id: u.id }, process.env.JWT_SECRET) }; };
 const post = async (url, token, body, headers = {}) => { const r = await fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
@@ -54,10 +54,10 @@ after(async () => { delete process.env.GST_RATE; server.close(); await M.sequeli
 
 test('plan prices are the listed ones', () => { for (const [id, p] of Object.entries(PRICES)) assert.strictEqual(PLANS[id].price, p); });
 
-test('plan table shape: four finite packs, elite retired, `semester` id kept as the 3 Month Pack', () => {
-  assert.deepStrictEqual(Object.keys(PLANS), ['starter', 'monthly', 'semester', 'annual']);
-  assert.deepStrictEqual(Object.values(PLANS).map(p => [p.tests, p.validity_days, p.daily_cap]), [[5, 30, 3], [20, 30, 3], [45, 90, 3], [120, 365, 3]]);
-  assert.strictEqual(PLANS.semester.name, '3 Month Pack');
+test('plan table shape: five finite packs, elite retired, `semester` id kept as the 3 Month Pack', () => {
+  assert.deepStrictEqual(Object.keys(PLANS), ['starter', 'monthly', 'plus', 'semester', 'annual']);
+  assert.deepStrictEqual(Object.values(PLANS).map(p => [p.tests, p.validity_days, p.daily_cap]), [[5, 30, 3], [20, 30, 3], [21, 30, 3], [45, 90, 3], [120, 365, 3]]);
+  assert.strictEqual(PLANS.semester.name, '3 Month Pack'); assert.strictEqual(PLANS.plus.name, 'Monthly Plus');
   assert.ok(Object.values(PLANS).every(p => p.tests > 0 && p.tests < 1000), 'no uncapped pack');
 });
 
@@ -74,10 +74,10 @@ test('rate 0 (unset, empty, "0"): customer pays exactly the price', () => {
   }
 });
 
-test('rate 0.18: Math.round(price * 1.18) -> 22 / 70 / 176 / 471', () => {
+test('rate 0.18: Math.round(price * 1.18) -> 22 / 70 / 105 / 353 / 825', () => {
   process.env.GST_RATE = '0.18';
   assert.strictEqual(gstRate(), 0.18);
-  assert.deepStrictEqual([19, 59, 149, 399].map(amountWithTax), [22, 70, 176, 471]);
+  assert.deepStrictEqual([19, 59, 89, 299, 699].map(amountWithTax), [22, 70, 105, 353, 825]);
   process.env.GST_RATE = '0.28'; assert.strictEqual(gstRate(), 0.28);
 });
 
@@ -139,7 +139,7 @@ test('rate 0: create-order charges price*100 paise, stores no tax; verify sends 
 
 test('rate 0.18: order is rounded-up price, receipt becomes an invoice with a GST line, Razorpay invoice total equals the charge', async () => {
   process.env.GST_RATE = '0.18';
-  const want = { starter: 22, monthly: 70, semester: 176, annual: 471 };
+  const want = { starter: 22, monthly: 70, plus: 105, semester: 353, annual: 825 };
   for (const [plan, total] of Object.entries(want)) {
     const { token } = await newUser();
     orders.length = 0; invoices.length = 0; sent.length = 0;

@@ -32,8 +32,9 @@ const isMockMode = () => process.env.ALLOW_MOCK_PAYMENTS === 'true' && !getRazor
 const PLANS = {
   starter:  { tests: 5,   validity_days: 30,   price: 19,  name: 'Starter Pack',     daily_cap: 3 },
   monthly:  { tests: 20,  validity_days: 30,   price: 59,  name: 'Monthly Pro',      daily_cap: 3 },
-  semester: { tests: 45,  validity_days: 90,   price: 149, name: '3 Month Pack',     daily_cap: 3 }, // id kept: the DB enum and old rows say `semester`
-  annual:   { tests: 120, validity_days: 365,  price: 399, name: 'Annual Pro',       daily_cap: 3 },
+  plus:     { tests: 21,  validity_days: 30,   price: 89,  name: 'Monthly Plus',     daily_cap: 3 }, // needs 'plus' in the users.plan_type ENUM (docs/migrations/2026-10-plan-plus.sql)
+  semester: { tests: 45,  validity_days: 90,   price: 299, name: '3 Month Pack',     daily_cap: 3 }, // id kept: the DB enum and old rows say `semester`
+  annual:   { tests: 120, validity_days: 365,  price: 699, name: 'Annual Pro',       daily_cap: 3 },
 };
 
 // A free account has no PLANS row. One paper a day: enough to form the habit,
