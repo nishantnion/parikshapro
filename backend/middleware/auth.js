@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 const { User } = require('../models');
+const { tokenOf } = require('../utils/bearer');
 
 // A deleted account (routes/account.js) keeps its row, anonymised, because payment records still
 // point at it. The marker is the placeholder email it is given, on `.invalid`, a reserved TLD that
@@ -30,7 +31,7 @@ const deletedBefore = async (email) => !!(await User.findOne({ where: { email: {
 // is an answer with a reason (wrong_password); a reason here would stop sessions from refreshing.
 const load = (allowDeleted) => async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
+    const token = tokenOf(req);
     if (!token) return res.status(401).json({ error: 'No token provided' });
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findByPk(decoded.id, {
@@ -66,7 +67,7 @@ const superadminAuth = async (req, res, next) => {
 
 const optionalAuth = async (req, res, next) => {
   try {
-    const token = req.headers.authorization?.split(' ')[1];
+    const token = tokenOf(req);
     if (token) {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       const user = await User.findByPk(decoded.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] } });

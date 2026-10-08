@@ -4,13 +4,14 @@
 // throttle the cheap ones sitting next to them.
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
+const { tokenOf } = require('../utils/bearer');
 
 // Key by user when the request carries a valid token, by IP otherwise. Without
 // this, everyone behind one NAT (a hostel, a college, a mobile carrier's CGNAT)
 // shares a single budget and blocks each other. A forged token fails
 // verification and falls back to the IP, so this can't be used to dodge limits.
 const limiterKey = (req) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+  const token = tokenOf(req);   // same parse as the auth middleware, whatever the scheme word
   if (token) {
     try {
       return 'u:' + jwt.verify(token, process.env.JWT_SECRET).id;
