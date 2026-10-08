@@ -6,7 +6,7 @@ import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
 import { PAYMENTS_LIVE, CAN_BUY } from '../config';
-import { UNCAPPED_TESTS, validityText, orderedPlans } from '../legal/facts';
+import { validityText, orderedPlans, freeExpiry, formatStamp, FREE_EXPIRY_NOTE } from '../legal/facts';
 
 // ── BILLING ───────────────────────────────────────────────────────────────────
 // Web-only: the route is not registered in the Android app (routes.jsx) and every link to it is
@@ -44,10 +44,10 @@ export default function Billing() {
       hideLoader();
       if (orderRes.data.mock_mode) {
         showLoader('Activating plan...');
-        await paymentAPI.mockComplete({ transaction_id: orderRes.data.transaction_id });
+        const m = await paymentAPI.mockComplete({ transaction_id: orderRes.data.transaction_id });
         await refreshUser();
         hideLoader();
-        toast.success(`✅ ${plan.name} activated!`);
+        if (m.data?.activated === false) toast.error('The plan could not be activated.'); else toast.success(`✅ ${plan.name} activated!`);
         paymentAPI.history().then(r => setHistory(r.data.transactions || [])).catch(() => {});
       } else {
         if (!window.Razorpay) {
@@ -61,10 +61,11 @@ export default function Billing() {
           handler: async (response) => {
             showLoader('Verifying payment...');
             try {
-              await paymentAPI.verify({ ...response, transaction_id: orderRes.data.transaction_id });
+              const v = await paymentAPI.verify({ ...response, transaction_id: orderRes.data.transaction_id });
               await refreshUser();
               paymentAPI.history().then(r => setHistory(r.data.transactions || [])).catch(() => {});
-              toast.success(`✅ ${plan.name} activated!`);
+              if (v.data?.activated === false) toast.error('Your payment was received but the plan could not be activated. Our support team will refund it; contact us if you do not see the refund.', { duration: 9000 });
+              else toast.success(`✅ ${plan.name} activated!`);
             } catch {
               toast.error('Payment received but activation failed. Please contact support.');
             } finally {
@@ -92,16 +93,15 @@ export default function Billing() {
   // `plans`; nothing about a plan's size or length is written here. The line-up and its order
   // are the same as on the Pricing page (orderedPlans).
   const PLAN_DISPLAY = orderedPlans(plans).map(([id, pl]) => {
-    const uncapped = pl.tests >= UNCAPPED_TESTS;
     const cap = Number.isFinite(pl.daily_cap) ? pl.daily_cap : null;
     return {
       id, label: pl.name, basePrice: pl.price,
-      popular: id === 'monthly', elite: id === 'elite',
-      highlight: uncapped ? (cap ? `Up to ${cap} papers a day` : 'No fixed total') : `${pl.tests} mock tests`,
+      popular: id === 'monthly',
+      highlight: `${pl.tests} mock tests`,
       // Validity is how long the higher daily limit and longer papers last. The tests themselves
       // never expire in the backend (tests_remaining is not reset), so the card says so.
       features: [
-        uncapped ? 'No fixed number of tests; your daily limit applies' : `${pl.tests} AI-generated mock tests in total`,
+        `${pl.tests} AI-generated mock tests in total`,
         `${cap ? `Up to ${cap} papers a day and longer` : 'Longer'} papers for ${validityText(pl.validity_days)}`,
         'Your tests do not expire',
       ],
@@ -111,13 +111,15 @@ export default function Billing() {
   // A plan counts only while its expiry is in the future (the backend does the same: an expired
   // plan falls back to the free daily limit and paper size). Past that the student ranks as free,
   // so every plan is open to buy again.
-  const PLAN_RANK = { free: 0, starter: 1, monthly: 2, semester: 3, annual: 4, elite: 5 };
+  const PLAN_RANK = { free: 0, starter: 1, monthly: 2, plus: 3, semester: 4, annual: 5, elite: 6 }; // elite is no longer sold; kept so a user who still has it ranks above every pack
   const paidType = user?.plan_type && user.plan_type !== 'free' ? user.plan_type : null;
   const planExpired = !!(paidType && user.plan_expiry && new Date(user.plan_expiry) <= new Date());
   const activePlan = paidType && !planExpired ? paidType : 'free';
   const currentRank = PLAN_RANK[activePlan] ?? 0;
   const gstPct = Math.round(gstRate * 100);
   const when = (d) => new Date(d).toLocaleDateString('en-IN');
+  const planName = (id) => (plans[id]?.name || id).toUpperCase(); // display names (e.g. '3 Month Pack' for `semester`) come from the API
+  const fx = freeExpiry(user);
 
   const getPlanAction = (p) => {
     const rank = PLAN_RANK[p.id] ?? 0;
@@ -135,9 +137,10 @@ export default function Billing() {
       <div className="card mb-24" style={{ borderColor: PLAN_COLORS[activePlan] || 'var(--accent)' }}>
         <div className="flex-between">
           <div>
-            <div className="bold text-lg">Current Plan: <span style={{ color: PLAN_COLORS[activePlan] || 'var(--accent)' }}>{activePlan.toUpperCase()}</span></div>
+            <div className="bold text-lg">Current Plan: <span style={{ color: PLAN_COLORS[activePlan] || 'var(--accent)' }}>{planName(activePlan)}</span></div>
             <div className="text-muted text-sm mt-4">{user?.tests_remaining} tests remaining{activePlan !== 'free' && user?.plan_expiry ? ` • Higher daily limit until ${when(user.plan_expiry)}` : ''}</div>
-            {planExpired && <div className="text-muted text-sm mt-4">Your {paidType.toUpperCase()} package ended on {when(user.plan_expiry)}. Your remaining tests stay on your account, and you can buy a package again below.</div>}
+            {fx && <div className="text-muted text-sm mt-4">{fx.expired ? `Your free tests expired on ${formatStamp(fx.ms)}. Buy a package to continue.` : `Free tests expire on ${formatStamp(fx.ms)}. ${FREE_EXPIRY_NOTE}`}</div>}
+            {planExpired && <div className="text-muted text-sm mt-4">Your {planName(paidType)} package ended on {when(user.plan_expiry)}. Your remaining tests stay on your account, and you can buy a package again below.</div>}
           </div>
           {planExpired ? <span className="badge badge-gold">Expired</span> : <span className="badge badge-green">● Active</span>}
         </div>
@@ -159,7 +162,7 @@ export default function Billing() {
           const isCurrent = action === 'current';
           return (
           <div key={p.id} className="card" style={{
-            borderColor: isCurrent ? color : p.elite ? 'var(--accent3)' : 'var(--border)',
+            borderColor: isCurrent ? color : 'var(--border)',
             position: 'relative',
             display: 'flex', flexDirection: 'column',
             background: isCurrent ? `${color}0d` : undefined,
@@ -167,7 +170,6 @@ export default function Billing() {
             {/* Badge */}
             {p.popular && currentRank === 0 && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: 'var(--accent)', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>⭐ POPULAR</div>}
             {action === 'upgrade' && currentRank > 0 && PLAN_RANK[p.id] === currentRank + 1 && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: '#00d4aa', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>⬆ NEXT STEP</div>}
-            {p.elite && action === 'upgrade' && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: PLAN_COLORS.elite, color: '#fff', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>👑 BEST VALUE</div>}
 
             {/* Header */}
             <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>{p.label}</div>
@@ -201,7 +203,7 @@ export default function Billing() {
             ) : (
               <button
                 className="btn btn-primary btn-sm btn-full"
-                style={{ background: color, color: p.elite ? '#fff' : '#000', fontWeight: 800, border: 'none' }}
+                style={{ background: color, color: '#000', fontWeight: 800, border: 'none' }}
                 onClick={() => buy(p.id, plans[p.id])}
                 disabled={buying === p.id}
               >

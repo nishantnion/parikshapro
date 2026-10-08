@@ -37,7 +37,7 @@ const levelLabel = (v) => (v ? String(v).replace(/^([a-z]+)(\d+)$/i, '$1 $2').re
 export const difficultyText = (r) => (r && r.class_level != null ? ['Class ' + r.class_level, levelLabel(r.paper_variant)].filter(Boolean).join(' · ') : (r && r.difficulty) || '');
 export const examInitials = (name = '') => String(name).replace(/[^A-Za-z ]/g, '').trim().slice(0, 2).toUpperCase() || '?';
 
-export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };
+export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', plus: '#14b8a6', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };
 // Backend forces every generated paper to this size while the daily quota keeps
 // access (keeps AI spend predictable) — mirror it here so the question-count
 // picker never promises a bigger paper than what actually gets generated.

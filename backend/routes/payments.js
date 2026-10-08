@@ -25,28 +25,39 @@ const getRazorpay = () => {
 // host would have reopened /mock-complete by default.
 const isMockMode = () => process.env.ALLOW_MOCK_PAYMENTS === 'true' && !getRazorpay();
 
-// daily_cap is how many papers this plan may GENERATE per day, and it is what
-// retires `elite: { tests: 9999 }` as an uncapped liability — at 3/day the
-// elite plan clears its own break-even instead of betting that its heaviest
-// users stay lazy. `tests` is still the total the plan buys; daily_cap is the
-// rate at which it can be spent.
+// daily_cap is how many papers this plan may GENERATE per day. Every plan has a finite `tests`
+// total (the old uncapped `elite: { tests: 9999 }` is retired), and daily_cap is the rate at
+// which it can be spent. `elite` stays in the users.plan_type ENUM so old rows stay valid, but
+// it has no PLANS row: see dailyCapFor for how a user still carrying it is treated.
 const PLANS = {
-  starter:  { tests: 5,   validity_days: 30,   price: 9,   name: 'Starter Pack',     daily_cap: 3 },
-  monthly:  { tests: 20,  validity_days: 30,   price: 49,  name: 'Monthly Pro',      daily_cap: 3 },
-  semester: { tests: 15,  validity_days: 60,   price: 59,  name: 'Semester Pack',    daily_cap: 3 },
-  annual:   { tests: 100, validity_days: 365,  price: 299, name: 'Annual Pro',       daily_cap: 3 },
-  elite:    { tests: 9999,validity_days: 365,  price: 499, name: 'All India Elite',  daily_cap: 3 },
+  starter:  { tests: 5,   validity_days: 30,   price: 19,  name: 'Starter Pack',     daily_cap: 3 },
+  monthly:  { tests: 20,  validity_days: 30,   price: 59,  name: 'Monthly Pro',      daily_cap: 3 },
+  plus:     { tests: 21,  validity_days: 30,   price: 89,  name: 'Monthly Plus',     daily_cap: 3 }, // needs 'plus' in the users.plan_type ENUM (docs/migrations/2026-10-plan-plus.sql)
+  semester: { tests: 45,  validity_days: 90,   price: 299, name: '3 Month Pack',     daily_cap: 3 }, // id kept: the DB enum and old rows say `semester`
+  annual:   { tests: 120, validity_days: 365,  price: 699, name: 'Annual Pro',       daily_cap: 3 },
 };
 
 // A free account has no PLANS row. One paper a day: enough to form the habit,
 // cheap enough that a thousand of them do not threaten the provider's free tier.
 const FREE_DAILY_CAP = Number(process.env.FREE_DAILY_CAP) || 1;
 
-const dailyCapFor = (user) => {
-  const plan = PLANS[user && user.plan_type];
-  const active = plan && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
-  return active ? plan.daily_cap : FREE_DAILY_CAP;
-};
+// A retired plan id (`elite`, no PLANS row) keeps the paid cap while its expiry is unset or in the future, as before.
+const LEGACY_PAID_CAP = 3;
+const paidActive = (user) => !!user && user.plan_type && user.plan_type !== 'free' && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
+const dailyCapFor = (user) => (paidActive(user) ? (PLANS[user.plan_type] ? PLANS[user.plan_type].daily_cap : LEGACY_PAID_CAP) : FREE_DAILY_CAP);
+
+// Free tests last 30 days from registration (users.free_tests_expire_at). Once it is in the past, and no paid plan is
+// active, the balance is unusable. Buying any pack clears the column (activatePlan), so purchased tests never expire.
+const FREE_TEST_DAYS = 30;
+// Mirrors the frontend's PAYMENTS_LIVE (frontend/src/config.js; set both together). Until purchases are open nobody can buy a pack, so an expiring
+// free balance would be a countdown to a dead end: while this is false the expiry is NOT enforced (free_tests_expire_at is still stamped at
+// registration). Default off. See docs/migrations/README.md for the go-live step that refreshes everyone's deadline.
+const paymentsLive = () => process.env.PAYMENTS_LIVE === 'true';
+// NULL means "no expiry" (a legacy row, a skipped backfill, a returning address): tests stay usable.
+const freeTestsExpired = (user) => paymentsLive() && !!(user && user.free_tests_expire_at && new Date(user.free_tests_expire_at) <= new Date() && !paidActive(user));
+// A free account whose window already closed and who is then given tests anyway (referral bonus, admin grant) must not be handed dead credits:
+// the new deadline, or null when nothing needs reopening (not free, no deadline, still open).
+const reopenedDeadline = (user) => (user && user.plan_type === 'free' && user.free_tests_expire_at && new Date(user.free_tests_expire_at) <= new Date() ? new Date(Date.now() + FREE_TEST_DAYS * 86400000) : null);
 
 // Flip the transaction to success and report whether THIS call was the one that
 // did it. Reading the status and then writing it leaves a window where two
@@ -84,10 +95,21 @@ const readMeta = (row) => {
 // account. On MySQL/TiDB it waits for the deletion's row lock and re-evaluates after commit. If it
 // matches nothing, the transaction gets a durable refund marker and nothing else happens.
 const LIVE = { email: { [Op.notLike]: `%${DELETED_DOMAIN}` } };
-const markRefundDue = async (transaction, paymentId, userId) => {
+const markRefundDue = async (transaction, paymentId, userId, reason) => {
   const fresh = await Transaction.findByPk(transaction.id, { attributes: ['id', 'metadata'] });
-  await Transaction.update({ metadata: { ...readMeta(fresh), refund_due: true, refund_due_at: new Date().toISOString() } }, { where: { id: transaction.id } });
-  console.error(`[payments] payment for deleted account ${transaction.id} (payment ${paymentId}, user ${userId}), needs manual refund`);
+  await Transaction.update({ metadata: { ...readMeta(fresh), refund_due: true, refund_due_at: new Date().toISOString(), ...(reason ? { refund_reason: reason } : {}) } }, { where: { id: transaction.id } });
+  console.error(reason
+    ? `[payments] paid but not activated (${reason}), transaction ${transaction.id} (payment ${paymentId}, user ${userId}), needs manual refund`
+    : `[payments] payment for deleted account ${transaction.id} (payment ${paymentId}, user ${userId}), needs manual refund`);
+};
+
+// The plan terms the customer was SHOWN and CHARGED for, written onto the transaction by create-order. activatePlan credits from this, never
+// from today's PLANS: a price or test count changed between order and payment (or a plan retired) must not give the buyer different terms
+// than the amount they paid. Null for an order created before snapshots existed.
+const planSnapshot = (m) => {
+  const tests = Number(m && m.plan_tests), validity_days = Number(m && m.plan_validity_days), price = Number(m && m.plan_price);
+  if (!m || !m.plan_id || !(Number.isInteger(tests) && tests > 0) || !(Number.isInteger(validity_days) && validity_days > 0) || !Number.isFinite(price)) return null;
+  return { tests, validity_days, price, name: String(m.plan_name || m.plan_id) };
 };
 
 // Contest entry, conditional the same way: the live-row lock and the insert are one transaction, so a
@@ -152,9 +174,15 @@ const createRazorpayInvoice = async ({ user, transaction, plan, expiresAt, payme
 };
 
 // Activate a plan, send invoice email, and optionally create a Razorpay invoice.
+//
+// Never throws for "cannot activate": the transaction is already claimed (success), so a 500 would only make Razorpay retry a webhook that can
+// never succeed while the customer is out the money. Every such case (no snapshot, a plan id the enum rejects, a write that throws, a deleted
+// account) marks the transaction refund_due, credits NOTHING (the credit and the subscription row are one DB transaction) and returns
+// { skipped: true, reason }. /admin/transactions?refund_due=true lists them for a manual refund.
 const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) => {
-  const plan = PLANS[metadata.plan_id];
-  if (!plan) throw new Error(`Plan "${metadata.plan_id}" not found`);
+  const fail = async (reason, plan = null) => { await markRefundDue(transaction, paymentId, user.id, reason === 'deleted' ? undefined : reason); return { plan, expiresAt: null, razorpayInvoiceUrl: null, skipped: true, reason }; };
+  const plan = planSnapshot(metadata);
+  if (!plan) return fail('no_plan_snapshot');
 
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + plan.validity_days);
@@ -165,30 +193,40 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   // `credited` is MySQL's affected-rows count, which by default means rows CHANGED, not matched. This
   // relies on the SET always changing a live row: plan_expiry is a fresh timestamp and tests_remaining
   // grows by plan.tests. A plan with 0 tests bought twice within the same second could match and change
-  // nothing, read as 0, and be mistaken for a deleted account. Keep every plan's `tests` above 0.
-  const [credited] = await User.update({
-    plan_type: metadata.plan_id,
-    plan_expiry: expiresAt,
-    tests_remaining: sequelize.literal(`COALESCE(tests_remaining, 0) + ${Number(plan.tests)}`),
-  }, { where: { id: user.id, ...LIVE } });
-  if (credited !== 1) {
-    await markRefundDue(transaction, paymentId, user.id);
-    return { plan, expiresAt: null, razorpayInvoiceUrl: null, skipped: true };
+  // nothing, read as 0, and be mistaken for a deleted account. planSnapshot refuses 0 tests.
+  let credited;
+  try {
+    credited = await sequelize.transaction(async (t) => {
+      const [n] = await User.update({
+        plan_type: metadata.plan_id,
+        plan_expiry: expiresAt,
+        free_tests_expire_at: null, // any pack makes the whole balance permanent
+        tests_remaining: sequelize.literal(`COALESCE(tests_remaining, 0) + ${plan.tests}`),
+      }, { where: { id: user.id, ...LIVE }, transaction: t });
+      if (n !== 1) return n;
+      await Subscription.create({
+        user_id: user.id, plan_type: metadata.plan_id,
+        starts_at: new Date(), expires_at: expiresAt,
+        tests_included: plan.tests, tests_used: 0,
+        status: 'active', amount_paid: transaction.amount,
+      }, { transaction: t });
+      return n;
+    });
+  } catch (err) {
+    // e.g. 'plus' missing from the users.plan_type ENUM (docs/migrations/2026-10-plan-plus.sql not applied): the write is rolled back whole.
+    console.error('[payments] activation write failed:', err.message);
+    return fail('activation_failed', plan);
   }
+  if (credited !== 1) return fail('deleted', plan);
 
-  await Subscription.create({
-    user_id: user.id, plan_type: metadata.plan_id,
-    starts_at: new Date(), expires_at: expiresAt,
-    tests_included: plan.tests, tests_used: 0,
-    status: 'active', amount_paid: transaction.amount,
-  });
-
-  await notify({
-    user_id: user.id, type: 'system',
-    title: `✅ ${plan.name} Activated!`,
-    body: `${plan.tests} tests added to your account. Valid till ${expiresAt.toLocaleDateString('en-IN')}`,
-    metadata: { plan_id: metadata.plan_id },
-  });
+  try {
+    await notify({
+      user_id: user.id, type: 'system',
+      title: `✅ ${plan.name} Activated!`,
+      body: `${plan.tests} tests added to your account. Valid till ${expiresAt.toLocaleDateString('en-IN')}`,
+      metadata: { plan_id: metadata.plan_id },
+    });
+  } catch (err) { console.error('[payments] activation notice failed:', err.message); }
 
   // Create Razorpay invoice (skipped in mock mode)
   const razorpayInvoiceUrl = isMock
@@ -233,7 +271,8 @@ router.post('/create-order', auth, async (req, res) => {
       if (!plan) return res.status(400).json({ error: 'Invalid plan' });
       amount = plan.price;
       description = plan.name;
-      metadata = { plan_id };
+      // The terms shown and charged, kept on the transaction: activatePlan credits from this snapshot, not from a PLANS table that may have changed by payment time.
+      metadata = { plan_id, plan_tests: plan.tests, plan_validity_days: plan.validity_days, plan_price: plan.price, plan_name: plan.name };
     } else if (type === 'contest_enrollment') {
       // The money path is the one that must never outlive the flag. While
       // contests are off nobody can be charged for one, which matters because
@@ -317,6 +356,15 @@ router.post('/create-order', auth, async (req, res) => {
   }
 });
 
+// The answer for a transaction somebody else (the webhook, an earlier call) already claimed. It must not read as "activated" when that other path
+// could not activate the plan and marked the transaction refund_due: same shape as the failure answer, so the client says so honestly.
+const alreadyVerified = async (transaction) => {
+  const fresh = (await Transaction.findByPk(transaction.id)) || transaction;
+  const m = readMeta(fresh);
+  const due = !!m.refund_due;
+  return { success: true, message: due ? 'Payment received but the plan could not be activated. It will be refunded.' : 'Already verified', activated: !due, refund_due: due, invoice: fresh.invoice_number, razorpay_invoice_url: m.razorpay_invoice_url || null };
+};
+
 // ── VERIFY PAYMENT ────────────────────────────────────────────────────────────
 router.post('/verify', auth, async (req, res) => {
   try {
@@ -331,7 +379,7 @@ router.post('/verify', auth, async (req, res) => {
     // be replayed for another plan's worth of tests — and the client's own
     // retry-on-timeout would do it by accident.
     if (transaction.status === 'success') {
-      return res.json({ success: true, message: 'Already verified', invoice: transaction.invoice_number, razorpay_invoice_url: readMeta(transaction).razorpay_invoice_url || null });
+      return res.json(await alreadyVerified(transaction));
     }
 
     // Signature check. Mock mode is decided by the server, never by the caller.
@@ -342,7 +390,7 @@ router.post('/verify', auth, async (req, res) => {
         return res.status(503).json({ error: 'Payments are temporarily unavailable. Please try again later.' });
       }
       // The signature must be over THIS transaction's own Razorpay order. Hashing the client's order id let one paid
-      // (order, payment, signature) triple redeem any other pending order the same user owned (Rs 9 paid, elite activated).
+      // (order, payment, signature) triple redeem any other pending order the same user owned (Rs 19 paid, annual activated).
       if (!transaction.razorpay_order_id || razorpay_order_id !== transaction.razorpay_order_id) return res.status(400).json({ error: 'Payment verification failed' });
       const body = transaction.razorpay_order_id + '|' + razorpay_payment_id;
       const expectedSig = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(body).digest('hex');
@@ -358,19 +406,19 @@ router.post('/verify', auth, async (req, res) => {
 
     const paymentId = razorpay_payment_id || 'MOCK';
     if (!await claimTransaction(transaction, paymentId)) {
-      return res.json({ success: true, message: 'Already verified', invoice: transaction.invoice_number, razorpay_invoice_url: readMeta(transaction).razorpay_invoice_url || null });
+      return res.json(await alreadyVerified(transaction));
     }
 
     const user = await User.findByPk(req.user.id);
     const metadata = readMeta(transaction);
 
     // auth already refuses a deleted account; activatePlan / enrolIfLive cover a deletion racing this request.
-    let razorpayInvoiceUrl = null, refundDue = false;
+    let razorpayInvoiceUrl = null, refundDue = false, why = null;
 
     if (transaction.type === 'plan_purchase') {
       const result = await activatePlan({ user, transaction, metadata, paymentId, isMock });
       razorpayInvoiceUrl = result.razorpayInvoiceUrl;
-      refundDue = !!result.skipped;
+      refundDue = !!result.skipped; why = result.reason || null;
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
@@ -379,7 +427,9 @@ router.post('/verify', auth, async (req, res) => {
 
     res.json({
       success: true,
-      message: refundDue ? 'Payment recorded for a deleted account; it will be refunded' : 'Payment verified',
+      // success stays true (the payment itself is recorded and nothing will retry); `activated: false` is what says the plan was NOT given.
+      message: !refundDue ? 'Payment verified' : (why === 'deleted' ? 'Payment recorded for a deleted account; it will be refunded' : 'Payment received but the plan could not be activated. It will be refunded.'),
+      activated: !refundDue, refund_due: refundDue,
       invoice: transaction.invoice_number,
       razorpay_invoice_url: razorpayInvoiceUrl,
     });
@@ -488,8 +538,9 @@ router.post('/mock-complete', auth, async (req, res) => {
 
     const metadata = readMeta(transaction);
 
+    let activated = true;
     if (transaction.type === 'plan_purchase') {
-      await activatePlan({ user, transaction, metadata, paymentId, isMock: true });
+      activated = !(await activatePlan({ user, transaction, metadata, paymentId, isMock: true })).skipped;
     }
 
     if (transaction.type === 'contest_enrollment' && metadata.contest_id) {
@@ -497,7 +548,7 @@ router.post('/mock-complete', auth, async (req, res) => {
     }
 
     const updatedUser = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
-    res.json({ success: true, user: updatedUser });
+    res.json({ success: true, user: updatedUser, activated });
   } catch (err) {
     console.error('[payments/mock-complete]', err);
     res.status(500).json({ error: 'Mock payment failed' });
@@ -553,4 +604,9 @@ router.get('/plans', (req, res) => {
 module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.dailyCapFor = dailyCapFor;
+module.exports.paidActive = paidActive;
+module.exports.freeTestsExpired = freeTestsExpired;
+module.exports.FREE_TEST_DAYS = FREE_TEST_DAYS;
+module.exports.paymentsLive = paymentsLive;
+module.exports.reopenedDeadline = reopenedDeadline;
 module.exports.activatePlan = activatePlan; // for tests

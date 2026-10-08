@@ -11,7 +11,7 @@ const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
-const { dailyCapFor } = require('./payments');
+const { dailyCapFor, paidActive, freeTestsExpired, paymentsLive } = require('./payments');
 
 // Paper size by plan. Full-length papers stay off until there is a question
 // bank: per docs/unit-economics.md a heavy user goes from ~₹54 to ~₹409 a month
@@ -31,6 +31,7 @@ const START_CLAIM_MS = 5 * 60 * 1000;
 // taken over (which built a second paper and charged a second credit). The provider call itself cannot be cancelled; its result is dropped.
 const GENERATION_TIMEOUT_MS = 150 * 1000;
 
+const FREE_EXPIRED_MSG = 'Your free tests expired. Pick a pack to continue.';
 const questionsFor = (user) => (dailyCapFor(user) > (Number(process.env.FREE_DAILY_CAP) || 1) ? PAID_QUESTIONS : FREE_QUESTIONS);
 
 // Autosaved progress, unpacked for the exam player. The raw answer map shares
@@ -141,6 +142,7 @@ router.post('/schedule', auth, [
     if (user.tests_remaining <= 0) {
       return res.status(402).json({ error: 'No tests remaining. Please upgrade your plan.' });
     }
+    if (freeTestsExpired(user)) return res.status(403).json({ error: FREE_EXPIRED_MSG, reason: 'free_tests_expired' });
 
     // With olympiad_enabled off, an olympiad series is indistinguishable from a category that does not exist.
     const series = (Object.prototype.hasOwnProperty.call(SERIES, exam_category_id) && (await olympiadEnabled())) ? SERIES[exam_category_id] : null;
@@ -262,6 +264,8 @@ router.post('/:id/start', auth, async (req, res) => {
       paidFor = await openCount(generated);
     }
     if (!paidFor && user.tests_remaining <= 0) return res.status(402).json({ error: 'No tests remaining' });
+    // Checked before anything is generated, so an expired free account costs no AI call. A paper already in progress (paidFor) still resumes.
+    if (!paidFor && freeTestsExpired(user)) return res.status(403).json({ error: FREE_EXPIRED_MSG, reason: 'free_tests_expired' });
 
     // Quota applies to GENERATION only. Resuming an exam already paid for, or
     // reopening one whose paper exists, must never be refused — the student has
@@ -475,9 +479,16 @@ router.post('/:id/start', auth, async (req, res) => {
       // read at the top. If the charge fails the attempt is withdrawn, so the student is never out a credit for nothing.
       let charged = 0;
       try {
-        [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { id: user.id, tests_remaining: { [Op.gt]: 0 } } });
+        // Same conditional UPDATE, one more predicate: an unpaid account whose free window closed during generation is not charged either.
+        // (A purchase NULLs free_tests_expire_at, so paying mid-start still passes.)
+        const live = !paymentsLive() || paidActive(user) ? {} : { [Op.or]: [{ free_tests_expire_at: null }, { free_tests_expire_at: { [Op.gt]: new Date() } }] };
+        [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { id: user.id, tests_remaining: { [Op.gt]: 0 }, ...live } });
       } catch (e) { await attempt.destroy().catch(() => {}); throw e; }
-      if (!charged) { await attempt.destroy(); return res.status(402).json({ error: 'No tests remaining' }); }
+      if (!charged) {
+        await attempt.destroy();
+        const fresh = await User.findByPk(user.id, { attributes: ['id', 'plan_type', 'plan_expiry', 'tests_remaining', 'free_tests_expire_at'] });
+        return fresh && fresh.tests_remaining > 0 && freeTestsExpired(fresh) ? res.status(403).json({ error: FREE_EXPIRED_MSG, reason: 'free_tests_expired' }) : res.status(402).json({ error: 'No tests remaining' });
+      }
     }
 
     res.json({

@@ -1,5 +1,6 @@
 // Numbers and wording that more than one legal page repeats, kept here so the Pricing table's
 // short "Refund conditions" and the full Refund policy cannot drift apart.
+import { PAYMENTS_LIVE } from '../config';
 
 export const ACTIVATION_FIX_DAYS = 3;         // working days support gets to fix a paid-but-not-activated pack
 export const REFUND_PAYOUT = '5-7 working days';
@@ -8,17 +9,26 @@ export const REPLY_TIME = '2 working days';
 // What a free account gets. There is no API for these two, so they mirror the backend:
 //   FREE_TESTS     backend/routes/auth.js (tests_remaining at registration; 7 with a valid referral code)
 //   FREE_DAILY_CAP backend/routes/payments.js (env FREE_DAILY_CAP, default 1)
-// If either changes there, change it here.
+//   FREE_TEST_DAYS backend/routes/payments.js (users.free_tests_expire_at = registration + this many days)
+// If any changes there, change it here.
 export const FREE_TESTS = 5;
 export const FREE_DAILY_CAP = 1;
-
-// plan.tests >= this is "no fixed total" (the Elite plan stores 9999): the real limit is its daily cap.
-export const UNCAPPED_TESTS = 1000;
+export const FREE_TEST_DAYS = 30;
+export const FREE_EXPIRY_NOTE = 'Buy any package and your whole balance, free tests included, stops expiring.';
+// The free-test expiry is only enforced once purchases are open (backend PAYMENTS_LIVE, same switch as config.PAYMENTS_LIVE). Until then the
+// copy must not promise an end date that nothing enforces, so every page takes its wording from here and is true in both states.
+export const FREE_VALIDITY_SHORT = PAYMENTS_LIVE ? `${FREE_TEST_DAYS} days from sign-up` : 'No end date for now';
+export const FREE_EXPIRY_SENTENCE = PAYMENTS_LIVE
+  ? `Free tests, and any referral bonus tests, expire ${FREE_TEST_DAYS} days after you sign up. When you buy any package, your whole test balance, including any free tests you still have, no longer expires.`
+  : `Free tests have no end date for now. Once purchases open, free tests (referral bonus tests included) will last ${FREE_TEST_DAYS} days, and buying any package will make your whole test balance permanent.`;
 
 // Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
 // every number; this list only decides which ids are displayed (an id the UI has no copy for is
 // skipped) so Pricing and Billing can never disagree about the line-up.
-export const PLAN_ORDER = ['starter', 'monthly', 'semester', 'annual', 'elite'];
+// Short names for the plan badge (Profile, Sidebar), keyed by users.plan_type. `elite` is not sold any more but an old row can carry it;
+// `semester` is the 3 Month Pack (the id is kept so old rows stay valid).
+export const PLAN_NAMES = { free: 'Free', starter: 'Starter', monthly: 'Monthly', plus: 'Monthly Plus', semester: '3 Month', annual: 'Annual', elite: 'Elite' };
+export const PLAN_ORDER = ['starter', 'monthly', 'plus', 'semester', 'annual'];
 const validPlan = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
 export const orderedPlans = (plans) => PLAN_ORDER.filter(id => validPlan(plans && plans[id])).map(id => [id, plans[id]]);
 
@@ -26,6 +36,17 @@ export const orderedPlans = (plans) => PLAN_ORDER.filter(id => validPlan(plans &
 // the higher daily limit and the longer papers off (payments.js dailyCapFor, exams.js
 // questionsFor); tests_remaining is never reset, so purchased tests stay in the balance.
 export const VALIDITY_NOTE = 'How long the higher daily limit and longer papers last. Your tests do not expire.';
+
+// The free-test deadline (users.free_tests_expire_at) of an account with no active paid package, or null when there is
+// nothing to say: no deadline, or a paid package is active (the backend ignores a stale deadline then, and a purchase clears it).
+// { ms, expired }: the line is only worth showing while it is still ahead (!expired). Null while payments are not live.
+export const freeExpiry = (u) => {
+  if (!PAYMENTS_LIVE || !u || !u.free_tests_expire_at) return null;   // nothing is enforced (or shown) until purchases are open
+  const ms = new Date(u.free_tests_expire_at).getTime();
+  if (!Number.isFinite(ms)) return null;
+  const paid = u.plan_type && u.plan_type !== 'free' && (!u.plan_expiry || new Date(u.plan_expiry).getTime() > Date.now());
+  return paid ? null : { ms, expired: ms <= Date.now() };
+};
 
 // "5 October 2026" in the reader's own time zone (India for our users), from epoch milliseconds.
 // Returns '' for anything that is not a real timestamp, so a bad cached value never prints "Invalid Date".

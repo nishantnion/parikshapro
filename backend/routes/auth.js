@@ -8,6 +8,7 @@ const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore } = require('../middleware/auth');
 const { maskName } = require('./rankings');
+const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline } = require('./payments');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
 // per hash, which caps logins at under 2/sec per core. 10 is the OWASP floor
@@ -72,6 +73,7 @@ router.post('/register', [
       otp,
       otp_expires: new Date(Date.now() + 10 * 60 * 1000),
       tests_remaining: returning ? 0 : referrer ? 7 : 5, // +2 bonus for a real referral
+      free_tests_expire_at: returning ? null : new Date(Date.now() + FREE_TEST_DAYS * 86400000), // the whole free balance, bonus included, lasts 30 days
       ...(returning ? { contest_credits: 0 } : {}),
     });
 
@@ -96,14 +98,14 @@ router.post('/register', [
     ]);
 
     // Notification
-    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
+    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
 
     res.status(201).json({
       message: 'Account created. Please verify your email.',
-      user: { id: user.id, name, email, role: user.role, plan_type: user.plan_type, tests_remaining: user.tests_remaining, referral_code: referralCodeNew, is_verified: false },
+      user: { id: user.id, name, email, role: user.role, plan_type: user.plan_type, tests_remaining: user.tests_remaining, free_tests_expire_at: user.free_tests_expire_at, referral_code: referralCodeNew, is_verified: false },
       email_sent: emailSent,
       tokens: { access, refresh },
     });
@@ -144,6 +146,9 @@ router.post('/verify-email', [
       if (referral) {
         await referral.update({ status: 'completed', bonus_credited_at: new Date() });
         await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } });
+        // A referrer whose own free window already closed would get a test they cannot use: reopen it for a fresh 30 days.
+        const reopen = reopenedDeadline(await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'free_tests_expire_at'] }));
+        if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
         await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
       }
     }
@@ -213,7 +218,7 @@ router.post('/login', [
       user: {
         id: user.id, name: user.name, email: user.email,
         plan_type: user.plan_type, plan_expiry: user.plan_expiry,
-        tests_remaining: user.tests_remaining, contest_credits: user.contest_credits,
+        tests_remaining: user.tests_remaining, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
         referral_code: user.referral_code, is_verified: user.is_verified,
         role: user.role, streak, target_exams: user.target_exams,
         preferred_language: user.preferred_language, total_tests: user.total_tests,

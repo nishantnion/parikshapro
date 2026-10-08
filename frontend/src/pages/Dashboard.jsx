@@ -7,7 +7,8 @@ import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
 import { examLabel, difficultyText, TEST_MODE_CAP, openExamState } from './shared';
 import { useCatalogue } from '../lib/catalogue';
-import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
+import { canGenerate, PAYMENTS_LIVE, CAN_BUY, MIN_RANK_COHORT } from '../config';
+import { freeExpiry, formatStamp } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
 import { excludeParam } from '../lib/mistakes';
 import MathText from '../components/MathText';
@@ -198,7 +199,7 @@ function NoticeCard({ icon: Icon, title, children, label }) {
 // The next test is the action the whole screen exists for, so it sits near the top
 // rather than below the fold. Out of tests with payments not live is plain text,
 // not a link to a page that cannot sell anything.
-function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify }) {
+function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, freeEnds }) {
   // Generation needs a verified email, and the server refuses (403) without one. Offer the
   // step that unblocks it rather than a start button that ends in an error.
   if (verified === false) {
@@ -221,7 +222,14 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify }
   if (testsLeft <= 0) {
     return (
       <NoticeCard icon={ClipboardList} title="You have used your free tests" label="No tests left">
-        {PAYMENTS_LIVE ? 'You can get more from the plans page.' : 'The tutor and study notes are still open.'}
+        {CAN_BUY ? 'You can get more from the plans page.' : PAYMENTS_LIVE ? 'You have used all your tests.' : 'The tutor and study notes are still open.'}
+      </NoticeCard>
+    );
+  }
+  if (freeEnds && freeEnds.expired) {
+    return (
+      <NoticeCard icon={ClipboardList} title="Your free tests expired" label="Free tests expired">
+        {CAN_BUY ? 'Pick a pack from the plans page to continue.' : 'Your free tests have ended.'}
       </NoticeCard>
     );
   }
@@ -234,6 +242,7 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify }
         <Plus size={20} aria-hidden="true" /> {first ? 'Start a test' : 'Start another test'}
       </button>
       <div className="hm-first-foot">{testsLeft} free test{testsLeft === 1 ? '' : 's'} left</div>
+      {freeEnds && formatStamp(freeEnds.ms) && <div className="hm-first-foot">Free tests expire on {formatStamp(freeEnds.ms)}</div>}
     </section>
   );
 }
@@ -537,7 +546,7 @@ export default function Dashboard() {
                 overwrites the saved copy of the first, which loses the Resume card and
                 every local answer, with the credit already spent. */}
             {!hasSession && (
-              <StartCard first={!last} exam={target} testsLeft={testsLeft} open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
+              <StartCard first={!last} exam={target} testsLeft={testsLeft} freeEnds={freeExpiry(me)} open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
             )}
 
             {/* Hidden while a test is in progress. A start-now test stays 'active' until it

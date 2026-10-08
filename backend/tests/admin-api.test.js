@@ -82,6 +82,17 @@ test('admin cannot change plan_type but can adjust tests_remaining and is_verifi
   assert.strictEqual(ok.status, 200); assert.strictEqual(ok.json.user.tests_remaining, 7); assert.strictEqual(ok.json.user.is_verified, true);
   assert.ok(!('password_hash' in ok.json.user) && !('refresh_token' in ok.json.user));
 });
+test('a credit grant to a free account whose free window already closed reopens it for 30 days (no dead credit); other accounts are not touched', async () => {
+  const day = 86400000, soon = new Date(Date.now() + 3 * day), gone = new Date(Date.now() - day);
+  const exp = await mk('student', { free_tests_expire_at: gone, tests_remaining: 0 });
+  assert.strictEqual((await patch(exp.id, A.token, { tests_remaining: 5 })).status, 200);
+  const e = await fresh(exp.id); assert.strictEqual(e.tests_remaining, 5);
+  assert.ok(Math.abs(new Date(e.free_tests_expire_at).getTime() - (Date.now() + 30 * day)) < 60000, 'reopened to now + 30 days');
+  const open = await mk('student', { free_tests_expire_at: soon, tests_remaining: 0 });
+  await patch(open.id, A.token, { tests_remaining: 5 }); assert.strictEqual(new Date((await fresh(open.id)).free_tests_expire_at).getTime(), soon.getTime(), 'a window still open is left alone');
+  const paid = await mk('student', { plan_type: 'monthly', plan_expiry: new Date(Date.now() + day), free_tests_expire_at: gone, tests_remaining: 0 });
+  await patch(paid.id, A.token, { tests_remaining: 5 }); assert.strictEqual(new Date((await fresh(paid.id)).free_tests_expire_at).getTime(), gone.getTime(), 'not a free account: untouched');
+});
 test('the edit form sending unchanged role/plan back does not need superadmin', async () => {
   const t = await mk('student');
   const r = await patch(t.id, A.token, { plan_type: 'free', role: 'student', tests_remaining: 3, is_verified: false });

@@ -50,8 +50,10 @@ const RETAINED = {
   note: 'In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment. Everything else has been deleted.',
 };
 // gst_rate is the rate charged on that order (PR #32): the receipt and the books need it.
-// refund_due / refund_due_at (routes/payments.js) are kept so a refund owed is never erased.
-const KEEP_META = ['plan_id', 'contest_id', 'description', 'gst_rate', 'refund_due', 'refund_due_at'];
+// refund_due / refund_due_at / refund_reason (routes/payments.js) are kept so a refund owed is never erased. plan_tests / plan_validity_days /
+// plan_price / plan_name are the terms charged on the order (no personal data): kept for the books, and so a late capture on a deleted account
+// is still recognised as a deleted account rather than an order without terms.
+const KEEP_META = ['plan_id', 'plan_tests', 'plan_validity_days', 'plan_price', 'plan_name', 'contest_id', 'description', 'gst_rate', 'refund_due', 'refund_due_at', 'refund_reason'];
 
 // Tables added by a hand-run migration may not exist on an older database. A missing table holds
 // none of this user's data, so skipping it is correct; any other error still aborts the transaction.
@@ -135,7 +137,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
         name: 'Deleted user', email: deletedEmailFor(oldEmail), password_hash: scrambled,
         avatar_url: null, state: null, rank_hidden: true, referral_code: null, referred_by: null, google_id: null,
         otp: null, otp_expires: null, refresh_token: null, reset_token: null, reset_token_expires: null,
-        target_exams: [], plan_type: 'free', plan_expiry: null, tests_remaining: 0, contest_credits: 0,
+        target_exams: [], plan_type: 'free', plan_expiry: null, free_tests_expire_at: null, tests_remaining: 0, contest_credits: 0,
         is_verified: false, test_mode: false, streak: 0, total_tests: 0,
       }, { where: { id: uid }, ...t });
       return false;

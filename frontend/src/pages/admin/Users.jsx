@@ -4,7 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import toast from 'react-hot-toast';
 
 const PAGE = 20;
-const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };
+const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d4aa', plus: '#14b8a6', semester: '#3b82f6', annual: '#a855f7', elite: '#ff6b35' };
 
 // ── USERS ─────────────────────────────────────────────────────────────────────
 export default function AdminUsers() {
@@ -141,7 +141,7 @@ export default function AdminUsers() {
             <div className="form-group">
               <label className="label">Plan</label>
               <select className="input select" value={editForm.plan_type} disabled={!isSuper} onChange={e => setEditForm(f => ({ ...f, plan_type: e.target.value }))}>
-                {['free', 'starter', 'monthly', 'semester', 'annual', 'elite'].map(p => <option key={p} value={p}>{p}</option>)}
+                {['free', 'starter', 'monthly', 'plus', 'semester', 'annual', 'elite'].map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               {!isSuper && <div className="text-muted text-xs mt-4">Only a superadmin can change the plan.</div>}
             </div>

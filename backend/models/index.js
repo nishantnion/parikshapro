@@ -10,7 +10,7 @@ const User = sequelize.define('User', {
   avatar_url: { type: DataTypes.STRING(500), defaultValue: null },
   preferred_language: { type: DataTypes.ENUM('en', 'hi'), defaultValue: 'en' },
   target_exams: { type: DataTypes.JSON, defaultValue: ['jee'] },
-  plan_type: { type: DataTypes.ENUM('free', 'starter', 'monthly', 'semester', 'annual', 'elite'), defaultValue: 'free' },
+  plan_type: { type: DataTypes.ENUM('free', 'starter', 'monthly', 'semester', 'annual', 'elite', 'plus'), defaultValue: 'free' },
   plan_expiry: { type: DataTypes.DATE, defaultValue: null },
   tests_remaining: { type: DataTypes.INTEGER, defaultValue: 5 },
   contest_credits: { type: DataTypes.INTEGER, defaultValue: 1 },
@@ -36,6 +36,9 @@ const User = sequelize.define('User', {
   // else's rank or the N shown to them.
   state: { type: DataTypes.STRING(40), allowNull: true, defaultValue: null },
   rank_hidden: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  // Free tests expire: set to registration + 30 days (docs/migrations/2026-10-free-expiry.sql). While it is in the past and no
+  // paid plan is active the free balance cannot be spent (exams.js /start). Any purchase sets it to NULL: purchased tests never expire.
+  free_tests_expire_at: { type: DataTypes.DATE, allowNull: true, defaultValue: null },
 }, { tableName: 'users' });
 
 // ── EXAM CATEGORY ─────────────────────────────────────────────────────────────

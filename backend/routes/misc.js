@@ -16,6 +16,7 @@ const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
+const { reopenedDeadline } = require('./payments');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -606,7 +607,8 @@ adminRouter.put('/users/:id', adminAuth, (req, res) => res.status(410).json({ er
 
 // Allow-list: plan_type, tests_remaining, is_verified, role; anything else in the body is ignored. role and plan_type are
 // superadmin-only, but only when the value actually changes (the UI form sends all four fields back unchanged).
-const PLANS = ['free', 'starter', 'monthly', 'semester', 'annual', 'elite'];
+// 'elite' is retired from sale (payments.js PLANS) but stays valid here: it is still a users.plan_type value, and the edit form sends it back unchanged.
+const PLANS = ['free', 'starter', 'monthly', 'plus', 'semester', 'annual', 'elite'];
 adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
   param('id').isString().isUUID(),
   body('plan_type').optional().isString().isIn(PLANS),
@@ -641,7 +643,10 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
       if (Object.keys(changes).length) {
         // Fail closed: the audit row is inserted in THIS transaction, so if it cannot be written the change rolls back (500).
         const before = Object.fromEntries(Object.keys(changes).map(k => [k, user[k]]));
+        // A credit grant to a free account whose free window already closed would be dead credit: reopen the window (30 days from now).
+        const reopen = 'tests_remaining' in changes && changes.tests_remaining > user.tests_remaining ? reopenedDeadline({ ...user.get(), plan_type: changes.plan_type ?? user.plan_type }) : null;
         await user.update(changes, { transaction: t, fields: Object.keys(changes) });
+        if (reopen) await user.update({ free_tests_expire_at: reopen }, { transaction: t, fields: ['free_tests_expire_at'] });
         await audit(req, { action: 'role' in changes ? 'user.role' : 'plan_type' in changes ? 'user.plan' : 'user.update', target_type: 'user', target_id: user.id, before, after: changes, reason: req.body.reason }, { transaction: t });
       }
       return { code: 200 };
