@@ -61,7 +61,19 @@ export default function AdminContests() {
     setBusy(true);
     try {
       if (isNew) await adminAPI.createContest({ title, exam_category_id: form.exam_category_id, scheduled_at, duration_minutes: mins, enrollment_fee: fee });
-      else await adminAPI.updateContest(editing.id, { title, exam_category_id: form.exam_category_id, scheduled_at, duration_minutes: mins, status: form.status, max_participants: max });
+      else {
+        // Only what the admin changed: the list may be stale (the minute cron moves a contest from registration_open to live), so a
+        // full-form save would put an old status or a minute-rounded start time back.
+        const was = editing, body = {};
+        if (title !== was.title) body.title = title;
+        if (form.exam_category_id !== was.exam_category_id) body.exam_category_id = form.exam_category_id;
+        if (new Date(was.scheduled_at).toISOString().slice(0, 16) !== scheduled_at.slice(0, 16)) body.scheduled_at = scheduled_at;
+        if (mins !== was.duration_minutes) body.duration_minutes = mins;
+        if (form.status !== was.status) body.status = form.status;
+        if (max !== was.max_participants) body.max_participants = max;
+        if (!Object.keys(body).length) { toast('No changes'); setEditing(null); return; }
+        await adminAPI.updateContest(editing.id, body);
+      }
       toast.success(isNew ? 'Contest created' : 'Contest updated');
       setEditing(null); setPage(1); setNonce(n => n + 1);
     } catch (err) { toast.error(errMsg(err)); }
