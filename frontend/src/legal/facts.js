@@ -1,5 +1,6 @@
 // Numbers and wording that more than one legal page repeats, kept here so the Pricing table's
 // short "Refund conditions" and the full Refund policy cannot drift apart.
+import { PAYMENTS_LIVE } from '../config';
 
 export const ACTIVATION_FIX_DAYS = 3;         // working days support gets to fix a paid-but-not-activated pack
 export const REFUND_PAYOUT = '5-7 working days';
@@ -12,6 +13,15 @@ export const REPLY_TIME = '2 working days';
 export const FREE_TESTS = 5;
 export const FREE_TEST_DAYS = 30;
 export const FREE_EXPIRY_NOTE = 'Buy any package and your whole balance, free tests included, stops expiring.';
+// The free-test expiry is only enforced once purchases are open (backend PAYMENTS_LIVE, same switch as config.PAYMENTS_LIVE). Until then the
+// copy must not promise an end date that nothing enforces, so every page takes its wording from here and is true in both states.
+export const FREE_VALIDITY_SHORT = PAYMENTS_LIVE ? `${FREE_TEST_DAYS} days from sign-up` : 'No end date for now';
+// Who has the AI Tutor besides the plans that include it (backend tutorAllowed): a free account inside its free window once payments are live,
+// every account until then (nothing can be bought yet, so nothing is taken away).
+export const FREE_TUTOR_PHRASE = PAYMENTS_LIVE ? `during its first ${FREE_TEST_DAYS} days` : 'for now';
+export const FREE_EXPIRY_SENTENCE = PAYMENTS_LIVE
+  ? `Free tests, and any referral bonus tests, expire ${FREE_TEST_DAYS} days after you sign up. When you buy any package, your whole test balance, including any free tests you still have, no longer expires.`
+  : `Free tests have no end date for now. Once purchases open, free tests (referral bonus tests included) will last ${FREE_TEST_DAYS} days, and buying any package will make your whole test balance permanent.`;
 
 // Short names for the plan badge (Profile, Sidebar), keyed by users.plan_type. `elite` is not sold any more but an old row can carry it;
 // `semester` is the 3 Month Pack (the id is kept so old rows stay valid).
@@ -34,21 +44,21 @@ export const EASY_ONLY_NOTE = 'Free accounts take Easy papers. A package unlocks
 export const paidActive = (u) => !!(u && u.plan_type && u.plan_type !== 'free' && (!u.plan_expiry || new Date(u.plan_expiry).getTime() > Date.now()));
 
 // Whether the AI Tutor is on for this account, from the plan table (GET /payments/plans), never from a list of plan ids here. Mirrors
-// backend tutorAllowed: an active plan with tutor:true, or a free user inside the free window. `plans` not loaded yet (null): true, the
+// backend tutorAllowed: open to all until payments are live; then an active plan with tutor:true, or a free account whose window is open or has no deadline. `plans` not loaded yet (null): true, the
 // server is the authority and answers 403 plan_required.
 export const tutorAllowed = (u, plans) => {
-  if (!u || !plans) return true;
+  if (!PAYMENTS_LIVE || !u || !plans) return true;   // not live: open to everyone, like the backend
   if (paidActive(u)) return plans[u.plan_type] ? !!plans[u.plan_type].tutor : true;
-  return !!(u.free_tests_expire_at && new Date(u.free_tests_expire_at).getTime() > Date.now());
+  return u.plan_type === 'free' && (!u.free_tests_expire_at || new Date(u.free_tests_expire_at).getTime() > Date.now());
 };
 // The cheapest plan that includes the tutor, by the order the pricing screens use.
 export const firstTutorPlan = (plans) => (orderedPlans(plans || {}).find(([, p]) => p.tutor) || [])[1] || null;
 
 // The free-test deadline (users.free_tests_expire_at) of an account with no active paid package, or null when there is
 // nothing to say: no deadline, or a paid package is active (the backend ignores a stale deadline then, and a purchase clears it).
-// { ms, expired }: the line is only worth showing while it is still ahead (!expired).
+// { ms, expired }: the line is only worth showing while it is still ahead (!expired). Null while payments are not live.
 export const freeExpiry = (u) => {
-  if (!u || !u.free_tests_expire_at) return null;
+  if (!PAYMENTS_LIVE || !u || !u.free_tests_expire_at) return null;   // nothing is enforced (or shown) until purchases are open
   const ms = new Date(u.free_tests_expire_at).getTime();
   if (!Number.isFinite(ms)) return null;
   return paidActive(u) ? null : { ms, expired: ms <= Date.now() };

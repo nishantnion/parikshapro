@@ -6,7 +6,7 @@ import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
 import { PAYMENTS_LIVE, CAN_BUY } from '../config';
-import { validityText, orderedPlans, freeExpiry, formatStamp, firstTutorPlan, FREE_EXPIRY_NOTE, FREE_TEST_DAYS } from '../legal/facts';
+import { validityText, orderedPlans, freeExpiry, formatStamp, firstTutorPlan, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
 
 // ── BILLING ───────────────────────────────────────────────────────────────────
 // Web-only: the route is not registered in the Android app (routes.jsx) and every link to it is
@@ -44,10 +44,10 @@ export default function Billing() {
       hideLoader();
       if (orderRes.data.mock_mode) {
         showLoader('Activating plan...');
-        await paymentAPI.mockComplete({ transaction_id: orderRes.data.transaction_id });
+        const m = await paymentAPI.mockComplete({ transaction_id: orderRes.data.transaction_id });
         await refreshUser();
         hideLoader();
-        toast.success(`✅ ${plan.name} activated!`);
+        if (m.data?.activated === false) toast.error('The plan could not be activated.'); else toast.success(`✅ ${plan.name} activated!`);
         paymentAPI.history().then(r => setHistory(r.data.transactions || [])).catch(() => {});
       } else {
         if (!window.Razorpay) {
@@ -61,10 +61,11 @@ export default function Billing() {
           handler: async (response) => {
             showLoader('Verifying payment...');
             try {
-              await paymentAPI.verify({ ...response, transaction_id: orderRes.data.transaction_id });
+              const v = await paymentAPI.verify({ ...response, transaction_id: orderRes.data.transaction_id });
               await refreshUser();
               paymentAPI.history().then(r => setHistory(r.data.transactions || [])).catch(() => {});
-              toast.success(`✅ ${plan.name} activated!`);
+              if (v.data?.activated === false) toast.error('Payment received but the plan could not be activated. It will be refunded. Contact support if you do not see it.', { duration: 9000 });
+              else toast.success(`✅ ${plan.name} activated!`);
             } catch {
               toast.error('Payment received but activation failed. Please contact support.');
             } finally {
@@ -230,7 +231,7 @@ export default function Billing() {
           <li>Rankings among ParikshaPro students</li>
           <li>AI analysis and worked solutions for every test, study material and the student forum</li>
         </ul>
-        {tutorPlan && <div className="text-sm text-muted mt-8">The AI Tutor is included in {tutorPlan.name} and above, and for a free account during its first {FREE_TEST_DAYS} days.</div>}
+        {tutorPlan && <div className="text-sm text-muted mt-8">The AI Tutor is included in {tutorPlan.name} and above, and open to a free account {FREE_TUTOR_PHRASE}.</div>}
       </div>
 
       <div className="card mb-24">

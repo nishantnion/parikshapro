@@ -100,7 +100,7 @@ const emailTemplates = {
       <h2>Welcome aboard, ${name}! 🚀</h2>
       <p style="color:#7070a0;">You've joined India's #1 AI-powered exam preparation platform.</p>
       <div style="background:#1a1a26;border-radius:8px;padding:20px;margin:20px 0;">
-        <p style="margin:0 0 8px;">✅ 5 Free Mock Tests activated (valid for 30 days)</p>
+        <p style="margin:0 0 8px;">✅ 5 Free Mock Tests activated</p>
         <p style="margin:0 0 8px;">🤖 AI Exam Generation unlocked</p>
         <p style="margin:0 0 8px;">📚 Study Notes access granted</p>
         <p style="margin:0;">🏆 Weekly Contest access (1 free attempt)</p>

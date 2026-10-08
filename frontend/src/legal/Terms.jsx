@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { BUSINESS as B } from './business';
 import LegalPage from './LegalPage';
 import { Reach } from './parts';
-import { FREE_TEST_DAYS } from './facts';
+import { FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE } from './facts';
 
 // Drafted from what the product does today. Not reviewed by a lawyer — the owner should have
 // this read by one before relying on the liability and governing-law clauses.
@@ -42,8 +42,8 @@ const sections = [
     body: (
       <>
         <ul>
-          <li>A free account comes with a small number of free tests and can take exam papers at Easy difficulty only (School Olympiad papers follow their own levels). Free tests, and any referral bonus tests, expire {FREE_TEST_DAYS} days after you sign up. When you buy any package, your whole test balance, including any free tests you still have, no longer expires. Full details and current prices are on the <Link to="/pricing">Pricing page</Link>.</li>
-          <li>Paid packages add more tests to your balance. While a package is active (its validity period, shown at the time of purchase) you can also take Medium, Hard and Adaptive papers, and the AI Tutor if the package includes it (the Pricing page says which do). Tests you have bought do not expire when the validity period ends; only those extras stop. During the first {FREE_TEST_DAYS} days after sign-up the AI Tutor is also open to a free account. A package has a fixed number of tests and is not an unlimited plan; there is no daily limit on how many of them you use in a day.</li>
+          <li>A free account comes with a small number of free tests and can take exam papers at Easy difficulty only (School Olympiad papers follow their own levels). {FREE_EXPIRY_SENTENCE} Full details and current prices are on the <Link to="/pricing">Pricing page</Link>.</li>
+          <li>Paid packages add more tests to your balance. While a package is active (its validity period, shown at the time of purchase) you can also take Medium, Hard and Adaptive papers, and the AI Tutor if the package includes it (the Pricing page says which do). Tests you have bought do not expire when the validity period ends; only those extras stop. The AI Tutor is also open to a free account {FREE_TUTOR_PHRASE}. A package has a fixed number of tests and is not an unlimited plan; there is no daily limit on how many of them you use in a day.</li>
           <li>Prices are in Indian rupees. The price shown on the Pricing page is the amount you pay unless the page says that tax such as GST is added; if it is, the total is shown before you confirm.</li>
           <li>Payments are processed by Razorpay. We do not see or store your card or bank details.</li>
           <li>Tests from a package, your free tests and referral bonus tests all go into one balance. A test is used when its paper is generated (when you tap to start it), not when you begin answering, and a used test is not given back.</li>

@@ -11,7 +11,7 @@ const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
-const { paidActive, freeTestsExpired } = require('./payments');
+const { paidActive, freeTestsExpired, paymentsLive } = require('./payments');
 
 // Paper size: one size for everyone, the exam's REAL size from the catalogue (config/examCatalogue.js). PAPER_QUESTIONS_CAP, when set to a
 // number, caps every non-olympiad paper at that many questions (unset or 0 = no cap). It is read on every call so it can be changed with a
@@ -494,7 +494,7 @@ router.post('/:id/start', auth, async (req, res) => {
       try {
         // Same conditional UPDATE, one more predicate: an unpaid account whose free window closed during generation is not charged either.
         // (A purchase NULLs free_tests_expire_at, so paying mid-start still passes.)
-        const live = paidActive(user) ? {} : { [Op.or]: [{ free_tests_expire_at: null }, { free_tests_expire_at: { [Op.gt]: new Date() } }] };
+        const live = !paymentsLive() || paidActive(user) ? {} : { [Op.or]: [{ free_tests_expire_at: null }, { free_tests_expire_at: { [Op.gt]: new Date() } }] };
         [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { id: user.id, tests_remaining: { [Op.gt]: 0 }, ...live } });
       } catch (e) { await attempt.destroy().catch(() => {}); throw e; }
       if (!charged) {

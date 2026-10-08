@@ -16,7 +16,7 @@ const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
-const { tutorAllowed } = require('./payments');
+const { tutorAllowed, reopenedDeadline } = require('./payments');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -645,7 +645,10 @@ adminRouter.patch('/users/:id', adminAuth, adminWriteLimiter, [
       if (Object.keys(changes).length) {
         // Fail closed: the audit row is inserted in THIS transaction, so if it cannot be written the change rolls back (500).
         const before = Object.fromEntries(Object.keys(changes).map(k => [k, user[k]]));
+        // A credit grant to a free account whose free window already closed would be dead credit: reopen the window (30 days from now).
+        const reopen = 'tests_remaining' in changes && changes.tests_remaining > user.tests_remaining ? reopenedDeadline({ ...user.get(), plan_type: changes.plan_type ?? user.plan_type }) : null;
         await user.update(changes, { transaction: t, fields: Object.keys(changes) });
+        if (reopen) await user.update({ free_tests_expire_at: reopen }, { transaction: t, fields: ['free_tests_expire_at'] });
         await audit(req, { action: 'role' in changes ? 'user.role' : 'plan_type' in changes ? 'user.plan' : 'user.update', target_type: 'user', target_id: user.id, before, after: changes, reason: req.body.reason }, { transaction: t });
       }
       return { code: 200 };

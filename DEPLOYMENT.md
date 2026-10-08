@@ -217,6 +217,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `ANTHROPIC_API_KEY` | same | same |
 | `RAZORPAY_KEY_ID` / `_SECRET` | `rzp_test_*` | `rzp_live_*` |
 | `RAZORPAY_WEBHOOK_SECRET` | webhook ka secret | webhook ka secret — **set karna zaroori hai**, warna `/api/payments/webhook` 503 dega |
+| `PAYMENTS_LIVE` | `false` | `false` — frontend ke `PAYMENTS_LIVE` (`frontend/src/config.js`) ka backend jodi; dono saath set karo. `true` hone tak free tests ka 30-din expiry **enforce nahi** hota. `true` karne se pehle docs/migrations/README.md ka go-live `UPDATE` chalao |
 | `ALLOW_MOCK_PAYMENTS` | `false` | `false` — sirf local machine par `true`, ye bina payment ke plan activate karta hai |
 | `GST_RATE` | `0` | `0` — decimal (`0.18` = 18%), 0 to 0.28, anything else falls back to 0. Keep `0` until the business is GST-registered: at 0 customers pay the listed price (₹19/59/89/299/699) and receipts carry no GST line. Set it only after registration; orders already created keep their amount. **Before setting it above 0, switch tax to paise rounding (see `backend/utils/tax.js`)** — totals are whole-rupee rounded today (₹59 at 18% charges ₹70, an ₹11 tax line), so the receipt prints the GST amount without a percentage. A bad value logs an ERROR at boot and charges no GST |
 | `EMAIL_*` | Gmail app password | Gmail app password |
