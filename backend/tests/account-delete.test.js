@@ -99,7 +99,11 @@ test('wrong password is 401 wrong_password and changes nothing', async () => {
   assert.ok(u.refresh_token);
   assert.ok(await M.ForumPost.findByPk(post.id));
   assert.deepStrictEqual(await counts(c.id), before1);
-  assert.strictEqual((await call('GET', '/auth/me', { token: c.access })).status, 200, 'still signed in');
+  const me = await call('GET', '/auth/me', { token: c.access });
+  assert.strictEqual(me.status, 200, 'still signed in');
+  assert.ok(me.json.user.free_tests_expire_at, '/auth/me carries the free-test deadline');
+  const li = await call('POST', '/auth/login', { body: { email: c.email, password: c.password } });
+  assert.strictEqual(new Date(li.json.user.free_tests_expire_at).getTime(), new Date(me.json.user.free_tests_expire_at).getTime(), 'and so does login');
 });
 
 test('password that is an array, an object, missing or empty is 400 and is never echoed back', async () => {
@@ -191,6 +195,7 @@ test('correct password: anonymised, data deleted, payments kept without personal
   for (const k of ['avatar_url', 'state', 'referral_code', 'refresh_token', 'otp', 'reset_token', 'google_id']) assert.strictEqual(u[k], null, k);
   assert.strictEqual(u.rank_hidden, true);
   assert.strictEqual(u.tests_remaining, 0);
+  assert.strictEqual(u.free_tests_expire_at, null, 'the free-test deadline is reset with the rest of the placeholder');
   assert.strictEqual(await M.User.count({ where: { referral_code: oldCode } }), 0, 'referral code released');
 
   // A's data: all gone.
@@ -269,6 +274,7 @@ test('delete + re-register with the same address: a working account with no free
   const xb = await M.User.findByPk(back.json.user.id);
   assert.strictEqual(xb.tests_remaining, 0);
   assert.strictEqual(xb.contest_credits, 0);
+  assert.strictEqual(xb.free_tests_expire_at, null, 'no gift, so no free-test window either');
   assert.strictEqual(xb.referred_by, null, 'referral code not applied');
   assert.strictEqual(await M.Referral.count({ where: { referee_id: xb.id } }), 0);
   assert.strictEqual((await M.User.findByPk(referrer.id)).tests_remaining, r0.tests_remaining, 'referrer not credited');
@@ -282,6 +288,10 @@ test('delete + re-register with the same address: a working account with no free
   const fresh = await call('POST', '/auth/register', { body: { name: 'New Person', email: `never-deleted-${n}@example.test`, password: 'new-person-1', referral_code: r0.referral_code } });
   assert.strictEqual(fresh.status, 201, fresh.text);
   assert.strictEqual(fresh.json.user.tests_remaining, 7);
+  // The whole free balance (the 2 referral tests included) lasts 30 days from registration, and the client is told when.
+  const exp = new Date(fresh.json.user.free_tests_expire_at).getTime();
+  assert.ok(Math.abs(exp - (Date.now() + 30 * 86400000)) < 60000, String(fresh.json.user.free_tests_expire_at));
+  assert.strictEqual(new Date((await M.User.findByPk(fresh.json.user.id)).free_tests_expire_at).getTime(), exp);
   assert.strictEqual(await M.Referral.count({ where: { referee_id: fresh.json.user.id, referrer_id: referrer.id } }), 1);
 });
 
