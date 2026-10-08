@@ -7,7 +7,7 @@ import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
 import { examLabel, difficultyText, openExamState } from './shared';
 import { useCatalogue } from '../lib/catalogue';
-import { canGenerate, PAYMENTS_LIVE, CAN_BUY, MIN_RANK_COHORT } from '../config';
+import { canGenerate, PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE, MIN_RANK_COHORT } from '../config';
 import { freeExpiry, formatStamp } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
 import { excludeParam } from '../lib/mistakes';
@@ -485,6 +485,13 @@ export default function Dashboard() {
           <div className="hm-chip-row">
             <button type="button" className="hm-chip" onClick={() => navigate('/profile')}>
               Target: {examLabel(target)} <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {BILLING_VISIBLE && (
+          <div className="hm-chip-row">
+            <button type="button" className="hm-chip" onClick={() => navigate('/billing')}>
+              Plans &amp; billing <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
         )}

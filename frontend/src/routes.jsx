@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { useAuth } from './hooks/useAuth';
 import AppLayout from './shell/AppLayout';
 import MobileShell from './shell/MobileShell';
+import { BILLING_VISIBLE } from './config';
 
 // The ONE place the app asks whether it is running natively (spec §2.3).
 // Everything else branches on `@media (max-width: 768px)`, so the whole mobile
@@ -197,11 +198,10 @@ export default function AppRoutes() {
             entry points are hidden by the server flag `mentorship_enabled`
             (docs/mentorship.md). With it off the list is empty and requests 403. */}
         <Route path="/mentors" element={page(<Mentors />)} />
-        {/* Billing is web-only. The Android app sells nothing through Razorpay and does not point
-            at where to buy (Play policy), so the route is not registered there, and every link
-            to it is hidden by IS_NATIVE (config.js). A stray /billing falls through to the
-            dashboard. */}
-        {!IS_NATIVE && <Route path="/billing" element={page(<Billing />)} />}
+        {/* Billing is on the web and in a directly distributed APK (VITE_ANDROID_BILLING). A Play Store build
+            does not register it (Play policy) and hides every link to it via BILLING_VISIBLE (config.js);
+            a stray /billing there falls through to the dashboard. */}
+        {BILLING_VISIBLE && <Route path="/billing" element={page(<Billing />)} />}
         {/* Admin is excluded from the APK (never registered on native): it is a web console with its own
             layout, and it was once a static import that made every student download it. */}
         {!IS_NATIVE && (

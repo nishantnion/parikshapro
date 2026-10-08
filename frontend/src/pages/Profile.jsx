@@ -12,7 +12,7 @@ import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
 import DeleteAccount from '../components/DeleteAccount';
 import { useCatalogue } from '../lib/catalogue';
-import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
+import { MULTI_LANGUAGE, BILLING_VISIBLE } from '../config';
 import toast from 'react-hot-toast';
 import '../styles/screens-result.css';
 import '../styles/screens-rankings.css';
@@ -268,7 +268,7 @@ export default function Profile() {
           )}
 
           <Row icon={Bell} label="Notifications" onClick={() => navigate('/notifications')} />
-          {!IS_NATIVE && <Row icon={CreditCard} label="Plan & billing" onClick={() => navigate('/billing')} />}
+          {BILLING_VISIBLE && <Row icon={CreditCard} label="Plan & billing" onClick={() => navigate('/billing')} />}
           {mentorship && <Row icon={UsersRound} label="Mentors" onClick={() => navigate('/mentors')} />}
 
           <Row icon={UserRound} label="Account" expandable expanded={open === 'account'} onClick={() => toggle('account')} />
