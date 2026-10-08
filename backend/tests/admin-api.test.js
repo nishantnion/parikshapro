@@ -46,6 +46,7 @@ test('authz matrix: every admin route is 401 without a token and 403 for a stude
   const all = routes();
   assert.ok(all.length >= 27, `expected the full route list, got ${all.length}`);
   assert.ok(all.some(([m, p]) => m === 'GET' && p === '/audit'), 'GET /admin/audit must be in the matrix');   // PR feat/admin-audit
+  assert.ok(all.some(([m, p]) => m === 'GET' && p === '/contests'), 'GET /admin/contests must be in the matrix');
   for (const [method, p] of all) {
     const body = method === 'GET' ? undefined : {};
     const none = await call(method, `/admin${p}`, { body });
@@ -153,6 +154,20 @@ test('PUT /admin/contests/:id only writes allow-listed fields', async () => {
   assert.strictEqual((await call('PUT', `/admin/contests/${c.id}`, { token: A.token, body: { status: 'pin' } })).status, 400);
   assert.strictEqual((await call('PUT', `/admin/contests/${c.id}`, { token: A.token, body: { duration_minutes: -5 } })).status, 400);
   assert.strictEqual((await call('PUT', `/admin/contests/${crypto.randomUUID()}`, { token: A.token, body: { title: 'x' } })).status, 404);
+});
+test('GET /admin/contests: validated, paginated, newest start first, with participant counts', async () => {
+  for (const q of ['status=bogus', 'status[]=live', 'limit=100000', 'limit=0', 'page=0', 'page[]=1']) assert.strictEqual((await call('GET', `/admin/contests?${q}`, { token: A.token })).status, 400, q);
+  const mkc = (title, days, status) => M.Contest.create({ title, scheduled_at: new Date(Date.now() + days * 864e5), status });
+  const old = await mkc('Old one', -30, 'completed'), mid = await mkc('Mid one', 5, 'upcoming'), far = await mkc('Far one', 40, 'cancelled');
+  await M.ContestEnrollment.create({ contest_id: mid.id, user_id: S.id }); await M.ContestEnrollment.create({ contest_id: mid.id, user_id: A.id });
+  const all = await call('GET', '/admin/contests?limit=100', { token: A.token });
+  assert.strictEqual(all.status, 200); assert.strictEqual(all.json.page, 1); assert.strictEqual(all.json.limit, 100);
+  const ids = all.json.contests.map(c => c.id); assert.ok(ids.indexOf(far.id) < ids.indexOf(mid.id) && ids.indexOf(mid.id) < ids.indexOf(old.id), 'newest start first');
+  assert.strictEqual(all.json.contests.find(c => c.id === mid.id).participant_count, 2); assert.strictEqual(all.json.contests.find(c => c.id === far.id).participant_count, 0);
+  const cancelled = await call('GET', '/admin/contests?status=cancelled', { token: A.token });
+  assert.ok(cancelled.json.contests.length >= 1 && cancelled.json.contests.every(c => c.status === 'cancelled') && cancelled.json.total === cancelled.json.contests.length);
+  const p1 = await call('GET', '/admin/contests?limit=1&page=2', { token: A.token }); assert.strictEqual(p1.json.contests.length, 1); assert.ok(p1.json.total >= 3);
+  assert.strictEqual((await call('GET', '/admin/contests', { token: S.token })).status, 403); assert.strictEqual((await call('GET', '/admin/contests')).status, 401);
 });
 test('POST /admin/contests validates and ignores extra fields', async () => {
   const when = new Date(Date.now() + 864e5).toISOString();

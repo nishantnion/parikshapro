@@ -38,3 +38,10 @@
 .fm-body { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 640px; }
 .fm-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 @media (max-width: 700px) { .fm-post { flex-direction: column; align-items: stretch; } .fm-actions { justify-content: flex-start; } }
+/* Contest list rows (admin Contests): date | title and facts | status and Edit; stacked on a phone. */
+.ct-list { list-style: none; margin: 0; padding: 0; }
+.ct-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.ct-row:first-child { border-top: 0; padding-top: 0; }
+.ct-what { min-width: 0; overflow-wrap: anywhere; }
+.ct-act { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .ct-row { grid-template-columns: minmax(0, 1fr); } }
