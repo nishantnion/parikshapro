@@ -12,7 +12,7 @@ statements that were reviewed, not as whatever Sequelize decides the diff is.
 
 ## Order
 
-Apply in this order. 1-6, 9, 10 and 11 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
+Apply in this order. 1-6, 9, 10, 11 and 12 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
 
 | # | File | What it adds | Needed by | If it is skipped |
 |---|---|---|---|---|
@@ -27,6 +27,7 @@ Apply in this order. 1-6, 9, 10 and 11 are additive and safe to run on a live da
 | 9 | `2026-10-admin-audit.sql` | `admin_audit_log` (append-only; ids and field-level before/after, no names or emails) | **`feat/admin-audit`**: every audited admin write. Run it **before deploying that code** | **user PATCH (role / plan / credits / verified) returns 500 and changes nothing** (fail closed: no audit row, no change). Contest, forum, broadcast, bank (review, edit, build), flag and mentor writes still work and only log the error. Safe to run early: nothing reads the table until that code ships |
 | 10 | `2026-10-api-metrics.sql` | `api_metrics_hourly`: per-route hourly hit, error and latency counters (route pattern only, no user data) | the API-monitoring **collector PR** (a later PR; it does not exist yet) | **nothing breaks**: the collector drops a failed flush and logs it, and the monitoring screen shows no data. Safe to run early: nothing reads or writes the table today |
 | 11 | `2026-10-device-tokens.sql` | `device_tokens` (FCM push targets). Idempotent: skips if the table already exists | push registration and the push half of every notification | device registration fails and **admin broadcast could not look up devices (it now skips push instead of failing)**. Push never reaches a phone without it. Safe to run any time |
+| 12 | `2026-10-free-expiry.sql` | `users.free_tests_expire_at` (nullable `DATETIME`), then a data statement that sets it to `NOW() + 30 DAY` for every existing `plan_type = 'free'` user. Statement 1 is a no-op on re-run (`IF NOT EXISTS`); the backfill only touches rows still `NULL` | **free-test expiry** (`feat/pricing-v2`). Run statement 1 **before deploying that code** | **500 on every authenticated route, login included** (`Unknown column`: the model selects it on every user load). If only the backfill is skipped nothing breaks and old free users simply never expire, because `NULL` means no expiry. Run the backfill once, right before or after the deploy, so beta users get their 30 days from then |
 
 ## After applying
 
@@ -59,6 +60,8 @@ SHOW INDEX FROM admin_audit_log WHERE Key_name <> 'PRIMARY';  -- ix_audit_create
 SHOW TABLES LIKE 'api_metrics_hourly';                        -- #10
 SHOW INDEX FROM api_metrics_hourly WHERE Key_name = 'uq_apim_bucket';   -- unique (hour_start, method, route, status)
 SHOW TABLES LIKE 'device_tokens';                             -- #11
+SHOW COLUMNS FROM users LIKE 'free_tests_expire_at';          -- #12, nullable DATETIME
+SELECT COUNT(*) FROM users WHERE plan_type = 'free' AND free_tests_expire_at IS NULL;   -- #12: 0 right after the backfill
 ```
 
 The unique index on `usage_counters` is load-bearing: the quota's `findOrCreate` relies on a
