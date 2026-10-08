@@ -92,7 +92,7 @@ test('a bad-signature /verify racing a good one cannot flip success back: one ac
     for (let i = 0; i < 30; i++) {
       const u = await signup();
       const orderId = `order_race_${i}`, payId = `pay_race_${i}`;
-      const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: orderId, amount: 49, amount_with_gst: 49, type: 'plan_purchase', status: 'pending', metadata: { plan_id: 'monthly' }, invoice_number: `PP-R${i}` });
+      const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: orderId, amount: 49, amount_with_gst: 49, type: 'plan_purchase', status: 'pending', metadata: { plan_id: 'monthly', plan_tests: 20, plan_validity_days: 30, plan_price: 59, plan_name: 'Monthly Pro' }, invoice_number: `PP-R${i}` });
       const good = crypto.createHmac('sha256', 'rzp-secret-test').update(`${orderId}|${payId}`).digest('hex');
       const body = (sig) => ({ transaction_id: tx.id, razorpay_order_id: orderId, razorpay_payment_id: payId, razorpay_signature: sig });
       await Promise.all([call('POST', '/payments/verify', { token: u.access, body: body(good) }), call('POST', '/payments/verify', { token: u.access, body: body('0'.repeat(64)) })]);
