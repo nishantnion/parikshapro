@@ -50,7 +50,7 @@ export default function AdminBroadcast() {
             <label className="label">Target Users (optional)</label>
             <select className="input select" value={form.plan_filter} onChange={e => set('plan_filter', e.target.value)}>
               <option value="">All Users</option>
-              {['free', 'starter', 'monthly', 'semester', 'annual', 'elite'].map(p => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)} plan only</option>)}
+              {['free', 'starter', 'monthly', 'plus', 'semester', 'annual', 'elite'].map(p => <option key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)} plan only</option>)}
             </select>
           </div>
         </div>

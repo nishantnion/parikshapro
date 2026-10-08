@@ -110,7 +110,7 @@ export default function Billing() {
   // A plan counts only while its expiry is in the future (the backend does the same: an expired
   // plan falls back to the free daily limit and paper size). Past that the student ranks as free,
   // so every plan is open to buy again.
-  const PLAN_RANK = { free: 0, starter: 1, monthly: 2, semester: 3, annual: 4, elite: 5 }; // elite is no longer sold; kept so a user who still has it ranks above every pack
+  const PLAN_RANK = { free: 0, starter: 1, monthly: 2, plus: 3, semester: 4, annual: 5, elite: 6 }; // elite is no longer sold; kept so a user who still has it ranks above every pack
   const paidType = user?.plan_type && user.plan_type !== 'free' ? user.plan_type : null;
   const planExpired = !!(paidType && user.plan_expiry && new Date(user.plan_expiry) <= new Date());
   const activePlan = paidType && !planExpired ? paidType : 'free';
