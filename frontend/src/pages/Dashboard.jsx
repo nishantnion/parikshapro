@@ -5,7 +5,7 @@ import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI, userAPI } from '../api';
-import { examLabel, difficultyText, TEST_MODE_CAP, openExamState } from './shared';
+import { examLabel, difficultyText, openExamState } from './shared';
 import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, MIN_RANK_COHORT } from '../config';
 import { freeExpiry, formatStamp } from '../legal/facts';
@@ -199,7 +199,7 @@ function NoticeCard({ icon: Icon, title, children, label }) {
 // The next test is the action the whole screen exists for, so it sits near the top
 // rather than below the fold. Out of tests with payments not live is plain text,
 // not a link to a page that cannot sell anything.
-function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, freeEnds }) {
+function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, freeEnds, paperQuestions }) {
   // Generation needs a verified email, and the server refuses (403) without one. Offer the
   // step that unblocks it rather than a start button that ends in an error.
   if (verified === false) {
@@ -237,7 +237,7 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, 
   return (
     <section className="ui-card hm-first" aria-label={first ? 'Your first test' : 'Take another test'}>
       <div className="hm-first-title">{first ? `Your first ${exam ? examLabel(exam) + ' ' : ''}test` : 'Take another test'}</div>
-      <div className="hm-first-sub">{TEST_MODE_CAP} questions, marked the way {name} marks, negative marks included.</div>
+      <div className="hm-first-sub">{paperQuestions ? `${paperQuestions} questions, marked` : 'Marked'} the way {name} marks, negative marks included.</div>
       <button type="button" className="ui-btn" onClick={onStart}>
         <Plus size={20} aria-hidden="true" /> {first ? 'Start a test' : 'Start another test'}
       </button>
@@ -366,7 +366,7 @@ function RoadmapCard({ exam, onOpen, onNotes }) {
 
 export default function Dashboard() {
   const { user, refreshUser } = useAuth();
-  useCatalogue();   // learns exam names, so a new exam's id never shows as a raw code
+  const catalogue = useCatalogue();   // learns exam names, so a new exam's id never shows as a raw code; also says how long the next paper is
   const navigate = useNavigate();
   const online = useOnline();
   const [data, setData] = useState(null);
@@ -546,7 +546,7 @@ export default function Dashboard() {
                 overwrites the saved copy of the first, which loses the Resume card and
                 every local answer, with the credit already spent. */}
             {!hasSession && (
-              <StartCard first={!last} exam={target} testsLeft={testsLeft} freeEnds={freeExpiry(me)} open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
+              <StartCard first={!last} exam={target} testsLeft={testsLeft} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions} open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
             )}
 
             {/* Hidden while a test is in progress. A start-now test stays 'active' until it

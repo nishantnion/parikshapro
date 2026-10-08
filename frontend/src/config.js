@@ -65,9 +65,9 @@ export function notificationDestination(type, metadata = {}) {
 // Can this account generate a paper right now? Generation used to be allow-listed
 // per user (`users.test_mode`), and Home offered every new signup a "Take a mock
 // test" button that ended in a 403. The daily-quota change replaced that allow-list
-// with real limits (one paper a day free, a global ceiling, a verified email), so
-// every account can ask — and the server answers with a specific reason (429
-// daily cap, 503 ceiling, 403 unverified) that the generating screen already
+// with real limits (a global ceiling, a verified email, the test balance, Easy-only
+// for free accounts), so every account can ask — and the server answers with a
+// specific reason (503 ceiling, 403 unverified / plan_required) that the generating screen already
 // explains. Kept as a function so every call site changes in one place if a gate
 // ever returns.
 export const canGenerate = () => true;

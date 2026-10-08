@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Info, WifiOff, TriangleAlert, CalendarClock } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, WifiOff, TriangleAlert, CalendarClock, Lock } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE, IS_NATIVE } from '../config';
-import { TEST_MODE_CAP, examBadgeStyle, examInitials, num2 } from './shared';
+import { examBadgeStyle, examInitials, num2 } from './shared';
+import { paidActive, EASY_ONLY_NOTE } from '../legal/facts';
 import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
 import ExamSheet from '../components/ExamSheet';
 import { classStatus, readiness } from '../lib/olympiadClasses';
@@ -86,7 +87,9 @@ function ScheduleForm() {
   const wantFailed = wantFresh && catalogue.failed;
   const loading = catalogue.status === 'loading' || (wantFresh && !catalogue.failed);
   const catFailed = catalogue.status === 'error' || wantFailed;
-  const [difficulty, setDifficulty] = useState(() => (DIFFICULTIES.some(d => d.value === nav?.difficulty) ? nav.difficulty : 'Medium'));
+  // A free account (no active package) takes Easy only; the server enforces it (403 plan_required), the other levels are shown locked.
+  const canPickLevels = paidActive(user);
+  const [difficulty, setDifficulty] = useState(() => { const want = DIFFICULTIES.some(d => d.value === nav?.difficulty) ? nav.difficulty : 'Medium'; return canPickLevels || want === 'Easy' ? want : 'Easy'; });
   const [lang, setLang] = useState('en');
   const [picker, setPicker] = useState(false);
   const [later, setLater] = useState(false);
@@ -185,7 +188,7 @@ function ScheduleForm() {
         difficultyLabel: isOly ? variantLabel : undefined,
         language: isOly ? 'en' : lang,
         sections: (isOly ? spec.sections : exam.sections) || [],
-        durationMinutes: isOly ? spec.duration_minutes : exam.duration_minutes,
+        durationMinutes: isOly ? spec.duration_minutes : (exam.paper_duration_minutes || exam.duration_minutes),
         ...olyBody(),
       },
     });
@@ -201,8 +204,6 @@ function ScheduleForm() {
       await examAPI.schedule({
         exam_category_id: exam.id,
         difficulty: isOly ? 'Medium' : difficulty,
-        // Sent for completeness; the server sets the real size (see the note above).
-        num_questions: TEST_MODE_CAP,
         language: isOly ? 'en' : lang,
         scheduled_at: when.toISOString(),
         ...olyBody(),
@@ -290,7 +291,7 @@ function ScheduleForm() {
                     <span className="ct-exam-sub wrap">Classes {classes[0]}&ndash;{classes[classes.length - 1]}{variants.length > 1 ? ` · ${variants.map(v => v.label).join(' / ')}` : ''}</span>
                   ) : (
                     <>
-                      <span className="ct-exam-sub wrap">Full exam: {exam.total_questions} questions &middot; {exam.duration_minutes} min</span>
+                      <span className="ct-exam-sub wrap">{exam.paper_questions && exam.paper_questions < exam.total_questions ? `Your paper: ${exam.paper_questions} of ${exam.total_questions} questions` : `${exam.total_questions} questions`} &middot; {exam.paper_duration_minutes || exam.duration_minutes} min</span>
                       {markingLine(exam) && <span className="ct-exam-sub wrap">{markingLine(exam)}</span>}
                     </>
                   )}
@@ -399,18 +400,30 @@ function ScheduleForm() {
           <section>
             <div className="cs-label">Difficulty</div>
             <div className="ct-pills">
-              {DIFFICULTIES.map(d => (
-                <button
-                  key={d.value}
-                  type="button"
-                  className="ct-pill"
-                  aria-pressed={difficulty === d.value}
-                  onClick={() => setDifficulty(d.value)}
-                >
-                  {d.label}
-                </button>
-              ))}
+              {DIFFICULTIES.map(d => {
+                const locked = !canPickLevels && d.value !== 'Easy';
+                return (
+                  <button
+                    key={d.value}
+                    type="button"
+                    className="ct-pill"
+                    aria-pressed={difficulty === d.value}
+                    aria-disabled={locked || undefined}
+                    disabled={locked}
+                    title={locked ? EASY_ONLY_NOTE : undefined}
+                    onClick={() => setDifficulty(d.value)}
+                    style={locked ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                  >
+                    {locked && <Lock size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: '-1px' }} />}{d.label}
+                  </button>
+                );
+              })}
             </div>
+            {!canPickLevels && (
+              <div className="cs-label" style={{ marginTop: 'var(--s2)', marginBottom: 0, color: 'var(--ink-3)', fontWeight: 'var(--w-reg)' }}>
+                {EASY_ONLY_NOTE}{IS_NATIVE ? '' : <> <a href="/billing" onClick={(e) => { e.preventDefault(); navigate('/billing'); }}>See packages</a>.</>}
+              </div>
+            )}
             {difficulty === 'AI-Based' && (
               <div className="cs-label" style={{ marginTop: 'var(--s2)', marginBottom: 0, color: 'var(--ink-3)', fontWeight: 'var(--w-reg)' }}>
                 Picked from your last five attempts in this exam.
@@ -446,10 +459,12 @@ function ScheduleForm() {
               <div className="ct-info-title">AI-generated</div>
               <p>Fresh questions based on your selected exam &amp; difficulty.</p>
               <p>
-                Every paper is {TEST_MODE_CAP} questions right now, drawn from the full syllabus for this exam.
+                {exam.paper_questions && exam.paper_questions < exam.total_questions
+                  ? `This paper has ${exam.paper_questions} questions (the full ${exam.name} paper has ${exam.total_questions}), drawn from the whole syllabus.`
+                  : `This paper has the full ${exam.total_questions} questions of the real ${exam.name} paper.`}{' '}
                 You will see the exact paper before the timer starts.
               </p>
-              <p>Estimated generation: ~30 sec</p>
+              <p>Estimated generation: {exam.paper_questions > 30 ? 'a few minutes for a full-length paper. You can leave this screen open.' : '~30 sec'}</p>
             </div>
           )}
         </div>

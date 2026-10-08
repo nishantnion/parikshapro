@@ -26,7 +26,7 @@ api.interceptors.response.use(
       // A throttled background autosave must not interrupt a candidate
       // mid-question — the local copy already has their answers.
       // A screen that has its own 429 handling must not also get the generic
-      // toast on top of it. /start answers 429 for a daily quota — a normal,
+      // toast on top of it. /start answers 429 when rate limited — an
       // explainable state with its own full-screen message — and a throttled
       // autosave must never interrupt a candidate mid-question.
       const url = err.config?.url || '';
@@ -114,7 +114,9 @@ export const examAPI = {
   schedule: d => api.post('/exams/schedule', d),
   scheduled: () => api.get('/exams/scheduled'),
   deleteScheduled: id => api.delete(`/exams/scheduled/${id}`),
-  start: id => api.post(`/exams/${id}/start`),
+  // A real-size paper is 6-23 provider calls and the server allows it up to 8 minutes (routes/exams.js GENERATION_TIMEOUT_MAX_MS), so the default
+  // 120s would abort a healthy request. If it still aborts (a proxy in the middle), the retry is safe: it picks the paper up, never builds a second.
+  start: id => api.post(`/exams/${id}/start`, null, { timeout: 9 * 60 * 1000 }),
   submit: (id, d) => api.post(`/exams/attempts/${id}/submit`, d),
   // Autosave during an exam. Best-effort and deliberately quiet — a failed save
   // must never interrupt the candidate.
