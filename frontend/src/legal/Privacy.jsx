@@ -77,7 +77,7 @@ const sections = [
         <li>To work out rankings among {B.brand} students.</li>
         <li>To send emails and notifications about your account, results, reminders and payments.</li>
         <li>To take payment, activate your package and send you a payment receipt.</li>
-        <li>To keep the service secure, stop abuse, enforce daily limits and fix faults.</li>
+        <li>To keep the service secure, stop abuse, enforce usage limits and fix faults.</li>
       </ul>
     ),
   },
