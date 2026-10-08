@@ -5,34 +5,44 @@ const { body, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, seriesAvailability, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
 const { withTimeout } = require('../utils/withTimeout');
-const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls } = require('../utils/ai');
+const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls, MAX_PARALLEL_CHUNKS } = require('../utils/ai');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
-const { dailyCapFor, paidActive, freeTestsExpired } = require('./payments');
+const { paidActive, freeTestsExpired } = require('./payments');
 
-// Paper size by plan. Full-length papers stay off until there is a question
-// bank: per docs/unit-economics.md a heavy user goes from ~₹54 to ~₹409 a month
-// the day this is lifted without one.
-const FREE_QUESTIONS = Number(process.env.FREE_QUESTIONS) || Number(process.env.TEST_MODE_QUESTIONS) || 15;
-const PAID_QUESTIONS = Number(process.env.PAID_QUESTIONS) || 25;
+// Paper size: one size for everyone, the exam's REAL size from the catalogue (config/examCatalogue.js). PAPER_QUESTIONS_CAP, when set to a
+// number, caps every non-olympiad paper at that many questions (unset or 0 = no cap). It is read on every call so it can be changed with a
+// restart and nothing else. Real size costs several times the 15-question test paper: see DEPLOYMENT.md before leaving it unset.
+const paperCap = () => Math.max(0, Math.floor(Number(process.env.PAPER_QUESTIONS_CAP) || 0));
+const capped = (n) => (paperCap() ? Math.min(paperCap(), n) : n);
+const paperSizeFor = (config) => capped(totalQuestions(config));
 
 // Every generation chunk is one provider request, and the free tier is roughly
 // 500/day. 400 leaves headroom, because that figure is third-party and
 // unverified. At the ceiling generation stops; nothing else does.
 const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
 
-// A paper being built holds its scheduled row at status 'generating' (see /:id/start). Generation takes ~30s and the client gives
-// up at 120s, so a claim older than this is a crashed server's, not a live request, and a retry may take it over.
-const START_CLAIM_MS = 5 * 60 * 1000;
-// Generation is cut off well inside the claim window, so a request still running can never be mistaken for a crashed one and
-// taken over (which built a second paper and charged a second credit). The provider call itself cannot be cancelled; its result is dropped.
-const GENERATION_TIMEOUT_MS = 150 * 1000;
+// A paper being built holds its scheduled row at status 'generating' (see /:id/start). A claim older than START_CLAIM_MS is a crashed
+// server's, not a live request, and a retry may take it over.
+//
+// INVARIANT: START_CLAIM_MS > the longest generation timeout, with margin. If a live request could outlast the claim, a retry would take
+// the row over, build a second paper and charge a second credit. Generation used to be cut at 150s inside a 5 min claim; real-size papers
+// are 12-23 provider calls, 5 at a time, so the timeout now scales with the call count (generationTimeoutMs) up to GENERATION_TIMEOUT_MAX_MS,
+// and the claim window is 10 min (utils/sweeps.js releases a stuck row at the same 10 min, after the claim has already lapsed).
+const START_CLAIM_MS = 10 * 60 * 1000;
+const GENERATION_TIMEOUT_MAX_MS = 8 * 60 * 1000;
+// Wave estimate, NOT measured against a real provider: calls run MAX_PARALLEL_CHUNKS at a time, a wave is allowed 75s (a 15-question chunk is
+// ~30s, and each chunk may retry once), plus 45s for stitching/cache and 30s more for the adaptive-difficulty call. Never below the old 150s.
+const generationTimeoutMs = (calls, adaptive = false) => Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(150 * 1000, 45 * 1000 + Math.ceil(calls / MAX_PARALLEL_CHUNKS) * 75 * 1000 + (adaptive ? 30 * 1000 : 0)));
 
 const FREE_EXPIRED_MSG = 'Your free tests expired. Pick a pack to continue.';
-const questionsFor = (user) => (dailyCapFor(user) > (Number(process.env.FREE_DAILY_CAP) || 1) ? PAID_QUESTIONS : FREE_QUESTIONS);
+// Free accounts (no active paid plan) take Easy papers only; Medium, Hard and Adaptive need a pack. Olympiad bank papers are exempt: their
+// difficulty is a property of the series, not a choice. 403 so the client can tell it from "no tests left" (402).
+const EASY_ONLY_MSG = 'Free accounts can take Easy papers. Pick a pack to unlock Medium, Hard and Adaptive.';
+const needsPack = (user, difficulty) => !paidActive(user) && difficulty !== 'Easy';
 
 // Autosaved progress, unpacked for the exam player. The raw answer map shares
 // the `answers` column with two bookkeeping keys, which the UI shouldn't see.
@@ -75,7 +85,7 @@ const forCandidate = (examData) => ({
 
 // The catalogue (config/examCatalogue.js) is the one list of exams: pattern, group and caveat. Same shape the
 // inline EXAM_CONFIGS had, so /start, /schedule and the paper builder read it unchanged.
-const { GROUPS, EXAMS: EXAM_CONFIGS, LEGACY_IDS, scaleSections } = require('../config/examCatalogue');
+const { GROUPS, EXAMS: EXAM_CONFIGS, LEGACY_IDS, scaleSections, totalQuestions } = require('../config/examCatalogue');
 
 // Which catalogue exams the app offers. A new exam needs its exam_categories row (rankings and mentors read that
 // table), and prod runs DB_SYNC=none, so the rows exist only once the founder has run
@@ -151,7 +161,7 @@ router.post('/schedule', auth, [
     if (!config) return res.status(400).json({ error: 'Invalid exam category' });
 
     // Olympiad papers come from the approved question bank (docs/olympiad-design.md §6.3): class and variant are
-    // parameters, the paper is the series' real size (exempt from the FREE/PAID_QUESTIONS cap, since it
+    // parameters, the paper is the series' real size (exempt from PAPER_QUESTIONS_CAP, since it
     // costs no AI call), and adaptive difficulty / Hindi do not apply.
     let oly = null;
     if (series) {
@@ -164,6 +174,8 @@ router.post('/schedule', auth, [
       if (!pattern) return res.status(400).json({ error: `${exam_category_id} does not serve class ${req.body.class_level}` });
       oly = { class_level: pattern.class_level, paper_variant: variant, num_questions: pattern.total_questions };
     }
+    // Server-side, so a hand-built request cannot skip the lock the schedule screen shows. A missing difficulty defaults to Medium below, so it is refused too.
+    if (!series && needsPack(user, difficulty || 'Medium')) return res.status(403).json({ error: EASY_ONLY_MSG, reason: 'plan_required' });
 
     const scheduledDate = new Date(scheduled_at || Date.now());
     const expiresAt = new Date(scheduledDate.getTime() + 2 * 60 * 60 * 1000); // 2hr grace
@@ -175,9 +187,8 @@ router.post('/schedule', auth, [
       difficulty: oly ? 'Medium' : (difficulty || 'Medium'),
       class_level: oly ? oly.class_level : null,
       paper_variant: oly ? oly.paper_variant : null,
-      // While test mode is the gate, every paper is the smallest size —
-      // a full paper costs ~5x the tokens and there is no budget for it yet.
-      num_questions: oly ? oly.num_questions : questionsFor(user),
+      // The exam's real size, or PAPER_QUESTIONS_CAP when that is set.
+      num_questions: oly ? oly.num_questions : paperSizeFor(config),
       language: language || 'en',
       scheduled_at: scheduledDate,
       expires_at: expiresAt,
@@ -280,8 +291,11 @@ router.post('/:id/start', auth, async (req, res) => {
     // catalogue, so the config is only required when there is a paper to build.
     if (!series && !config && !generated) return res.status(400).json({ error: 'Unknown exam category' });
     // An old row or a manual edit can carry num_questions of 0 / NULL; scaling to 0 would build an empty paper and still charge a
-    // test credit, so fall back to this user's normal paper size before anything is reserved.
-    const paperSize = scheduled.num_questions >= 1 ? scheduled.num_questions : questionsFor(user);
+    // test credit, so fall back to the exam's paper size before anything is reserved. PAPER_QUESTIONS_CAP also bounds a row scheduled
+    // before it was set. Unused for olympiad (the bank paper has its own size).
+    const paperSize = capped(scheduled.num_questions >= 1 ? scheduled.num_questions : (config ? totalQuestions(config) : 0));
+    // A free account's Easy-only rule also holds for a row scheduled earlier (or by hand). A paper already in progress still resumes.
+    if (!paidFor && !series && needsPack(user, scheduled.difficulty)) return res.status(403).json({ error: EASY_ONLY_MSG, reason: 'plan_required' });
 
     let assembled = null;
     if (!generated) {
@@ -313,18 +327,15 @@ router.post('/:id/start', auth, async (req, res) => {
         }
       }
 
-      // Per-user daily cap applies to olympiad too: one paper is one paper, and it shares the
-      // 'papers' counter with every other exam rather than getting a second allowance.
-      const perUser = await reserve({ scope: user.id, metric: 'papers', cap: dailyCapFor(user) });
-      if (!perUser.ok) {
-        return res.status(429).json({
-          error: 'You have used your test limit for today. It resets at 6:00 AM IST.',
-          reason: 'daily_cap',
-          cap: perUser.cap,
-          retry_at: nextReset(),
-        });
+      // There is no per-user daily cap: a student may use every test they have in one day. What stops one account draining the shared
+      // budget is the test balance itself, the per-minute aiLimiter, and the global ceiling below. The one thing the old cap also covered
+      // is a credit being charged only AFTER generation, so many papers started at once on a single credit would each be generated
+      // (real money) and all but one refused at the charge. So: at most one paper more than the credits left may be in flight (strict > so two
+      // starts racing on the last credit are not both refused: one is charged, the other gets the 402 as before).
+      if (!series) {
+        const building = await ScheduledExam.count({ where: { user_id: user.id, status: 'generating', id: { [Op.ne]: scheduled.id }, updated_at: { [Op.gte]: new Date(Date.now() - START_CLAIM_MS) } } });
+        if (building > user.tests_remaining) return res.status(409).json({ error: 'Another of your tests is still being prepared. Give it a minute, then try again.', reason: 'already_starting' });
       }
-      reservations.push({ scope: user.id, metric: 'papers', day: perUser.day });
 
       // One unit per PROVIDER CALL, not one per paper. generateExamPaper issues
       // a call per chunk (ceil(count / AI_CHUNK_SIZE) per section of the SCALED paper, so a
@@ -339,7 +350,6 @@ router.post('/:id/start', auth, async (req, res) => {
         const aiCalls = chunkCalls(scaleSections(config.sections, paperSize)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
         const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
         if (!global.ok) {
-          await release({ scope: user.id, metric: 'papers', day: perUser.day });
           return res.status(503).json({
             error: 'Many students are taking tests right now. Please try again in a little while.',
             reason: 'global_ceiling',
@@ -413,7 +423,7 @@ router.post('/:id/start', auth, async (req, res) => {
         markingScheme: config.marking,
         weakTopics: weakTopics.slice(0, 5),
         language: scheduled.language,
-      }), GENERATION_TIMEOUT_MS, 'paper generation timed out');
+      }), generationTimeoutMs(chunkCalls(sections), scheduled.difficulty === 'AI-Based'), 'paper generation timed out');
 
       const totalQ = examData.sections.reduce((s, sec) => s + sec.questions.length, 0);
       const totalMarks = examData.total_marks;
@@ -839,3 +849,4 @@ async function checkAndAwardBadges(userId, percentage) {
 }
 
 module.exports = router;
+module.exports.generationTimeoutMs = generationTimeoutMs; module.exports.START_CLAIM_MS = START_CLAIM_MS; module.exports.GENERATION_TIMEOUT_MAX_MS = GENERATION_TIMEOUT_MAX_MS; // for tests

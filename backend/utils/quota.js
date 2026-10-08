@@ -2,9 +2,10 @@
 // never a quota — it was the founder personally approving every signup with a
 // SQL statement, and a ceiling of exactly as many users as he had time to type.
 //
-// Three limits, all reset at 06:00 IST because an aspirant's day starts in the
-// morning, not at midnight UTC:
-//   - papers per user per day        (1 free, 3 paid — from PLANS.daily_cap)
+// Two limits, both reset at 06:00 IST because an aspirant's day starts in the
+// morning, not at midnight UTC. (A third, papers per user per day, was removed:
+// a student can use every test they have in one day. The 'papers' metric is no
+// longer written; old rows are harmless.)
 //   - AI requests globally per day   (protects the provider's free tier)
 //   - fallback spend globally per day (protects the prepaid Anthropic balance)
 const { Op } = require('sequelize');

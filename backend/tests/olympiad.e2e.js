@@ -222,12 +222,11 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
   await check('B6 DRAFTS ARE NEVER SERVED: with ~100 drafts and 0 approved, /start is 409, with no side effects', async () => {
     const drafts = await M.QuestionBank.count({ where: { review_status: 'draft' } });
     eq(drafts, 86, 'a draft bank bigger than one paper, none of it approved');
-    const callsBefore = llmCount(), aiBefore = await counter('global', 'ai_requests'), papersBefore = await counter(ctx.s1.id, 'papers');
+    const callsBefore = llmCount(), aiBefore = await counter('global', 'ai_requests');
     const r = await start(ctx.s1, ctx.sched1);
     eq(r.status, 409); eq(r.json.reason, 'bank_not_ready'); assert.ok(/Class \d+ papers are being prepared\. Not available yet\./.test(r.json.error) && !/reviewed|soon/i.test(r.json.error));
     eq(llmCount(), callsBefore, 'NO live-generation top-up: the LLM must not be called');
     eq(await counter('global', 'ai_requests'), aiBefore, 'no global AI reservation');
-    eq(await counter(ctx.s1.id, 'papers'), papersBefore, 'the student keeps their daily paper');
     eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: ctx.sched1 } }), 0, 'no paper row written');
     eq(await M.QuestionCache.count(), 0, 'question_cache gains zero rows');
     eq((await M.User.findByPk(ctx.s1.id)).tests_remaining, 5, 'no test credit consumed');
@@ -282,7 +281,7 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq(llmCount(), callsBefore, 'serving a paper makes zero LLM calls');
     eq(await counter('global', 'ai_requests'), aiBefore, 'serving does NOT reserve against the global AI ceiling');
     eq(await M.QuestionCache.count(), 0);
-    eq(await counter(ctx.s1.id, 'papers'), 1, 'but it DOES spend the per-user daily paper');
+    eq(await counter(ctx.s1.id, 'papers'), 0, 'there is no per-user daily paper any more');
   });
   await check('B12 exam_data shape + total_marks is the SUM of marks (60), duration 60, renumbered 1..50', async () => {
     const paper = first;
@@ -306,11 +305,11 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     assert.ok(!/"correct"/.test(wire) && !/"solution/.test(wire), 'response contains a correct/solution key');
     eq(qs[0].marks, 1); assert.ok(Array.isArray(qs[0].options) && qs[0].options.length === 4);
   });
-  await check('B14 starting again RESUMES: same attempt, same paper, not re-assembled, no second daily unit', async () => {
+  await check('B14 starting again RESUMES: same attempt, same paper, not re-assembled', async () => {
     const r = await start(ctx.s1, ctx.sched1);
     eq(r.status, 200); eq(r.json.attempt_id, ctx.attempt1);
     eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: ctx.sched1 } }), 1);
-    eq(await counter(ctx.s1.id, 'papers'), 1);
+    eq(await counter(ctx.s1.id, 'papers'), 0);
     assert.deepStrictEqual(r.json.exam_data.sections.map(s => s.questions.map(q => q.question)), ctx.start1.exam_data.sections.map(s => s.questions.map(q => q.question)));
   });
   await check('B15 Hindi translate on an olympiad paper is refused and spends no LLM call', async () => {
@@ -476,12 +475,10 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq((await M.QuestionBank.findByPk(bad.id)).review_status, 'draft');
   });
 
-  await check('B31 daily cap still applies: free cap is 3, student 1 has taken 3, the 4th /start is 429 and writes nothing', async () => {
-    eq(await counter(ctx.s1.id, 'papers'), 3);
-    const s = await schedule(ctx.s1); const before = await M.GeneratedExam.count();
-    const r = await start(ctx.s1, s.json.scheduled_exam.id);
-    eq(r.status, 429); eq(r.json.reason, 'daily_cap');
-    eq(await M.GeneratedExam.count(), before);
+  await check('B31 there is no per-user daily cap: the student has taken 3 papers today and no per-user counter was written (a 4th start is covered by plan-gating.test.js; this paper is left unstarted for phase C)', async () => {
+    eq(await counter(ctx.s1.id, 'papers'), 0);
+    const s = await schedule(ctx.s1);
+    eq(s.status, 201);
     ctx.sched5 = s.json.scheduled_exam.id;
   });
   await check('B32 an olympiad build in flight cannot be duplicated (identical concurrent build -> 409)', async () => {
@@ -516,12 +513,12 @@ const start = (user, scheduledId) => api('POST', `/exams/${scheduledId}/start`, 
     eq((await schedule(ctx.s1)).status, 400);
   });
   await check('C1b flag off: RESUMING an in-progress attempt on an existing paper still works (it is paid for); a NEW start is refused', async () => {
-    const callsBefore = llmCount(), papersBefore = await counter(ctx.s1.id, 'papers');
+    const callsBefore = llmCount();
     const r = await start(ctx.s1, ctx.sched2);
     eq(r.status, 200, JSON.stringify(r.json)); eq(r.json.attempt_id, ctx.attempt2);
     assert.ok(!('correct' in r.json.exam_data.sections[0].questions[0]), 'resume still hides the key');
     eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: ctx.sched2 } }), 1);
-    eq(llmCount(), callsBefore); eq(await counter(ctx.s1.id, 'papers'), papersBefore, 'no extra daily unit');
+    eq(llmCount(), callsBefore);
     const fresh = await M.ScheduledExam.create({ user_id: ctx.s1.id, exam_category_id: 'sof_imo', class_level: 7, paper_variant: 'level1', num_questions: 50, scheduled_at: new Date() });
     const n = await start(ctx.s1, fresh.id); eq(n.status, 400); eq(n.json.error, 'Unknown exam category');
     eq(await M.GeneratedExam.count({ where: { scheduled_exam_id: fresh.id } }), 0);
