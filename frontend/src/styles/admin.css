@@ -39,3 +39,12 @@
 .usr-card-main { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
 .usr-card-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 700px) { .usr-table { display: none; } .usr-cards { display: block; } }
+/* Phones: the name and role move into the drawer (.adm-who) so the title and Log out always fit in the topbar. */
+.adm-who { display: none; }
+@media (max-width: 600px) {
+  .adm-user { display: none; }
+  .adm-hide-xs { display: none; }
+  .adm-top { gap: 4px; }
+  .adm-brand { flex-shrink: 0; font-size: 16px; }
+  .adm-who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 20px 4px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+}
