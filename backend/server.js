@@ -289,6 +289,10 @@ const startServer = async () => {
         // Mark overdue pending exams as active (past scheduled time)
         await ScheduledExam.update({ status: 'active' }, { where: { status: 'pending', scheduled_at: { [Op.lte]: now } } });
 
+        // A start that died mid-generation leaves its row 'generating' and invisible: hand it back (utils/sweeps.js).
+        // Before the expiry sweep, so a row whose window has also passed is expired in the same tick.
+        await require('./utils/sweeps').releaseStuckGenerating(now).catch(e => console.error('[cron] stuck generating:', e.message));
+
         // Expire exams past grace window
         await ScheduledExam.update({ status: 'expired' }, { where: { status: 'active', expires_at: { [Op.lt]: now } } });
       } catch (e) { console.error('Cron error:', e.message); }
