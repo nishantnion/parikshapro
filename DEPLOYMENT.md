@@ -218,7 +218,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `RAZORPAY_KEY_ID` / `_SECRET` | `rzp_test_*` | `rzp_live_*` |
 | `RAZORPAY_WEBHOOK_SECRET` | webhook ka secret | webhook ka secret — **set karna zaroori hai**, warna `/api/payments/webhook` 503 dega |
 | `ALLOW_MOCK_PAYMENTS` | `false` | `false` — sirf local machine par `true`, ye bina payment ke plan activate karta hai |
-| `GST_RATE` | `0` | `0` — decimal (`0.18` = 18%), 0 to 0.28, anything else falls back to 0. Keep `0` until the business is GST-registered: at 0 customers pay the listed price (₹19/59/149/399) and receipts carry no GST line. Set it only after registration; orders already created keep their amount. **Before setting it above 0, switch tax to paise rounding (see `backend/utils/tax.js`)** — totals are whole-rupee rounded today (₹59 at 18% charges ₹70, an ₹11 tax line), so the receipt prints the GST amount without a percentage. A bad value logs an ERROR at boot and charges no GST |
+| `GST_RATE` | `0` | `0` — decimal (`0.18` = 18%), 0 to 0.28, anything else falls back to 0. Keep `0` until the business is GST-registered: at 0 customers pay the listed price (₹19/59/89/299/699) and receipts carry no GST line. Set it only after registration; orders already created keep their amount. **Before setting it above 0, switch tax to paise rounding (see `backend/utils/tax.js`)** — totals are whole-rupee rounded today (₹59 at 18% charges ₹70, an ₹11 tax line), so the receipt prints the GST amount without a percentage. A bad value logs an ERROR at boot and charges no GST |
 | `EMAIL_*` | Gmail app password | Gmail app password |
 | `FCM_PROJECT_ID` | Firebase project id (not secret) | same |
 | `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
@@ -279,6 +279,8 @@ authenticated route 500** dega (login bhi — model har user load par ye column 
 Doosra statement (data) maujooda free users ko `NOW() + 30 DAY` deta hai taaki beta users deploy
 hote hi kat na jaayein; `NULL` ka matlab "expiry nahi". Free tests registration ke 30 din baad
 expire hote hain, kharide hue tests kabhi nahi. Naya env var koi nahi.
+
+**`2026-10-plan-plus.sql` — bhi deploy se PEHLE.** `users.plan_type` ENUM mein `'plus'` (Monthly Plus) jodta hai, ek `ALTER`. Iske bina Monthly Plus kharidna payment ke baad plan write par fail hoga. Naya env var koi nahi.
 
 Switches (`app_settings`): contests aur mentorship dono default **band** hain, aur row na
 ho ya DB na mile to bhi **band** maane jaate hain — kabhi galti se live nahi hote.
