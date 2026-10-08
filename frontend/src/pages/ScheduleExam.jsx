@@ -127,6 +127,8 @@ function ScheduleForm() {
   }, [categories, examId, user, wantFresh]);
 
   const isOly = exam?.family === 'olympiad';
+  // The paper's real size, from the live server response only (never cached, see lib/catalogue.js); null until it arrives.
+  const paperQ = !isOly && Number.isFinite(exam?.paper_questions) ? exam.paper_questions : null;
   const classes = isOly ? (exam.classes || []) : [];
   const variants = isOly ? (exam.variants || []) : [];
   const classLevel = isOly && classes.includes(classPick) ? classPick : null;
@@ -188,7 +190,7 @@ function ScheduleForm() {
         difficultyLabel: isOly ? variantLabel : undefined,
         language: isOly ? 'en' : lang,
         sections: (isOly ? spec.sections : exam.sections) || [],
-        durationMinutes: isOly ? spec.duration_minutes : (exam.paper_duration_minutes || exam.duration_minutes),
+        durationMinutes: isOly ? spec.duration_minutes : exam.paper_duration_minutes,
         ...olyBody(),
       },
     });
@@ -291,7 +293,7 @@ function ScheduleForm() {
                     <span className="ct-exam-sub wrap">Classes {classes[0]}&ndash;{classes[classes.length - 1]}{variants.length > 1 ? ` · ${variants.map(v => v.label).join(' / ')}` : ''}</span>
                   ) : (
                     <>
-                      <span className="ct-exam-sub wrap">{exam.paper_questions && exam.paper_questions < exam.total_questions ? `Your paper: ${exam.paper_questions} of ${exam.total_questions} questions` : `${exam.total_questions} questions`} &middot; {exam.paper_duration_minutes || exam.duration_minutes} min</span>
+                      <span className="ct-exam-sub wrap">{Number.isFinite(exam.paper_questions) ? `${paperQ < exam.total_questions ? `Your paper: ${paperQ} of ${exam.total_questions} questions` : `${paperQ} questions`} · ${exam.paper_duration_minutes} min` : 'Loading paper details…'}</span>
                       {markingLine(exam) && <span className="ct-exam-sub wrap">{markingLine(exam)}</span>}
                     </>
                   )}
@@ -459,12 +461,12 @@ function ScheduleForm() {
               <div className="ct-info-title">AI-generated</div>
               <p>Fresh questions based on your selected exam &amp; difficulty.</p>
               <p>
-                {exam.paper_questions && exam.paper_questions < exam.total_questions
-                  ? `This paper has ${exam.paper_questions} questions (the full ${exam.name} paper has ${exam.total_questions}), drawn from the whole syllabus.`
-                  : `This paper has the full ${exam.total_questions} questions of the real ${exam.name} paper.`}{' '}
+                {paperQ === null ? '' : paperQ < exam.total_questions
+                  ? `This paper has ${paperQ} questions (the real ${exam.name} paper has ${exam.total_questions}), drawn from the whole syllabus. `
+                  : `This paper has the full ${exam.total_questions} questions of the real ${exam.name} paper. `}
                 You will see the exact paper before the timer starts.
               </p>
-              <p>Estimated generation: {exam.paper_questions > 30 ? 'a few minutes for a full-length paper. You can leave this screen open.' : '~30 sec'}</p>
+              <p>Estimated generation: {paperQ > 30 ? 'a few minutes for a full-length paper. You can leave this screen open.' : '~30 sec'}</p>
             </div>
           )}
         </div>

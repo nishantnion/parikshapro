@@ -53,7 +53,9 @@ export const loadCatalogue = (force = false) => {
       set({ status: 'ready', fresh: true, failed: false, categories, groups, at: Date.now() });
       try {
         const competitive = categories.filter(c => c.family !== 'olympiad');
-        localStorage.setItem(KEY, JSON.stringify({ categories: competitive, groups }));
+        // paper_questions / paper_duration_minutes are the server's PAPER_QUESTIONS_CAP at the moment of the response: never cached, so a number from an
+        // older response (or an older build, which had none) can never be shown as what the next paper will have.
+        localStorage.setItem(KEY, JSON.stringify({ categories: competitive.map((c) => { const o = { ...c }; delete o.paper_questions; delete o.paper_duration_minutes; return o; }), groups }));
       } catch { /* storage full or blocked: the in-memory copy still works */ }
     })
     .catch(() => {

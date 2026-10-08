@@ -546,7 +546,7 @@ export default function Dashboard() {
                 overwrites the saved copy of the first, which loses the Resume card and
                 every local answer, with the credit already spent. */}
             {!hasSession && (
-              <StartCard first={!last} exam={target} testsLeft={testsLeft} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions} open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
+              <StartCard first={!last} exam={target} testsLeft={testsLeft} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions}   /* undefined until the live response: the card then names no count */ open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
             )}
 
             {/* Hidden while a test is in progress. A start-now test stays 'active' until it
