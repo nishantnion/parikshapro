@@ -100,10 +100,10 @@ export default function Billing() {
       // Validity is how long Medium/Hard/Adaptive papers (and the tutor, where the plan has it) stay unlocked. The tests themselves
       // never expire in the backend (tests_remaining is not reset), so the card says so.
       features: [
-        `${pl.tests} AI-generated mock tests in total`,
-        `Easy, Medium, Hard and Adaptive papers for ${validityText(pl.validity_days)}`,
-        pl.tutor ? 'AI Tutor included' : 'AI Tutor not included',
-        'Your tests do not expire',
+        { text: `${pl.tests} AI-generated mock tests in total`, ok: true },
+        { text: `Easy, Medium, Hard and Adaptive papers for ${validityText(pl.validity_days)}`, ok: true },
+        { text: pl.tutor ? 'AI Tutor included' : 'AI Tutor not included', ok: !!pl.tutor },
+        { text: 'Your tests do not expire', ok: true },
       ],
     };
   });
@@ -188,8 +188,8 @@ export default function Billing() {
             <div style={{ flex: 1, marginBottom: 16 }}>
               {p.features.map((f, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}>
-                  <span style={{ color, fontWeight: 700, flexShrink: 0 }}>✓</span>
-                  <span>{f}</span>
+                  <span aria-hidden="true" style={{ color: f.ok ? color : 'var(--bad)', fontWeight: 700, flexShrink: 0 }}>{f.ok ? '✓' : '✗'}</span>
+                  <span style={f.ok ? undefined : { color: 'var(--ink-3)' }}>{f.text}</span>
                 </div>
               ))}
             </div>
