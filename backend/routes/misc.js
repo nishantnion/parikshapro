@@ -16,6 +16,7 @@ const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
+const { tutorAllowed } = require('./payments');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -541,6 +542,8 @@ const tutorRouter = require('express').Router();
 
 tutorRouter.post('/chat', auth, async (req, res) => {
   try {
+    // Plan feature (payments.js PLANS[*].tutor): Monthly Plus and above, or a free user inside the free-test window. Before any provider call.
+    if (!tutorAllowed(req.user)) return res.status(403).json({ error: 'AI Tutor is included in Monthly Plus and above', reason: 'plan_required' });
     const { messages, error } = sanitizeTutorMessages(req.body.messages);
     if (error) return res.status(400).json({ error });
     const examName = catalogueName((req.user.target_exams || [])[0]) || 'competitive exams';

@@ -33,7 +33,7 @@ before(async () => {
   const app = express(); app.use(express.json()); app.use('/api/study', studyRouter); app.use('/api/tutor', tutorRouter);
   server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
   base = `http://127.0.0.1:${server.address().port}/api`;
-  const u = await M.User.create({ name: 'Test Student', email: 'ai-unavail@example.test', password_hash: 'x', is_verified: true, referral_code: 'AIU1' });
+  const u = await M.User.create({ name: 'Test Student', email: 'ai-unavail@example.test', password_hash: 'x', is_verified: true, referral_code: 'AIU1', free_tests_expire_at: new Date(Date.now() + 86400000) });
   token = jwt.sign({ id: u.id }, process.env.JWT_SECRET);
 });
 after(async () => { server.close(); await M.sequelize.close(); try { fs.rmSync(scratch, { recursive: true, force: true }); } catch {} });

@@ -25,26 +25,23 @@ const getRazorpay = () => {
 // host would have reopened /mock-complete by default.
 const isMockMode = () => process.env.ALLOW_MOCK_PAYMENTS === 'true' && !getRazorpay();
 
-// daily_cap is how many papers this plan may GENERATE per day. Every plan has a finite `tests`
-// total (the old uncapped `elite: { tests: 9999 }` is retired), and daily_cap is the rate at
-// which it can be spent. `elite` stays in the users.plan_type ENUM so old rows stay valid, but
-// it has no PLANS row: see dailyCapFor for how a user still carrying it is treated.
+// What each plan buys. `tests` is the total it adds to the balance; `tutor` is whether the AI Tutor is part of it (GET /payments/plans
+// sends it, and the frontend reads it: nothing client-side hard-codes which plan has the tutor). `elite` is retired from sale but stays
+// in the users.plan_type ENUM so old rows stay valid; it has no PLANS row, see paidActive / tutorAllowed for how such a user is treated.
 const PLANS = {
-  starter:  { tests: 5,   validity_days: 30,   price: 19,  name: 'Starter Pack',     daily_cap: 3 },
-  monthly:  { tests: 20,  validity_days: 30,   price: 59,  name: 'Monthly Pro',      daily_cap: 3 },
-  plus:     { tests: 21,  validity_days: 30,   price: 89,  name: 'Monthly Plus',     daily_cap: 3 }, // needs 'plus' in the users.plan_type ENUM (docs/migrations/2026-10-plan-plus.sql)
-  semester: { tests: 45,  validity_days: 90,   price: 299, name: '3 Month Pack',     daily_cap: 3 }, // id kept: the DB enum and old rows say `semester`
-  annual:   { tests: 120, validity_days: 365,  price: 699, name: 'Annual Pro',       daily_cap: 3 },
+  starter:  { tests: 5,   validity_days: 30,   price: 19,  name: 'Starter Pack',     tutor: false },
+  monthly:  { tests: 20,  validity_days: 30,   price: 59,  name: 'Monthly Pro',      tutor: false },
+  plus:     { tests: 21,  validity_days: 30,   price: 89,  name: 'Monthly Plus',     tutor: true }, // needs 'plus' in the users.plan_type ENUM (docs/migrations/2026-10-plan-plus.sql)
+  semester: { tests: 45,  validity_days: 90,   price: 299, name: '3 Month Pack',     tutor: true }, // id kept: the DB enum and old rows say `semester`
+  annual:   { tests: 120, validity_days: 365,  price: 699, name: 'Annual Pro',       tutor: true },
 };
 
-// A free account has no PLANS row. One paper a day: enough to form the habit,
-// cheap enough that a thousand of them do not threaten the provider's free tier.
-const FREE_DAILY_CAP = Number(process.env.FREE_DAILY_CAP) || 1;
-
-// A retired plan id (`elite`, no PLANS row) keeps the paid cap while its expiry is unset or in the future, as before.
-const LEGACY_PAID_CAP = 3;
+// A paid plan is active until its expiry; no expiry (an admin-set plan, or the retired elite) counts as active.
 const paidActive = (user) => !!user && user.plan_type && user.plan_type !== 'free' && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
-const dailyCapFor = (user) => (paidActive(user) ? (PLANS[user.plan_type] ? PLANS[user.plan_type].daily_cap : LEGACY_PAID_CAP) : FREE_DAILY_CAP);
+
+// AI Tutor: an active plan that has tutor:true (a retired plan with no PLANS row keeps it, it was the top tier), or a free user still inside
+// the free window that comes with the free tests. Starter and Monthly Pro do not get it, and buying one ends the free window.
+const tutorAllowed = (user) => (paidActive(user) ? (PLANS[user.plan_type] ? !!PLANS[user.plan_type].tutor : true) : !!(user && user.free_tests_expire_at && new Date(user.free_tests_expire_at) > new Date()));
 
 // Free tests last 30 days from registration (users.free_tests_expire_at). Once it is in the past, and no paid plan is
 // active, the balance is unusable. Buying any pack clears the column (activatePlan), so purchased tests never expire.
@@ -556,7 +553,7 @@ router.get('/plans', (req, res) => {
 
 module.exports = router;
 module.exports.PLANS = PLANS;
-module.exports.dailyCapFor = dailyCapFor;
+module.exports.tutorAllowed = tutorAllowed;
 module.exports.paidActive = paidActive;
 module.exports.freeTestsExpired = freeTestsExpired;
 module.exports.FREE_TEST_DAYS = FREE_TEST_DAYS;

@@ -30,7 +30,7 @@ before(async () => {
   const app = express(); app.use(express.json()); app.use('/api/tutor', require('../routes/misc').tutorRouter);
   server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
   base = `http://127.0.0.1:${server.address().port}/api/tutor`;
-  user = await M.User.create({ name: 'Aarav Sharma', email: 'aarav.sharma@example.test', phone: '9876543210', password_hash: 'x', is_verified: true, referral_code: 'TUT1', target_exams: ['jee_main'] });
+  user = await M.User.create({ name: 'Aarav Sharma', email: 'aarav.sharma@example.test', phone: '9876543210', password_hash: 'x', is_verified: true, referral_code: 'TUT1', target_exams: ['jee_main'], free_tests_expire_at: new Date(Date.now() + 86400000) });
   token = jwt.sign({ id: user.id }, process.env.JWT_SECRET);
 });
 beforeEach(() => { sent.length = 0; });
@@ -70,4 +70,44 @@ test('an over-long message is truncated to 4000 characters, not rejected', async
   assert.strictEqual(r.status, 200);
   assert.ok(sent[0].includes('x'.repeat(4000)));
   assert.ok(!sent[0].includes('x'.repeat(4001)));
+});
+
+// AI Tutor is a plan feature: Monthly Plus and above (PLANS[*].tutor), or a free user inside the free window.
+const mkUser = async (extra) => { const n = (mkUser.n = (mkUser.n || 0) + 1); const u = await M.User.create({ name: 'G', email: `gate${n}@example.test`, password_hash: 'x', is_verified: true, referral_code: `GT${n}`, ...extra }); return jwt.sign({ id: u.id }, process.env.JWT_SECRET); };
+const future = () => new Date(Date.now() + 5 * 86400000), past = () => new Date(Date.now() - 1000);
+
+test('gate: Starter and Monthly Pro are refused with 403 plan_required, and no provider call is made', async () => {
+  for (const plan_type of ['starter', 'monthly']) {
+    const tok = await mkUser({ plan_type, plan_expiry: future() });
+    const r = await chat({ messages: msgs(1) }, tok);
+    assert.strictEqual(r.status, 403, plan_type); assert.strictEqual(r.json.reason, 'plan_required'); assert.strictEqual(r.json.error, 'AI Tutor is included in Monthly Plus and above');
+  }
+  assert.strictEqual(sent.length, 0);
+});
+
+test('gate: Monthly Plus, 3 Month Pack and Annual get the tutor while the plan is active (read from PLANS, not a list here)', async () => {
+  const { PLANS } = require('../routes/payments');
+  for (const plan_type of Object.keys(PLANS).filter(id => PLANS[id].tutor)) {
+    assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ plan_type, plan_expiry: future() }))).status, 200, plan_type);
+  }
+  assert.deepStrictEqual(Object.keys(PLANS).filter(id => PLANS[id].tutor), ['plus', 'semester', 'annual']);
+});
+
+test('gate: a lapsed Plus plan is out, a free user is in only while the free window is open, a returning/NULL free user is out', async () => {
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ plan_type: 'plus', plan_expiry: past() }))).status, 403);
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ free_tests_expire_at: future() }))).status, 200);
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({ free_tests_expire_at: past() }))).status, 403);
+  assert.strictEqual((await chat({ messages: msgs(1) }, await mkUser({}))).status, 403);
+});
+
+test('gate: a Starter buyer loses the free-window tutor (buying clears the window), and a user carrying the retired elite plan keeps it', async () => {
+  const payments = require('../routes/payments');
+  assert.strictEqual(payments.tutorAllowed({ plan_type: 'starter', plan_expiry: future(), free_tests_expire_at: null }), false);
+  assert.strictEqual(payments.tutorAllowed({ plan_type: 'elite', plan_expiry: null }), true);
+  assert.strictEqual(payments.tutorAllowed(null), false);
+});
+
+test('GET /payments/plans carries tutor: boolean on every plan and no daily_cap', () => {
+  const { PLANS } = require('../routes/payments');
+  for (const p of Object.values(PLANS)) { assert.strictEqual(typeof p.tutor, 'boolean'); assert.ok(!('daily_cap' in p)); }
 });
