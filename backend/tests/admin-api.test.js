@@ -177,6 +177,13 @@ test('POST /admin/contests validates and ignores extra fields', async () => {
   assert.strictEqual(r.status, 201); const u = await M.Contest.findByPk(r.json.contest.id);
   assert.strictEqual(u.status, 'upcoming'); assert.strictEqual(u.results_published, false); assert.strictEqual(u.generated_exam_id, null);
 });
+test('GET /admin/forum/posts lists pinned posts first, then newest', async () => {
+  const au = await mk('student');
+  const old = await M.ForumPost.create({ user_id: au.id, title: 'Old pinned', body: 'B', is_pinned: true, created_at: new Date(Date.now() - 9e8) });
+  const fresh1 = await M.ForumPost.create({ user_id: au.id, title: 'Fresh unpinned', body: 'B', created_at: new Date() });
+  const ids = (await call('GET', '/admin/forum/posts', { token: A.token })).json.posts.map(p => p.id);
+  assert.ok(ids.indexOf(old.id) !== -1 && ids.indexOf(old.id) < ids.indexOf(fresh1.id), 'pinned before newer unpinned');
+});
 test('PUT /admin/forum/posts/:id only writes status and is_pinned', async () => {
   const author = await mk('student');
   const p = await M.ForumPost.create({ user_id: author.id, title: 'T', body: 'B', upvotes: 1 });
