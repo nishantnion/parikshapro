@@ -754,7 +754,7 @@ adminRouter.get('/analytics', adminAuth, async (req, res) => {
       raw: true,
     });
     const planDistribution = await User.findAll({
-      where: notDeleted, // a deleted row is reset to 'free' and would inflate it
+      where: { ...notDeleted, role: 'student' }, // customers only: a deleted row is reset to 'free' and would inflate it, and an admin's own 'elite' is not a sale
       attributes: ['plan_type', [sequelize.fn('COUNT', '*'), 'count']],
       group: ['plan_type'], raw: true,
     });
