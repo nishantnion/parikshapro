@@ -45,6 +45,11 @@ const LEGACY_PAID_CAP = 3;
 const paidActive = (user) => !!user && user.plan_type && user.plan_type !== 'free' && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
 const dailyCapFor = (user) => (paidActive(user) ? (PLANS[user.plan_type] ? PLANS[user.plan_type].daily_cap : LEGACY_PAID_CAP) : FREE_DAILY_CAP);
 
+// Free tests last 30 days from registration (users.free_tests_expire_at). Once it is in the past, and no paid plan is
+// active, the balance is unusable. Buying any pack clears the column (activatePlan), so purchased tests never expire.
+const FREE_TEST_DAYS = 30;
+const freeTestsExpired = (user) => !!(user && user.free_tests_expire_at && new Date(user.free_tests_expire_at) <= new Date() && !paidActive(user));
+
 // Flip the transaction to success and report whether THIS call was the one that
 // did it. Reading the status and then writing it leaves a window where two
 // concurrent requests both see `pending` and both activate — /verify racing the
@@ -166,6 +171,7 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   const [credited] = await User.update({
     plan_type: metadata.plan_id,
     plan_expiry: expiresAt,
+    free_tests_expire_at: null, // any pack makes the whole balance permanent
     tests_remaining: sequelize.literal(`COALESCE(tests_remaining, 0) + ${Number(plan.tests)}`),
   }, { where: { id: user.id, ...LIVE } });
   if (credited !== 1) {
@@ -550,4 +556,7 @@ router.get('/plans', (req, res) => {
 module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.dailyCapFor = dailyCapFor;
+module.exports.paidActive = paidActive;
+module.exports.freeTestsExpired = freeTestsExpired;
+module.exports.FREE_TEST_DAYS = FREE_TEST_DAYS;
 module.exports.activatePlan = activatePlan; // for tests
