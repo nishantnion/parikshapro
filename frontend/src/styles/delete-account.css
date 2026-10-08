@@ -14,3 +14,4 @@
 .da-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .da-actions .me-btn { flex: 1 1 140px; }
 .me-btn.da-go { background: var(--bad-ink); border-color: var(--bad-ink); color: #fff; font-weight: var(--w-bold); }
+.da-block a { color: var(--accent-ink); text-decoration: underline; }
