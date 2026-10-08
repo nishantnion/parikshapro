@@ -39,3 +39,10 @@
 .ct-what { min-width: 0; overflow-wrap: anywhere; }
 .ct-act { display: flex; align-items: center; gap: 8px; }
 @media (max-width: 700px) { .ct-row { grid-template-columns: minmax(0, 1fr); } }
+/* Admin Users: the table on a wide screen, one card per user on a phone. */
+.usr-cards { display: none; list-style: none; margin: 0; padding: 0; }
+.usr-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.usr-card:first-child { border-top: 0; padding-top: 0; }
+.usr-card-main { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
+.usr-card-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 700px) { .usr-table { display: none; } .usr-cards { display: block; } }
