@@ -245,7 +245,8 @@ contestRouter.get('/', optionalAuth, async (req, res) => {
   try {
     // docs/contest-design.md §2. An empty list rather than an error, so the
     // screen renders its "nothing on right now" state instead of looking broken.
-    if (!(await contestsEnabled())) return res.json({ contests: [] });
+    // contests_enabled lets the UI say "not running" and hide the menu entry, instead of guessing from an empty list.
+    if (!(await contestsEnabled())) return res.json({ contests: [], contests_enabled: false });
     const contests = await Contest.findAll({
       where: { status: { [Op.in]: ['upcoming', 'registration_open', 'live', 'completed'] } },
       order: [['scheduled_at', 'ASC']], limit: 20,
@@ -256,7 +257,7 @@ contestRouter.get('/', optionalAuth, async (req, res) => {
       if (req.user) isEnrolled = !!(await ContestEnrollment.findOne({ where: { contest_id: c.id, user_id: req.user.id } }));
       return { ...c.toJSON(), participant_count: count, is_enrolled: isEnrolled };
     }));
-    res.json({ contests: enriched });
+    res.json({ contests: enriched, contests_enabled: true });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
