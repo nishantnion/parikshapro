@@ -49,6 +49,15 @@ const aiLimiter = rateLimit({
   message: { error: 'AI rate limit exceeded' },
 });
 
+// POST /exams/:id/start builds a paper (real money) and is the route the per-user daily cap used to guard. With that cap gone this is the
+// per-minute bound: a student starts a few papers a minute at most; resumes and retries count too, so it is deliberately roomier than aiLimiter.
+const startLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.START_RATE_LIMIT_MAX) || 10,
+  keyGenerator: limiterKey,
+  message: { error: 'Too many requests. Please wait a moment and try again.', reason: 'rate_limited' },
+});
+
 // Admin diagnostics that make a real outbound call on every request. The global
 // limiter allows 1000/15min, which is far too generous for a route that signs an
 // RS256 JWT and asks Google for a token each time: Google rate-limits token
@@ -83,4 +92,4 @@ const deleteAccountMsg = { error: 'Too many attempts. Please wait a while and tr
 const deleteAccountUserLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyGenerator: limiterKey, message: deleteAccountMsg });
 const deleteAccountIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, keyGenerator: (req) => ipKeyGenerator(req.ip), message: deleteAccountMsg });
 
-module.exports = { limiter, authLimiter, aiLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };
+module.exports = { limiter, authLimiter, aiLimiter, startLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };

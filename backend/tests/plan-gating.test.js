@@ -65,3 +65,17 @@ test('papers already being built are bounded by the credits left: more than cred
 
 // Olympiad bank papers (stored as Medium, difficulty is the series) are exempt from the Easy-only rule on purpose: olympiad-student.test.js starts
 // Medium series rows as a free account, and that is the test that would fail if the exemption broke.
+
+test('the per-minute start limiter (what bounds a single account now): the 11th start in a minute is 429 rate_limited, per user', async () => {
+  const express = require('express'); const jwt = require('jsonwebtoken');
+  const { startLimiter } = require('../middleware/limiters');
+  const app = express(); app.use(/^\/api\/exams\/[^/]+\/start$/, startLimiter); app.post('/api/exams/:id/start', (req, res) => res.json({ ok: true }));
+  const srv = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  try {
+    const go = async (tok) => (await fetch(`http://127.0.0.1:${srv.address().port}/api/exams/x/start`, { method: 'POST', headers: { Authorization: `Bearer ${tok}` } }));
+    const a = jwt.sign({ id: 'user-a' }, process.env.JWT_SECRET), b = jwt.sign({ id: 'user-b' }, process.env.JWT_SECRET);
+    for (let i = 0; i < 10; i++) assert.strictEqual((await go(a)).status, 200);
+    const r = await go(a); assert.strictEqual(r.status, 429); assert.strictEqual((await r.json()).reason, 'rate_limited');
+    assert.strictEqual((await go(b)).status, 200, 'another user is not throttled');
+  } finally { srv.close(); }
+});

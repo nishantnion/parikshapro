@@ -109,7 +109,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // ── RATE LIMITING ─────────────────────────────────────────────────────────────
-const { limiter, authLimiter, aiLimiter } = require('./middleware/limiters');
+const { limiter, authLimiter, aiLimiter, startLimiter } = require('./middleware/limiters');
 
 app.use('/api/', limiter);
 app.use('/api/auth/login', authLimiter);
@@ -120,6 +120,8 @@ app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/study/ai-note', aiLimiter);
 app.use('/api/tutor/chat', aiLimiter);
+// Paper generation: per user per minute (START_RATE_LIMIT_MAX, default 10). This replaces the per-user daily cap as the per-account bound.
+app.use(/^\/api\/exams\/[^/]+\/start$/, startLimiter);
 // /exams/attempts/:id/analyze and /translate both call an LLM and were covered
 // only by the general 1000-per-15-minutes limit — one account could spend the
 // whole day's provider quota from a loop. Matched by regex because the routes

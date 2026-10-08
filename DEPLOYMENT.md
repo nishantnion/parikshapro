@@ -203,6 +203,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `GEMINI_API_KEY` | same key chalega | same |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
 | `PAPER_QUESTIONS_CAP` | `15` | **`15` jab tak cost reconcile na ho.** Khaali / `0` = har paper exam ka asli size (JEE Main 75, NEET 180, NDA 270 ...) sabke liye, free ya paid. Number = har non-olympiad paper itne questions par cap. Asli size 6-23 provider calls aur ~₹8-48 ka hai (15-question paper ke mukable kai guna); isse `GLOBAL_DAILY_AI` bhi jaldi bharta hai (23-call paper = 400 ka ~6%). Per-user daily limit ab nahi hai, purane `FREE_DAILY_CAP` / `FREE_QUESTIONS` / `PAID_QUESTIONS` / `TEST_MODE_QUESTIONS` ignore hote hain |
+| `START_RATE_LIMIT_MAX` | `10` | `10` — `POST /exams/:id/start` (paper generation) per user per minute; per-user daily cap hat gaya hai, ye uski jagah per-minute bound hai |
 | `GLOBAL_DAILY_AI` | `400` | `400` — provider requests/day across all users; at the ceiling generation stops, nothing else does |
 | `FALLBACK_DAILY_PAISE` | `5000` | `5000` — ₹50/day ceiling on the Claude fallback |
 | `OLYMPIAD_BUILD_MAX` | `20` | `20` — questions one `POST /api/admin/bank/build` may ask for (hard ceiling 40); provider calls per build = ceil(n/10) x 2 |
