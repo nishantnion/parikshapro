@@ -47,3 +47,22 @@ test('GET /user/referrals returns masked referee names, same shape', async () =>
   assert.ok(!text.includes('Sharma'));
   assert.strictEqual((await fetch(`${base}/user/referrals`)).status, 401);
 });
+
+test('a referrer whose free window already closed gets the +1 as a usable test: the window is reopened for 30 days', async () => {
+  const day = 86400000;
+  const ref = await M.User.create({ name: 'Old Timer', email: 'oldtimer@example.test', password_hash: 'x', is_verified: true, referral_code: 'OLDT1', tests_remaining: 0, free_tests_expire_at: new Date(Date.now() - day) });
+  const kid = await M.User.create({ name: 'Ishaan Rao', email: 'ishaan@example.test', password_hash: 'x', is_verified: false, referral_code: 'ISHA1', referred_by: ref.id, otp: '654321', otp_expires: new Date(Date.now() + 600000) });
+  await M.Referral.create({ referrer_id: ref.id, referee_id: kid.id });
+  const r = await fetch(`${base}/auth/verify-email`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'ishaan@example.test', otp: '654321' }) });
+  assert.strictEqual(r.status, 200);
+  const after = await M.User.findByPk(ref.id);
+  assert.strictEqual(after.tests_remaining, 1);
+  assert.ok(Math.abs(new Date(after.free_tests_expire_at).getTime() - (Date.now() + 30 * day)) < 60000, String(after.free_tests_expire_at));
+  // a referrer with a window still open, or no deadline, keeps what they have
+  const open = new Date(Date.now() + 5 * day);
+  const ref2 = await M.User.create({ name: 'Fresh Ref', email: 'freshref@example.test', password_hash: 'x', is_verified: true, referral_code: 'FRSH1', tests_remaining: 0, free_tests_expire_at: open });
+  const kid2 = await M.User.create({ name: 'Tara Das', email: 'tara@example.test', password_hash: 'x', is_verified: false, referral_code: 'TARA1', referred_by: ref2.id, otp: '111222', otp_expires: new Date(Date.now() + 600000) });
+  await M.Referral.create({ referrer_id: ref2.id, referee_id: kid2.id });
+  await fetch(`${base}/auth/verify-email`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'tara@example.test', otp: '111222' }) });
+  assert.strictEqual(new Date((await M.User.findByPk(ref2.id)).free_tests_expire_at).getTime(), open.getTime());
+});

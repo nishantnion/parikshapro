@@ -6,17 +6,19 @@ const assert = require('node:assert');
 const f = require('./exam-fixture');
 f.install(before, after);
 const { M, ctl, newUser, paid, sched, start, left } = f;
+process.env.PAYMENTS_LIVE = 'true';   // the expiry is only enforced once payments are live (payments.js paymentsLive)
 const payments = require('../routes/payments');
 const day = 86400000;
 const past = () => new Date(Date.now() - 1000);
 const MSG = 'Your free tests expired. Pick a pack to continue.';
 let k = 0;
+const snap = (id) => { const p = payments.PLANS[id]; return { plan_id: id, plan_tests: p.tests, plan_validity_days: p.validity_days, plan_price: p.price, plan_name: p.name }; };
 const buy = async (u, plan_id) => {
   k++;
   const price = payments.PLANS[plan_id].price;
-  const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: `order_FX${k}`, amount: price, amount_with_gst: price, type: 'plan_purchase', status: 'success', metadata: { plan_id }, invoice_number: `PP-FX${k}` });
+  const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: `order_FX${k}`, amount: price, amount_with_gst: price, type: 'plan_purchase', status: 'success', metadata: snap(plan_id), invoice_number: `PP-FX${k}` });
   const mail = require('../utils/email'); const send = mail.sendMail; mail.sendMail = async () => ({ sent: false });
-  try { return await payments.activatePlan({ user: await M.User.findByPk(u.id), transaction: tx, metadata: { plan_id }, paymentId: 'pay_FX', isMock: true }); } finally { mail.sendMail = send; }
+  try { return await payments.activatePlan({ user: await M.User.findByPk(u.id), transaction: tx, metadata: snap(plan_id), paymentId: 'pay_FX', isMock: true }); } finally { mail.sendMail = send; }
 };
 
 test('an expired free account cannot start: 403 with a clear message, no AI call, no credit taken, no attempt left behind', async () => {
@@ -114,4 +116,24 @@ test('freeTestsExpired / paidActive / dailyCapFor: boundaries, NULL, and a user 
 test('a user carrying plan_type elite can still start a test', async () => {
   const { u, token } = await newUser({ plan_type: 'elite', plan_expiry: null, tests_remaining: 9999 });
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
+});
+
+test('PAYMENTS_LIVE not true: nothing is enforced (an expired deadline does not block /start); NULL deadline is no expiry either way; the column is still stamped', async () => {
+  const was = process.env.PAYMENTS_LIVE; process.env.PAYMENTS_LIVE = 'false';
+  try {
+    assert.strictEqual(payments.paymentsLive(), false);
+    assert.strictEqual(payments.freeTestsExpired({ plan_type: 'free', free_tests_expire_at: past() }), false);
+    const { u, token } = await newUser({ free_tests_expire_at: past() });
+    assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
+    assert.strictEqual(await left(u), 4);
+    delete process.env.PAYMENTS_LIVE; assert.strictEqual(payments.paymentsLive(), false, 'unset means off');
+  } finally { process.env.PAYMENTS_LIVE = was; }
+  assert.strictEqual(payments.freeTestsExpired({ plan_type: 'free', free_tests_expire_at: null }), false, 'NULL is no expiry while live too');
+});
+
+test('reopenedDeadline: only a free account whose deadline has passed gets a fresh 30 days', () => {
+  const { reopenedDeadline } = payments;
+  const near = (d) => Math.abs(d.getTime() - (Date.now() + 30 * day)) < 60000;
+  assert.ok(near(reopenedDeadline({ plan_type: 'free', free_tests_expire_at: past() })));
+  for (const u of [{ plan_type: 'free', free_tests_expire_at: new Date(Date.now() + day) }, { plan_type: 'free', free_tests_expire_at: null }, { plan_type: 'monthly', free_tests_expire_at: past() }, null]) assert.strictEqual(reopenedDeadline(u), null);
 });

@@ -11,7 +11,7 @@ const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
-const { dailyCapFor, paidActive, freeTestsExpired } = require('./payments');
+const { dailyCapFor, paidActive, freeTestsExpired, paymentsLive } = require('./payments');
 
 // Paper size by plan. Full-length papers stay off until there is a question
 // bank: per docs/unit-economics.md a heavy user goes from ~₹54 to ~₹409 a month
@@ -481,7 +481,7 @@ router.post('/:id/start', auth, async (req, res) => {
       try {
         // Same conditional UPDATE, one more predicate: an unpaid account whose free window closed during generation is not charged either.
         // (A purchase NULLs free_tests_expire_at, so paying mid-start still passes.)
-        const live = paidActive(user) ? {} : { [Op.or]: [{ free_tests_expire_at: null }, { free_tests_expire_at: { [Op.gt]: new Date() } }] };
+        const live = !paymentsLive() || paidActive(user) ? {} : { [Op.or]: [{ free_tests_expire_at: null }, { free_tests_expire_at: { [Op.gt]: new Date() } }] };
         [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { id: user.id, tests_remaining: { [Op.gt]: 0 }, ...live } });
       } catch (e) { await attempt.destroy().catch(() => {}); throw e; }
       if (!charged) {

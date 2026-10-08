@@ -8,7 +8,7 @@ const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore } = require('../middleware/auth');
 const { maskName } = require('./rankings');
-const { FREE_TEST_DAYS } = require('./payments');
+const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline } = require('./payments');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
 // per hash, which caps logins at under 2/sec per core. 10 is the OWASP floor
@@ -98,7 +98,7 @@ router.post('/register', [
     ]);
 
     // Notification
-    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests, valid for ${FREE_TEST_DAYS} days. Start your exam prep today!` });
+    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
@@ -146,6 +146,9 @@ router.post('/verify-email', [
       if (referral) {
         await referral.update({ status: 'completed', bonus_credited_at: new Date() });
         await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } });
+        // A referrer whose own free window already closed would get a test they cannot use: reopen it for a fresh 30 days.
+        const reopen = reopenedDeadline(await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'free_tests_expire_at'] }));
+        if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
         await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
       }
     }

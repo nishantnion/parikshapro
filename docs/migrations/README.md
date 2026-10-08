@@ -27,8 +27,29 @@ Apply in this order. 1-6, 9, 10, 11, 12 and 13 are additive and safe to run on a
 | 9 | `2026-10-admin-audit.sql` | `admin_audit_log` (append-only; ids and field-level before/after, no names or emails) | **`feat/admin-audit`**: every audited admin write. Run it **before deploying that code** | **user PATCH (role / plan / credits / verified) returns 500 and changes nothing** (fail closed: no audit row, no change). Contest, forum, broadcast, bank (review, edit, build), flag and mentor writes still work and only log the error. Safe to run early: nothing reads the table until that code ships |
 | 10 | `2026-10-api-metrics.sql` | `api_metrics_hourly`: per-route hourly hit, error and latency counters (route pattern only, no user data) | the API-monitoring **collector PR** (a later PR; it does not exist yet) | **nothing breaks**: the collector drops a failed flush and logs it, and the monitoring screen shows no data. Safe to run early: nothing reads or writes the table today |
 | 11 | `2026-10-device-tokens.sql` | `device_tokens` (FCM push targets). Idempotent: skips if the table already exists | push registration and the push half of every notification | device registration fails and **admin broadcast could not look up devices (it now skips push instead of failing)**. Push never reaches a phone without it. Safe to run any time |
-| 12 | `2026-10-free-expiry.sql` | `users.free_tests_expire_at` (nullable `DATETIME`), then a data statement that sets it to `NOW() + 30 DAY` for every existing `plan_type = 'free'` user. Statement 1 is a no-op on re-run (`IF NOT EXISTS`); the backfill only touches rows still `NULL` | **free-test expiry** (`feat/pricing-v2`). Run statement 1 **before deploying that code** | **500 on every authenticated route, login included** (`Unknown column`: the model selects it on every user load). If only the backfill is skipped nothing breaks and old free users simply never expire, because `NULL` means no expiry. Run the backfill once, right before or after the deploy, so beta users get their 30 days from then |
+| 12 | `2026-10-free-expiry.sql` | `users.free_tests_expire_at` (nullable `DATETIME`), then a data statement that sets it to `UTC_TIMESTAMP() + 30 DAY` for every existing `plan_type = 'free'` user. Statement 1 is a no-op on re-run (`IF NOT EXISTS`); the backfill only touches rows still `NULL` | **free-test expiry** (`feat/pricing-v2`). Run statement 1 **before deploying that code** | **500 on every authenticated route, login included** (`Unknown column`: the model selects it on every user load). If only the backfill is skipped nothing breaks: a `NULL` deadline means no expiry (tests usable, tutor open), so those users just never expire until the go-live UPDATE below. Run the backfill once, right before or after the deploy |
 | 13 | `2026-10-plan-plus.sql` | `'plus'` appended to the `users.plan_type` ENUM (one `ALTER ... MODIFY COLUMN`; every existing value kept, in the same order) | **Monthly Plus** (`feat/pricing-v2`): buying it, and an admin setting `plan_type = 'plus'`. Run it **before deploying that code** | **buying Monthly Plus fails after the payment is taken** (the plan write is rejected: invalid enum value) and the admin PATCH to `plus` fails; every other plan and route is unaffected. Safe to run early and safe to re-run |
+
+## Before deploying `feat/pricing-v2`: close pending plan orders
+
+Plan orders now carry a snapshot of the terms charged (`plan_id`, `plan_tests`, `plan_validity_days`, `plan_price`, `plan_name` in `transactions.metadata`); a paid order WITHOUT one (created before this deploy) is not activated, it is marked `refund_due`. So, right before the deploy, close every plan order that has not been paid yet (nothing can be bought while `PAYMENTS_LIVE` is off, so this is normally 0 rows; the check is cheap):
+
+```sql
+SELECT COUNT(*) FROM transactions WHERE type = 'plan_purchase' AND status = 'pending';
+UPDATE transactions SET status = 'failed' WHERE type = 'plan_purchase' AND status = 'pending';
+```
+
+A `failed` order can still be claimed by a late capture, but that capture also lands in `refund_due` (no snapshot), which `/admin/transactions?refund_due=true` lists for a manual refund.
+
+## Go-live step: when `PAYMENTS_LIVE` is turned on
+
+`PAYMENTS_LIVE` exists twice and both are set together: the frontend constant (`frontend/src/config.js`) and the backend env var `PAYMENTS_LIVE=true`. While the backend one is not `true`, free-test expiry is **not enforced** (a deadline is still stamped at sign-up; the Dashboard and Terms do not mention one). The moment you turn it on, deadlines stamped earlier may be in the past, so in the same change run once:
+
+```sql
+UPDATE users SET free_tests_expire_at = UTC_TIMESTAMP() + INTERVAL 30 DAY WHERE plan_type = 'free';
+```
+
+Then nobody is expired the instant it goes live; everyone has 30 days from go-live.
 
 ## After applying
 
