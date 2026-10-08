@@ -25,28 +25,25 @@ const getRazorpay = () => {
 // host would have reopened /mock-complete by default.
 const isMockMode = () => process.env.ALLOW_MOCK_PAYMENTS === 'true' && !getRazorpay();
 
-// daily_cap is how many papers this plan may GENERATE per day, and it is what
-// retires `elite: { tests: 9999 }` as an uncapped liability — at 3/day the
-// elite plan clears its own break-even instead of betting that its heaviest
-// users stay lazy. `tests` is still the total the plan buys; daily_cap is the
-// rate at which it can be spent.
+// daily_cap is how many papers this plan may GENERATE per day. Every plan has a finite `tests`
+// total (the old uncapped `elite: { tests: 9999 }` is retired), and daily_cap is the rate at
+// which it can be spent. `elite` stays in the users.plan_type ENUM so old rows stay valid, but
+// it has no PLANS row: see dailyCapFor for how a user still carrying it is treated.
 const PLANS = {
-  starter:  { tests: 5,   validity_days: 30,   price: 9,   name: 'Starter Pack',     daily_cap: 3 },
-  monthly:  { tests: 20,  validity_days: 30,   price: 49,  name: 'Monthly Pro',      daily_cap: 3 },
-  semester: { tests: 15,  validity_days: 60,   price: 59,  name: 'Semester Pack',    daily_cap: 3 },
-  annual:   { tests: 100, validity_days: 365,  price: 299, name: 'Annual Pro',       daily_cap: 3 },
-  elite:    { tests: 9999,validity_days: 365,  price: 499, name: 'All India Elite',  daily_cap: 3 },
+  starter:  { tests: 5,   validity_days: 30,   price: 19,  name: 'Starter Pack',     daily_cap: 3 },
+  monthly:  { tests: 20,  validity_days: 30,   price: 59,  name: 'Monthly Pro',      daily_cap: 3 },
+  semester: { tests: 45,  validity_days: 90,   price: 149, name: '3 Month Pack',     daily_cap: 3 }, // id kept: the DB enum and old rows say `semester`
+  annual:   { tests: 120, validity_days: 365,  price: 399, name: 'Annual Pro',       daily_cap: 3 },
 };
 
 // A free account has no PLANS row. One paper a day: enough to form the habit,
 // cheap enough that a thousand of them do not threaten the provider's free tier.
 const FREE_DAILY_CAP = Number(process.env.FREE_DAILY_CAP) || 1;
 
-const dailyCapFor = (user) => {
-  const plan = PLANS[user && user.plan_type];
-  const active = plan && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
-  return active ? plan.daily_cap : FREE_DAILY_CAP;
-};
+// A retired plan id (`elite`, no PLANS row) keeps the paid cap while its expiry is unset or in the future, as before.
+const LEGACY_PAID_CAP = 3;
+const paidActive = (user) => !!user && user.plan_type && user.plan_type !== 'free' && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
+const dailyCapFor = (user) => (paidActive(user) ? (PLANS[user.plan_type] ? PLANS[user.plan_type].daily_cap : LEGACY_PAID_CAP) : FREE_DAILY_CAP);
 
 // Flip the transaction to success and report whether THIS call was the one that
 // did it. Reading the status and then writing it leaves a window where two
@@ -342,7 +339,7 @@ router.post('/verify', auth, async (req, res) => {
         return res.status(503).json({ error: 'Payments are temporarily unavailable. Please try again later.' });
       }
       // The signature must be over THIS transaction's own Razorpay order. Hashing the client's order id let one paid
-      // (order, payment, signature) triple redeem any other pending order the same user owned (Rs 9 paid, elite activated).
+      // (order, payment, signature) triple redeem any other pending order the same user owned (Rs 19 paid, annual activated).
       if (!transaction.razorpay_order_id || razorpay_order_id !== transaction.razorpay_order_id) return res.status(400).json({ error: 'Payment verification failed' });
       const body = transaction.razorpay_order_id + '|' + razorpay_payment_id;
       const expectedSig = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(body).digest('hex');
