@@ -36,6 +36,9 @@ const User = sequelize.define('User', {
   // else's rank or the N shown to them.
   state: { type: DataTypes.STRING(40), allowNull: true, defaultValue: null },
   rank_hidden: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  // Free tests expire: set to registration + 30 days (docs/migrations/2026-10-free-expiry.sql). While it is in the past and no
+  // paid plan is active the free balance cannot be spent (exams.js /start). Any purchase sets it to NULL: purchased tests never expire.
+  free_tests_expire_at: { type: DataTypes.DATE, allowNull: true, defaultValue: null },
 }, { tableName: 'users' });
 
 // ── EXAM CATEGORY ─────────────────────────────────────────────────────────────

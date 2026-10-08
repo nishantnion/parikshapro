@@ -135,7 +135,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
         name: 'Deleted user', email: deletedEmailFor(oldEmail), password_hash: scrambled,
         avatar_url: null, state: null, rank_hidden: true, referral_code: null, referred_by: null, google_id: null,
         otp: null, otp_expires: null, refresh_token: null, reset_token: null, reset_token_expires: null,
-        target_exams: [], plan_type: 'free', plan_expiry: null, tests_remaining: 0, contest_credits: 0,
+        target_exams: [], plan_type: 'free', plan_expiry: null, free_tests_expire_at: null, tests_remaining: 0, contest_credits: 0,
         is_verified: false, test_mode: false, streak: 0, total_tests: 0,
       }, { where: { id: uid }, ...t });
       return false;
