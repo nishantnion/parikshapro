@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { contestAPI, paymentAPI } from '../api';
 import toast from 'react-hot-toast';
@@ -7,15 +8,26 @@ import toast from 'react-hot-toast';
 // Web-only — excluded from the native route table (docs/app-scope-mobile.md §1.2).
 export default function Contests() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [contests, setContests] = useState([]);
+  const [enabled, setEnabled] = useState(null);   // null until the list answers; false = contests are switched off
+  const [loadErr, setLoadErr] = useState(false);
+  const [nonce, setNonce] = useState(0);
   const [leaderboard, setLeaderboard] = useState([]);
   const [history, setHistory] = useState([]);
   const [tab, setTab] = useState('upcoming');
 
   useEffect(() => {
-    contestAPI.list().then(r => { setContests(r.data.contests); if (r.data.contests[0]) contestAPI.leaderboard(r.data.contests[0].id).then(lr => setLeaderboard(lr.data.leaderboard)).catch(() => {}); });
-    if (user) contestAPI.history().then(r => setHistory(r.data.history)).catch(() => {});
-  }, [user]);
+    let live = true;
+    contestAPI.list().then(r => {
+      if (!live) return;
+      const list = Array.isArray(r.data.contests) ? r.data.contests : [];
+      setContests(list); setEnabled(r.data.contests_enabled !== false); setLoadErr(false);
+      if (r.data.contests_enabled !== false && list[0]) contestAPI.leaderboard(list[0].id).then(lr => { if (live) setLeaderboard(lr.data.leaderboard); }).catch(() => {});
+    }).catch(() => { if (live) setLoadErr(true); });
+    if (user) contestAPI.history().then(r => { if (live) setHistory(r.data.history); }).catch(() => {});
+    return () => { live = false; };
+  }, [user, nonce]);
 
   const handleEnroll = async (contest) => {
     if (contest.is_enrolled) return;
@@ -45,6 +57,25 @@ export default function Contests() {
     } catch (err) { toast.error(err.response?.data?.error || 'Could not enroll. Please try again.'); }
   };
 
+  if (loadErr) return (
+    <div className="page-container">
+      <div className="mb-24"><div className="page-title">🏆 CONTESTS</div></div>
+      <div className="card" role="alert"><div className="bold mb-4">We could not load contests</div><div className="text-muted text-sm mb-12">Check your connection and try again.</div><button className="btn btn-secondary btn-sm" onClick={() => { setLoadErr(false); setNonce(n => n + 1); }}>Try again</button></div>
+    </div>
+  );
+  if (enabled === null) return <div className="loading-center"><div className="spinner" /></div>;
+  if (enabled === false) return (
+    <div className="page-container">
+      <div className="mb-24"><div className="page-title">🏆 CONTESTS</div></div>
+      <div className="card text-center" role="status" style={{ padding: 40 }}>
+        <div style={{ fontSize: 40 }} aria-hidden="true">🏆</div>
+        <div className="bold text-lg mt-8">Contests are not running right now</div>
+        <div className="text-muted text-sm mt-8 mb-16">There is nothing to enter at the moment. We will announce it here when contests start. Until then, keep practising with a mock test.</div>
+        <button className="btn btn-primary" onClick={() => navigate('/schedule')}>Start a mock test</button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="page-container">
       <div className="mb-24"><div className="page-title">🏆 WEEKLY CONTESTS</div><div className="page-sub">Every Sunday • Live Leaderboard • Win Prizes</div></div>
@@ -73,6 +104,7 @@ export default function Contests() {
 
       {tab === 'upcoming' && (
         <div>
+          {contests.length === 0 && <div className="card text-center" role="status" style={{ padding: 40 }}><div className="bold mb-4">No contests scheduled right now</div><div className="text-muted text-sm">Check back soon. New contests appear here as soon as they are announced.</div></div>}
           {contests.map(c => (
             <div key={c.id} className="card mb-12" style={{ borderColor: c.status === 'live' ? 'var(--red)' : c.status === 'registration_open' ? 'rgba(37,99,235,0.3)' : 'var(--border)' }}>
               <div className="flex-between">
@@ -122,7 +154,7 @@ export default function Contests() {
         <div>
           {history.length === 0 ? <div className="card text-center" style={{ padding: 40 }}><div className="text-muted">No contest history yet</div></div> : history.map(h => (
             <div key={h.id} className="card mb-12 flex-between">
-              <div><div className="bold text-sm">{h.Contest?.title}</div><div className="text-muted text-xs mt-4">{h.Contest?.scheduled_at ? new Date(h.Contest.scheduled_at).toLocaleDateString() : ''}</div></div>
+              <div><div className="bold text-sm">{h.Contest?.title}</div><div className="text-muted text-xs mt-4">{h.Contest?.scheduled_at ? new Date(h.Contest.scheduled_at).toLocaleDateString('en-IN') : ''}</div></div>
               <div className="text-center">{h.rank ? <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}>#{h.rank}</div> : <span className="badge badge-gray">Pending</span>}</div>
             </div>
           ))}

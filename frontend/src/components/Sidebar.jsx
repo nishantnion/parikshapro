@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
 import { IS_NATIVE } from '../config';
+import useContestsEnabled from '../hooks/useContestsEnabled';
 
 const NAV = [
   { label: 'Main', items: [
@@ -28,6 +29,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
+  const contestsOn = useContestsEnabled();   // Contests stay out of the menu while the flag is off, like on the dashboard
 
   useEffect(() => {
     if (!user) return;
@@ -83,7 +85,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
       {NAV.map(section => (
         <div key={section.label}>
           <div className="nav-section">{section.label}</div>
-          {section.items.map(item => (
+          {section.items.filter(item => item.path !== '/contests' || contestsOn).map(item => (
             <button
               key={item.path}
               className={`nav-item ${pathname === item.path || pathname.startsWith(item.path + '/') ? 'active' : ''}`}
