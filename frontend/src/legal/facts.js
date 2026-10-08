@@ -18,6 +18,9 @@ export const FREE_EXPIRY_NOTE = 'Buy any package and your whole balance, free te
 // Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
 // every number; this list only decides which ids are displayed (an id the UI has no copy for is
 // skipped) so Pricing and Billing can never disagree about the line-up.
+// Short names for the plan badge (Profile, Sidebar), keyed by users.plan_type. `elite` is not sold any more but an old row can carry it;
+// `semester` is the 3 Month Pack (the id is kept so old rows stay valid).
+export const PLAN_NAMES = { free: 'Free', starter: 'Starter', monthly: 'Monthly', semester: '3 Month', annual: 'Annual', elite: 'Elite' };
 export const PLAN_ORDER = ['starter', 'monthly', 'semester', 'annual'];
 const validPlan = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
 export const orderedPlans = (plans) => PLAN_ORDER.filter(id => validPlan(plans && plans[id])).map(id => [id, plans[id]]);

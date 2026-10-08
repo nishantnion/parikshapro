@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
 import { IS_NATIVE } from '../config';
+import { PLAN_NAMES } from '../legal/facts';
 import useContestsEnabled from '../hooks/useContestsEnabled';
 
 const NAV = [
@@ -76,7 +77,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
           </div>
           <div style={{ overflow: 'hidden', flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</div>
-            <div className="text-xs text-muted">{user.plan_type?.toUpperCase()} • {user.tests_remaining} tests</div>
+            <div className="text-xs text-muted">{(PLAN_NAMES[user.plan_type] || user.plan_type)?.toUpperCase()} • {user.tests_remaining} tests</div>
           </div>
         </div>
       )}

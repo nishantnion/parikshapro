@@ -5,7 +5,7 @@ import {
   ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy, UsersRound,
   ShieldCheck, FileText, Undo2, Tag, Mail, Info,
 } from 'lucide-react';
-import { LEGAL_LINKS } from '../legal/facts';
+import { LEGAL_LINKS, PLAN_NAMES as PLAN_LABEL } from '../legal/facts';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
@@ -28,8 +28,6 @@ import '../styles/screens-rankings.css';
 // "Download settings" from the mockup is not here: there is no offline
 // download in this product, and a settings row that opens nothing is the kind
 // of unfinished edge the redesign exists to remove.
-
-const PLAN_LABEL = { free: 'Free', starter: 'Starter', monthly: 'Monthly', semester: 'Semester', annual: 'Annual', elite: 'Elite' };
 
 const LEGAL_ICON = { '/privacy': ShieldCheck, '/terms': FileText, '/refund': Undo2, '/pricing': Tag, '/contact': Mail, '/about': Info };
 const LEGAL_ROWS = LEGAL_LINKS.map(l => ({ ...l, icon: LEGAL_ICON[l.to] || FileText }));
