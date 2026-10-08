@@ -64,7 +64,7 @@ export default function Billing() {
               const v = await paymentAPI.verify({ ...response, transaction_id: orderRes.data.transaction_id });
               await refreshUser();
               paymentAPI.history().then(r => setHistory(r.data.transactions || [])).catch(() => {});
-              if (v.data?.activated === false) toast.error('Payment received but the plan could not be activated. It will be refunded. Contact support if you do not see it.', { duration: 9000 });
+              if (v.data?.activated === false) toast.error('Your payment was received but the plan could not be activated. Our support team will refund it; contact us if you do not see the refund.', { duration: 9000 });
               else toast.success(`✅ ${plan.name} activated!`);
             } catch {
               toast.error('Payment received but activation failed. Please contact support.');

@@ -342,3 +342,12 @@ test('the credit and the subscription row are one DB transaction: a failing subs
   const row = await M.User.findByPk(u.id); assert.strictEqual(row.tests_remaining, 0); assert.strictEqual(row.plan_type, 'free');
   assert.strictEqual((await refundDue(o.json.transaction_id)).reason, 'activation_failed');
 });
+
+test('/verify after the webhook already claimed an order it could not activate does NOT say "Already verified": activated:false, refund_due:true; a normally activated one still does', async () => {
+  const mk = async (meta) => { const { u, token } = await newUser(); const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: `order_av_${Math.random()}`, amount: 59, amount_with_gst: 59, type: 'plan_purchase', status: 'success', metadata: meta, invoice_number: `PP-AV${Math.random()}` }); return post('/verify', token, { razorpay_order_id: tx.razorpay_order_id, razorpay_payment_id: 'pay_av', razorpay_signature: 'x', transaction_id: tx.id }); };
+  const due = await mk({ plan_id: 'monthly', refund_due: true, refund_reason: 'activation_failed' });
+  assert.strictEqual(due.status, 200); assert.strictEqual(due.json.activated, false); assert.strictEqual(due.json.refund_due, true);
+  assert.ok(/could not be activated/.test(due.json.message) && due.json.message !== 'Already verified');
+  const ok = await mk({ plan_id: 'monthly', plan_tests: 20, plan_validity_days: 30, plan_price: 59 });
+  assert.strictEqual(ok.json.message, 'Already verified'); assert.strictEqual(ok.json.activated, true); assert.strictEqual(ok.json.refund_due, false);
+});

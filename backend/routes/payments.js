@@ -356,6 +356,15 @@ router.post('/create-order', auth, async (req, res) => {
   }
 });
 
+// The answer for a transaction somebody else (the webhook, an earlier call) already claimed. It must not read as "activated" when that other path
+// could not activate the plan and marked the transaction refund_due: same shape as the failure answer, so the client says so honestly.
+const alreadyVerified = async (transaction) => {
+  const fresh = (await Transaction.findByPk(transaction.id)) || transaction;
+  const m = readMeta(fresh);
+  const due = !!m.refund_due;
+  return { success: true, message: due ? 'Payment received but the plan could not be activated. It will be refunded.' : 'Already verified', activated: !due, refund_due: due, invoice: fresh.invoice_number, razorpay_invoice_url: m.razorpay_invoice_url || null };
+};
+
 // ── VERIFY PAYMENT ────────────────────────────────────────────────────────────
 router.post('/verify', auth, async (req, res) => {
   try {
@@ -370,7 +379,7 @@ router.post('/verify', auth, async (req, res) => {
     // be replayed for another plan's worth of tests — and the client's own
     // retry-on-timeout would do it by accident.
     if (transaction.status === 'success') {
-      return res.json({ success: true, message: 'Already verified', invoice: transaction.invoice_number, razorpay_invoice_url: readMeta(transaction).razorpay_invoice_url || null });
+      return res.json(await alreadyVerified(transaction));
     }
 
     // Signature check. Mock mode is decided by the server, never by the caller.
@@ -397,7 +406,7 @@ router.post('/verify', auth, async (req, res) => {
 
     const paymentId = razorpay_payment_id || 'MOCK';
     if (!await claimTransaction(transaction, paymentId)) {
-      return res.json({ success: true, message: 'Already verified', invoice: transaction.invoice_number, razorpay_invoice_url: readMeta(transaction).razorpay_invoice_url || null });
+      return res.json(await alreadyVerified(transaction));
     }
 
     const user = await User.findByPk(req.user.id);
