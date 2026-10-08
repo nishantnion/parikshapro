@@ -103,7 +103,7 @@ const sections = [
       <ul>
         <li>On leaderboards your name is shortened to a first name and the initial of your last name, for example &ldquo;Asha K.&rdquo;.</li>
         <li>You can switch &ldquo;Hide me from leaderboards&rdquo; on in Profile, under Rankings. You still see your own rank; other students never see you in a list.</li>
-        <li>If you post in the community forum, your name is shown the same way (first name and the initial of your last name), with your avatar if you have set one, to signed-in users only. Do not post anything you would not want other students to read.</li>
+        <li>If you post in the community forum, your name is shown the same way (first name and the initial of your last name), to signed-in users only. No profile picture is shown. Do not post anything you would not want other students to read.</li>
         <li>If you refer a friend, you can see the name of the friend who joined through your code.</li>
       </ul>
     ),
