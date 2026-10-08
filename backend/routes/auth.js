@@ -98,7 +98,7 @@ router.post('/register', [
     ]);
 
     // Notification
-    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests. Start your exam prep today!` });
+    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests, valid for ${FREE_TEST_DAYS} days. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
