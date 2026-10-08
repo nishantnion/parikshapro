@@ -27,7 +27,7 @@ const readActiveExam = () => {
   try { return JSON.parse(localStorage.getItem(ACTIVE_EXAM) || 'null'); } catch { return null; }
 };
 
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning,' : h < 17 ? 'Good afternoon,' : 'Good evening,'; };
+const greeting = () => { const h = new Date().getHours(); return h >= 5 && h < 12 ? 'Good morning,' : h >= 12 && h < 17 ? 'Good afternoon,' : h >= 17 && h < 21 ? 'Good evening,' : 'Hello,'; };   // 9 pm to 5 am is neither morning nor a greeting for the evening
 const pct = (n) => Math.round(Number(n) || 0);
 
 // "in 3 days", "2 hours ago" without a date library.
