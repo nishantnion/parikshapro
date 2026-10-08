@@ -82,20 +82,29 @@ const setCache = async (key, data, ttlMs) => {
 
 // ── GEMINI CALL ───────────────────────────────────────────────────────────────
 
+// Gemini counts its internal "thinking" tokens against maxOutputTokens, so a ceiling sized for the visible answer alone
+// ends the reply early (MAX_TOKENS) and every call then fell through to paid Claude. Only the tokens actually produced
+// are billed, so headroom is free; Claude keeps the tight ceiling because callAI prices the fallback on it.
+const geminiCeiling = (maxTokens) => Math.min(maxTokens * 2 + 2000, 60000);
+
 const callGemini = async (prompt, maxTokens, json) => {
   const model = getGemini();
   if (!model) throw new Error('No Gemini key');
+  const ceiling = maxTokens ? geminiCeiling(maxTokens) : 0;
   const result = await model.generateContent({
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
-      ...(maxTokens ? { maxOutputTokens: maxTokens } : {}),
+      ...(ceiling ? { maxOutputTokens: ceiling } : {}),
       ...(json ? { responseMimeType: 'application/json' } : {}),
     },
   });
   // A truncated response still returns 200 — parsing it would throw something
   // unhelpful further down, so fail here where the cause is obvious.
   const finish = result.response.candidates?.[0]?.finishReason;
-  if (finish && finish !== 'STOP') throw new Error(`Gemini stopped early: ${finish}`);
+  if (finish && finish !== 'STOP') {
+    const u = result.response.usageMetadata || {};
+    throw new Error(`Gemini stopped early: ${finish} (answer ${u.candidatesTokenCount ?? '?'} tokens, thinking ${u.thoughtsTokenCount ?? '?'}, ceiling ${ceiling || 'none'})`);
+  }
   return result.response.text();
 };
 
