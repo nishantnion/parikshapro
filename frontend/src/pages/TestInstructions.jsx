@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, FileText, Clock, Target, Check, TriangleAlert } from 'lucide-react';
 import { examAPI } from '../api';
 import { openExamState, num2 } from './shared';
+import { guessRule } from '../lib/marksBreakdown';
 import { PENDING_KEY } from './Generating';
 import '../styles/screens-create.css';
 
@@ -74,6 +75,8 @@ export default function TestInstructions() {
 
   const correct = range(questions.map(q => q.marks));
   const wrong = range(questions.map(q => q.negative));
+  // One honest line from this paper's own marking (x / (m + x)); null when the paper carries no marks.
+  const guess = useMemo(() => guessRule(paper?.sections), [paper]);
 
   const examName = paper?.exam_title || state?.examName || 'Your test';
   const raw = state?.difficulty || readPending()?.difficulty;
@@ -158,6 +161,7 @@ export default function TestInstructions() {
                   <div className="ti-mark-lab">Unattempted</div>
                 </div>
               </div>
+              {guess && <p className="ti-guess">{guess}</p>}
             </section>
 
             <section>

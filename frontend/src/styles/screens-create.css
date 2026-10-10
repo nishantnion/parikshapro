@@ -313,6 +313,7 @@
 .ti-mark.bad .ti-mark-val { color: #B91C1C; }
 .ti-mark.zero { background: var(--card-2); border-color: var(--line); }
 .ti-mark.zero .ti-mark-val { color: var(--ink-2); }
+.ti-guess { margin: var(--s3) 0 0; font-size: var(--f-sub); line-height: 1.5; color: var(--ink-2); }
 
 .ti-checks { display: flex; flex-direction: column; gap: var(--s3); }
 .ti-check { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--f-body); color: var(--ink-2); line-height: 1.45; }
