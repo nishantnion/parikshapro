@@ -1,6 +1,6 @@
 // Numbers and wording that more than one legal page repeats, kept here so the Pricing table's
 // short "Refund conditions" and the full Refund policy cannot drift apart.
-import { PAYMENTS_LIVE } from '../config';
+import { PAYMENTS_LIVE } from '../config.js';
 
 export const ACTIVATION_FIX_DAYS = 3;         // working days support gets to fix a paid-but-not-activated pack
 export const REFUND_PAYOUT = '5-7 working days';
