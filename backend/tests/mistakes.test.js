@@ -154,3 +154,24 @@ test('GET /user/mistakes has its own per-user rate limit (30 per minute)', async
   let last = 0; for (let i = 0; i < 32; i++) last = (await mistakes(token, '?limit=1')).status;
   assert.strictEqual(last, 429);
 });
+
+test('only keeps just the given keys: the count and the questions are exactly those, and the response says it applied; without it nothing changes', async () => {
+  const { u, token } = await newUser();
+  await paper(u, { qs: Array.from({ length: 30 }, (_, i) => [`o${seq}-${i}`, 'T']), wrong: Array.from({ length: 30 }, (_, i) => i) });
+  const all = (await mistakes(token, '?limit=20')).json;
+  assert.strictEqual(all.only, undefined, 'the shape for a client that does not ask is unchanged');
+  const pool = [];
+  let ex = ''; for (;;) { const r = (await mistakes(token, `?limit=20${ex}`)).json; if (!r.questions.length) break; pool.push(...r.questions.map(q => q.key)); ex = `&exclude=${pool.join(',')}`; }
+  assert.strictEqual(pool.length, 30);
+  const want = [pool[27], pool[3], 'ffffffffff'];   // the oldest-listed key, a middle one, and one the server does not have
+  const r = (await mistakes(token, `?only=${want.join(',')}`)).json;
+  assert.strictEqual(r.only, true);
+  assert.deepStrictEqual([r.total_wrong, r.matching, r.questions.length], [2, 2, 2]);
+  assert.deepStrictEqual(r.questions.map(q => q.key).sort(), [pool[27], pool[3]].sort());
+  assert.strictEqual((await mistakes(token, `?only=${pool[0]}&limit=1`)).json.total_wrong, 1);
+  assert.strictEqual((await mistakes(token, `?only=${pool[0]}&exclude=${pool[0]}`)).json.total_wrong, 0, 'exclude still applies on top');
+  assert.strictEqual((await mistakes(token, '?only=')).json.total_wrong, 30, 'an empty only is no only');
+  for (const bad of ['?only=nope', '?only[]=aaaaaaaaaa', `?only=${'a'.repeat(10)},${'b'.repeat(10)}x`, `?only=${Array.from({ length: 600 }, () => 'abcdef0123').join(',')}`]) assert.strictEqual((await mistakes(token, bad)).status, 400, bad);
+  const other = await newUser();
+  assert.deepStrictEqual((await mistakes(other.token, `?only=${pool[0]}`)).json.total_wrong, 0, 'another account cannot reach these questions by key');
+});
