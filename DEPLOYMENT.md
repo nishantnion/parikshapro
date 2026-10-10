@@ -96,6 +96,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | Root directory | `frontend` | `frontend` |
 | Production branch | `master` | `staging` |
 | `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
+| `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty | same, or empty |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
 Root Directory = `frontend` → framework auto-detect (Vite) → env vars add → Deploy.
