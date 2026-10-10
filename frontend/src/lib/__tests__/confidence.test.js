@@ -64,6 +64,12 @@ test('only the penalty-free part of a mixed paper tagged: "these questions", not
   assert.doesNotMatch(confidenceLine(m), /This exam/);
 });
 
+test('long section names collapse to the part before the colon, so a clause stays short', () => {
+  const rows = [sec('Session-I: Numerical Ability', { marks: 3, isCorrect: true }), sec('Session-I: Reasoning', { marks: 3 }), sec('Session-II: General Awareness', { marks: 3 })];
+  const [l] = confidenceReport(rows, [q(3, 0), q(3, 0), q(3, -1)]);
+  assert.deepEqual(l.groups.map(g => g.sections), [['Session-I'], ['Session-II']]);
+});
+
 test('CAT: MCQ is +3/-1 and TITA is +3/0, so a level that has both gets one clause each', () => {
   const rows = [sec('VARC', { marks: 3, isCorrect: true }), sec('VARC', { marks: 3 }), sec('QA (TITA)', { marks: 3 }), sec('QA (TITA)', { marks: 3, isCorrect: true })];
   const [l] = confidenceReport(rows, [q(3, -1), q(3, -1), q(3, 0), q(3, 0)]);

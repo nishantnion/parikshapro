@@ -36,7 +36,9 @@ export const confidenceReport = (rows, questions) => {
     if (row.isCorrect) { a.right++; a.earned += m; } else a.lost += x;
     const k = `${m}/${x}`;
     const g = a.groups.get(k) || { sections: [], m, x, attempted: 0, right: 0 };
-    if (row.section && !g.sections.includes(row.section)) g.sections.push(row.section);
+    // "Session-I: Reasoning Ability" and "Session-I: Numerical Ability" are one clause: the part before the colon.
+    const nm = String(row.section || '').split(':')[0].trim();
+    if (nm && !g.sections.includes(nm)) g.sections.push(nm);
     g.attempted++; if (row.isCorrect) g.right++;
     a.groups.set(k, g);
   });
