@@ -382,10 +382,10 @@ export default function Dashboard() {
     // Optional extra: a failure just leaves the card out, it never blocks or flags Home.
     // The count costs the server up to 20 paper reads, and load() also runs on every tab-visible: ask at most once a minute.
     if (Date.now() - lastMistakesAt > 60000) { lastMistakesAt = Date.now(); userAPI.mistakes({ limit: 1, exclude: excludeParam() }).then(r => {
-      const n = Number(r.data?.total_wrong) || 0; setToFix(n);
-      // Due revisions are what a request that lets them through returns beyond this one. Only asked when something is due locally.
+      setToFix(Number(r.data?.total_wrong) || 0);
+      // Due revisions: the server keeps only those keys (only=), so its count is exactly N. An older server that ignores it says nothing, and then no card.
       if (!dueKeys().length) { setDueN(0); return undefined; }
-      return userAPI.mistakes({ limit: 1, exclude: excludeParam([], undefined, 'due') }).then(d => setDueN(Math.max(0, (Number(d.data?.total_wrong) || 0) - n)));
+      return userAPI.mistakes({ limit: 1, only: dueKeys().join(',') }).then(d => setDueN(d.data?.only === true ? Number(d.data.total_wrong) || 0 : 0)).catch(() => setDueN(0));
     }).catch(() => { lastMistakesAt = 0; }); }
     return userAPI.dashboard()
       .then(r => { setData(r.data); setFailed(false); })

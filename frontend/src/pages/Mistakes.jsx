@@ -57,19 +57,31 @@ export default function Mistakes() {
   const [everFixed, setEverFixed] = useState(false);
   const [mode, setMode] = useState('new');         // new = first pass over mistakes; rev = revision of ones answered right before
   const [dueN, setDueN] = useState(0);             // revisions due today that the server still returns as mistakes
+  const [dueQs, setDueQs] = useState([]);          // the first of them, read together with the count
   const [sched, setSched] = useState(null);        // what recordPractice said about the question just answered
   const head = useRef(null);
 
   const back = () => (navKey !== 'default' ? navigate(-1) : navigate('/dashboard', { replace: true }));
   const fetchSet = useCallback(async (t, seen = []) => (await userAPI.mistakes({ limit: SET, topic: t || undefined, exclude: excludeParam(seen) })).data, []);
 
-  // Due revisions are exactly what a 'due' request returns beyond a 'new' one: two cheap reads, no paging, and the number is the server's, not a local guess.
+  // Due revisions, exactly: the server keeps only the due keys (only=), so the count and the questions are the same set and one read gives both. null when
+  // the server did not apply it (an older one): the revision card is then left out rather than guessed at. When every due key came back, one that did not is
+  // no longer a mistake (answered right in a later paper, or aged out of the papers read) and is forgotten.
+  const fetchDue = useCallback(async (limit) => {
+    const keys = dueKeys(); if (!keys.length) return { questions: [], n: 0 };
+    const d = (await userAPI.mistakes({ limit, only: keys.join(',') })).data;
+    if (d.only !== true) return null;
+    const got = new Set(d.questions.map(x => x.key));
+    if (d.questions.length === d.total_wrong) dropScheduled(keys.filter(k => !got.has(k)));
+    return { questions: d.questions, n: Number(d.total_wrong) || 0 };
+  }, []);
+
+  // The revision read is optional: if it fails (a 429, a hiccup) the screen still loads, just without the card.
   const load = useCallback((alive = () => true) => {
-    const due = dueKeys().length > 0;
-    Promise.all([fetchSet(null), due ? userAPI.mistakes({ limit: 1, exclude: excludeParam([], undefined, 'due') }).then(r => r.data) : null])
-      .then(([d, dd]) => { if (!alive()) return; const n = dd ? Math.max(0, (Number(dd.total_wrong) || 0) - (Number(d.total_wrong) || 0)) : 0; setInfo(d); setDueN(n); setPhase(d.total_wrong > 0 || n > 0 ? 'topics' : 'empty'); })
+    Promise.all([fetchSet(null), fetchDue(SET).catch(() => null)])
+      .then(([d, dd]) => { if (!alive()) return; const n = dd?.n || 0; setInfo(d); setDueQs(dd?.questions || []); setDueN(n); setPhase(d.total_wrong > 0 || n > 0 ? 'topics' : 'empty'); })
       .catch(err => { if (!alive()) return; setOffline(!err.response && navigator.onLine === false); setPhase('error'); });
-  }, [fetchSet]);
+  }, [fetchSet, fetchDue]);
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [load]);
 
   // A new question or screen: put the reader at its heading, not on a button that has just disappeared.
@@ -77,22 +89,15 @@ export default function Mistakes() {
 
   const play = (qs, m = 'new') => { setMode(m); setSet(qs); setIdx(0); setPicked(null); setSched(null); setResults([]); setPhase('play'); };
 
-  // Today's revisions: pages of 20 until enough due ones are found (the server also returns never-practised mistakes, which are skipped over). Only when
-  // the whole pool was read are scheduled keys the server no longer returns forgotten.
-  const reviseNow = async () => {
+  // Today's revisions. The set already read with the screen is played as it is; "Revise more" reads again (what was just answered is no longer due).
+  const reviseNow = async (fresh = false) => {
     if (busy) return;
+    if (!fresh && dueQs.length) return play(dueQs.slice(0, SET), 'rev');
     setBusy(true);
     try {
-      const dueSet = new Set(dueKeys()), got = [], seenKeys = [];
-      let pages = 0, exhausted = false;
-      while (got.length < Math.min(SET, dueN) && pages < 4) {
-        const d = (await userAPI.mistakes({ limit: 20, exclude: excludeParam(seenKeys, undefined, 'due') })).data; pages++;
-        d.questions.forEach(x => { seenKeys.push(x.key); if (dueSet.has(x.key)) got.push(x); });
-        if (d.questions.length < 20) { exhausted = true; break; }
-      }
-      if (exhausted) dropScheduled([...dueSet].filter(k => !seenKeys.includes(k)));
-      if (got.length) play(got.slice(0, SET), 'rev');
-      else { toast('Nothing is due for revision right now.'); setDueN(0); }
+      const dd = await fetchDue(SET);
+      if (dd?.questions.length) { setDueQs(dd.questions); setDueN(dd.n); play(dd.questions, 'rev'); }
+      else { setDueQs([]); setDueN(0); toast('Nothing is due for revision right now.'); }
     } catch { toast.error('Could not load your revision. Check your connection and try again.'); }
     setBusy(false);
   };
@@ -133,7 +138,7 @@ export default function Mistakes() {
   };
   const next = () => {
     if (idx + 1 < set.length) { setIdx(idx + 1); setPicked(null); setSched(null); return; }
-    if (mode === 'rev') setDueN(n => Math.max(0, n - results.length));
+    if (mode === 'rev') { setDueN(n => Math.max(0, n - results.length)); setDueQs([]); }
     setPhase('done');
   };
 
@@ -172,8 +177,8 @@ export default function Mistakes() {
         {dueN > 0 && (
           <section className="ui-card mk-rev" aria-label="Revision due today">
             <div className="ui-card-title">Aaj revise karne ke liye {dueN} sawal</div>
-            <p className="mk-note">Galtiyon ki revision: questions you fixed come back after 1, 3, 7 and 21 days. A wrong answer starts that question again from day 1. Your progress is saved on this device only.</p>
-            <button type="button" className="ui-btn" disabled={busy} onClick={reviseNow}>
+            <p className="mk-note">Galtiyon ki revision: questions you fixed come back four times, after 1, 3, 7 and 21 days. A wrong answer starts that question again from day 1. Your progress is saved on this device only.</p>
+            <button type="button" className="ui-btn" disabled={busy} onClick={() => reviseNow()}>
               {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : <>Revise {noun(Math.min(SET, dueN))} <ArrowRight size={18} aria-hidden="true" /></>}
             </button>
           </section>
@@ -193,7 +198,7 @@ export default function Mistakes() {
         <button type="button" className="ui-btn" disabled={busy} onClick={start}>
           {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : <>Start {noun(n)} <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
-        <p className="mk-note">Questions you get right are marked fixed and come back once for revision after 1, 3, 7 and 21 days. That is remembered on this device only, so a new phone or cleared app data starts the list again.</p>
+        <p className="mk-note">Questions you get right are marked fixed and come back four times for revision: after 1, 3, 7 and 21 days. That is remembered on this device only, so a new phone or cleared app data starts the list again.</p>
         </>}
       </div></div>
     );
@@ -224,7 +229,7 @@ export default function Mistakes() {
         )}
         <div className="mk-actions">
           {mode === 'rev' && dueN > 0 && (
-            <button type="button" className="ui-btn" disabled={busy} onClick={reviseNow}>
+            <button type="button" className="ui-btn" disabled={busy} onClick={() => reviseNow(true)}>
               {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : `Revise ${dueN > SET ? 'more' : `${dueN} more`}`}
             </button>
           )}
@@ -242,6 +247,14 @@ export default function Mistakes() {
 
   // play
   const right = picked === q.correct;
+  // What the screen says about the answer just given. "Comes back" is said only when the date was really saved on this device; a failed save says so.
+  const saved = sched && !sched.failed ? sched : null, failed = !!sched?.failed;
+  const NOSAVE = 'Progress could not be saved on this device, so no revision date was set.';
+  const feedback = right
+    ? (mode === 'rev'
+      ? (failed ? `Correct. ${NOSAVE}` : saved?.graduated ? 'Correct. You have revised this 4 times, so it will not come back.' : saved ? `Correct. Next revision ${when(saved.days)}.` : 'Correct.')
+      : `Correct. This one is fixed${saved ? `; it comes back for a quick revision ${when(saved.days)}` : ''}.${failed ? ` ${NOSAVE}` : ''}`)
+    : `Not quite. The correct answer is ${q.correct}.${mode === 'rev' ? (saved ? ' It comes back tomorrow.' : failed ? ` ${NOSAVE}` : '') : ''}`;
   return (
     <div className="ui-screen"><div className="ui-wrap mk-stack">
       <Top onBack={back} title="Practise your mistakes" />
@@ -269,9 +282,7 @@ export default function Mistakes() {
             <>
               <div className={`mk-res ${right ? 'good' : 'bad'}`}>
                 {right ? <Check size={18} aria-hidden="true" /> : <X size={18} aria-hidden="true" />}
-                {right
-                  ? (mode === 'rev' ? (sched?.graduated ? 'Correct. You have revised this 4 times, so it will not come back.' : `Correct. Next revision ${sched ? when(sched.days) : 'is not saved on this device'}.`) : `Correct. This one is fixed${sched ? `; it comes back for a quick revision ${when(sched.days)}` : ''}.`)
-                  : `Not quite. The correct answer is ${q.correct}.${mode === 'rev' && sched ? ' It comes back tomorrow.' : ''}`}
+                {feedback}
               </div>
               {q.solution && <div className="mk-why"><div className="mk-why-l">Why</div><p><MathText steps>{q.solution}</MathText></p></div>}
             </>
