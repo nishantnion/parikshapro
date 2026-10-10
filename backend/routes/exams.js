@@ -699,20 +699,8 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
 
     const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
 
-    // Get national average (simulated from all attempts for this exam)
-    // An olympiad attempt is only comparable with the same class (and paper variant).
-    const cohort = { exam_category_id: attempt.exam_category_id, status: 'submitted' };
-    if (attempt.class_level) cohort.class_level = attempt.class_level;
-    if (attempt.class_level && attempt.paper_variant) cohort.paper_variant = attempt.paper_variant;
-    const allAttempts = await ExamAttempt.findAll({ where: cohort, attributes: ['percentage'] });
-    const nationalAvg = allAttempts.length
-      ? Math.round(allAttempts.reduce((a, x) => a + x.percentage, 0) / allAttempts.length)
-      : 55;
-
-    const betterThan = allAttempts.length
-      ? Math.round((allAttempts.filter(a => a.percentage < attempt.percentage).length / allAttempts.length) * 100)
-      : 50;
-
+    // No peer data this product can stand behind: analytics keeps its two keys (APKs built 2026-09-24..10-02 read analytics.national_avg
+    // directly and would crash without them) but they are always null. It used to average every submitted attempt of the category on each view.
     const attemptJson = attempt.toJSON();
     const parseJson = (v) => { try { return typeof v === 'string' ? JSON.parse(v) : (v || null); } catch { return null; } };
     res.json({
@@ -722,7 +710,7 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
         exam_data: parseJson(generated.exam_data) || { sections: [] },
         raw_score: rawScoreOf(parseJson(generated.exam_data), parseJson(attemptJson.answers)),
       },
-      analytics: { national_avg: nationalAvg, better_than_percent: betterThan },
+      analytics: { national_avg: null, better_than_percent: null },
     });
   } catch (err) {
     (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
