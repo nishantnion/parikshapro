@@ -137,7 +137,7 @@ export default function Landing() {
   const features = [
     { Icon: ClipboardList, t: 'Mock tests', d: 'Full papers in your exam’s pattern, with timer and marking.' },
     { Icon: BarChart3, t: 'Section-wise AI analysis', d: 'Your score by section, and an AI analysis after every test.' },
-    { Icon: BookOpen, t: 'Solutions', d: 'A step-by-step solution for every question.' },
+    { Icon: BookOpen, t: 'Solutions', d: 'A worked solution for every question after the test.' },
     { Icon: Sparkles, t: 'AI Tutor', d: <>Ask doubts any time. Open to a free account {FREE_TUTOR_PHRASE}. {tutorPlan ? `Included in ${tutorPlan.name} and above.` : 'Included in some paid packs.'}</> },
     { Icon: Target, t: 'Practise your mistakes', d: 'Meri galtiyan: redo the questions you got wrong. Untimed, no test used.' },
     { Icon: FileText, t: 'Study notes', d: 'AI-written notes on any topic you pick.' },
