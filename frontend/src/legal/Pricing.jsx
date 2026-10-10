@@ -1,28 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { paymentAPI } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE } from '../config';
 import LegalPage from './LegalPage';
+import usePlanTable, { inr } from './usePlanTable';
 import { FREE_TESTS, FREE_VALIDITY_SHORT, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, orderedPlans, firstTutorPlan, formatStamp, validityText } from './facts';
 import { BUSINESS as B } from './business';
-
-// Prices come from GET /api/payments/plans (backend/routes/payments.js PLANS) — the same
-// object checkout charges from, so this table cannot drift from what a customer is billed.
-// Nothing here hard-codes a price. The last good response is kept in localStorage so a
-// patchy connection still shows prices (labelled with the date they were fetched); with no
-// response and no saved copy the page says so rather than guessing.
-const CACHE_KEY = 'pp_plans_cache';
-
-const readCache = () => {
-  try {
-    const c = JSON.parse(localStorage.getItem(CACHE_KEY));
-    return c && c.plans && typeof c.plans === 'object' ? c : null;
-  } catch { return null; }
-};
-const writeCache = (data) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ...data, at: Date.now() })); } catch { /* private mode */ } };
-
-const inr = (n) => `₹${n.toLocaleString('en-IN')}`;
 
 // Same words as the Refund policy's three cases (see Refund.jsx and Terms.jsx).
 const REFUND_SHORT = (
@@ -33,27 +15,7 @@ const REFUND_SHORT = (
 
 export default function Pricing() {
   const { user } = useAuth();
-  const [data, setData] = useState(null);       // { plans, gst_rate, at? }
-  const [stale, setStale] = useState(false);    // true when showing a saved copy because the API failed
-  const [status, setStatus] = useState('loading'); // loading | ready | error
-
-  // setState only happens in the promise callbacks, so the mount effect can call this directly.
-  const fetchPlans = useCallback(() => {
-    paymentAPI.plans()
-      .then(({ data: d }) => {
-        if (!d || !d.plans) throw new Error('bad shape');
-        writeCache(d);
-        setData(d); setStale(false); setStatus('ready');
-      })
-      .catch(() => {
-        const c = readCache();
-        if (c) { setData(c); setStale(true); setStatus('ready'); } else setStatus('error');
-      });
-  }, []);
-
-  const load = () => { setStatus('loading'); fetchPlans(); };
-
-  useEffect(() => { fetchPlans(); }, [fetchPlans]);
+  const { data, stale, status, load } = usePlanTable();
 
   const gstRate = Number.isFinite(data?.gst_rate) ? data.gst_rate : null;
   const rows = data ? orderedPlans(data.plans) : [];
