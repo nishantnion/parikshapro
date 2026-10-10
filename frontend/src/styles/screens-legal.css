@@ -102,6 +102,8 @@
   .lg-table th:nth-child(2), .lg-table td:nth-child(2) { min-width: 100px; }
   .lg-table th:nth-child(3), .lg-table td:nth-child(3) { min-width: 130px; }
   .lg-table th:nth-child(4), .lg-table td:nth-child(4) { min-width: 100px; }
+  .lg-table th:nth-child(5), .lg-table td:nth-child(5) { min-width: 150px; }
+  .lg-table th:nth-child(6), .lg-table td:nth-child(6) { min-width: 280px; }
   .lg-tablewrap { border: 1px solid var(--line); border-radius: var(--rad); overflow: hidden; }
 }
 

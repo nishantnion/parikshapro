@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sun, Moon, Target, Sparkles, Clock, BarChart3, ClipboardList, BookOpen, FileText, Milestone, GraduationCap, Check, Minus, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw } from 'lucide-react';
+import { Sun, Moon, Target, Sparkles, Clock, BarChart3, ClipboardList, BookOpen, FileText, Milestone, GraduationCap, Check, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw } from 'lucide-react';
 import useTheme from '../hooks/useTheme';
 import usePageMeta from '../hooks/usePageMeta';
 import usePlanTable, { inr } from '../legal/usePlanTable';
 import { useCatalogue, retryCatalogue } from '../lib/catalogue';
+import FeatureList from '../legal/FeatureList';
+import { planFeatures, freeFeatures } from '../legal/planFeatures';
 import LegalLinks from '../legal/LegalLinks';
 import { Mail, Reach } from '../legal/parts';
 import { BUSINESS as B } from '../legal/business';
 import { PAYMENTS_LIVE } from '../config';
-import { FREE_TESTS, FREE_VALIDITY_SHORT, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, REPLY_TIME, orderedPlans, firstTutorPlan, formatStamp, validityText } from '../legal/facts';
+import { FREE_TESTS, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, REPLY_TIME, orderedPlans, firstTutorPlan, formatStamp } from '../legal/facts';
 import '../styles/screens-landing.css';
 
 // The public front door at "/" for a signed-out visitor on the WEB (routes.jsx; the Android app never shows it).
@@ -68,7 +70,7 @@ function Exams({ cat }) {
   );
 }
 
-function Pricing({ plans }) {
+function Pricing({ plans, olympiad }) {
   const { data, stale, status, load } = plans;
   const rows = data ? orderedPlans(data.plans) : [];
   const gstRate = Number.isFinite(data?.gst_rate) ? data.gst_rate : null;
@@ -84,22 +86,14 @@ function Pricing({ plans }) {
           <h3>Free account</h3>
           <div className="ld-price">Free</div>
           <div className="ld-psub">Easy papers</div>
-          <ul>
-            <li><Check size={16} aria-hidden="true" /> {freeTests} tests on sign-up</li>
-            <li><Check size={16} aria-hidden="true" /> Valid: {FREE_VALIDITY_SHORT}</li>
-            <li><Check size={16} aria-hidden="true" /> AI Tutor open {FREE_TUTOR_PHRASE}</li>
-          </ul>
+          <FeatureList items={freeFeatures(freeTests, { olympiad })} />
         </li>
         {rows.map(([id, p]) => (
           <li key={id} className="ld-plan">
             <h3>{p.name}</h3>
             <div className="ld-price">{inr(p.price)}</div>
             <div className="ld-psub">{gstRate > 0 ? `ex-GST · ${inr(withGst(p.price))} incl. ${Math.round(gstRate * 100)}% GST` : 'Final amount'}</div>
-            <ul>
-              <li><Check size={16} aria-hidden="true" /> {p.tests} tests</li>
-              <li><Check size={16} aria-hidden="true" /> Valid {validityText(p.validity_days)}</li>
-              <li>{p.tutor ? <><Check size={16} aria-hidden="true" /> AI Tutor included</> : <><Minus size={16} aria-hidden="true" /> No AI Tutor</>}</li>
-            </ul>
+            <FeatureList items={planFeatures(p, { olympiad })} />
           </li>
         ))}
       </ul>
@@ -214,7 +208,7 @@ export default function Landing() {
         <section className="ld-sec alt" id="pricing" aria-labelledby="pr-h">
           <div className="ld-wrap">
             <h2 id="pr-h">Pricing</h2>
-            <Pricing plans={plans} />
+            <Pricing plans={plans} olympiad={oly.length > 0} />
             {!PAYMENTS_LIVE && <p className="ld-soon"><strong>Paid packs open soon.</strong> Start with your free tests.</p>}
             <p className="ld-more-link"><Link to="/pricing">{PAYMENTS_LIVE ? 'See pricing and buy' : 'Full pricing details'} <ArrowRight size={16} aria-hidden="true" /></Link></p>
           </div>
