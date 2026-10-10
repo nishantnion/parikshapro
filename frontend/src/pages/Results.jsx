@@ -10,6 +10,7 @@ import ReportQuestion from '../components/ReportQuestion';
 import MathText from '../components/MathText';
 import { num2, difficultyText } from './shared';
 import { confidenceReport, confidenceLine } from '../lib/confidence';
+import { marksBreakdown } from '../lib/marksBreakdown';
 import { MULTI_LANGUAGE } from '../config';
 import '../styles/screens-result.css';
 
@@ -54,6 +55,51 @@ function ScoreRing({ pct, score, max }) {
         <div className="rs-ring-of">of {max} marks</div>
       </div>
     </div>
+  );
+}
+
+// Waterfall on a 0..max scale: each bar is the slice of the maximum that step removed, offset by what was already gone. A paper that came to less than 0
+// marks is drawn down to 0 and says so; the stored score the ring shows is floored there.
+function MarksWaterfall({ w }) {
+  const pctOf = (v) => (w.max > 0 ? Math.min(100, Math.max(0, (v / w.max) * 100)) : 0);
+  let left = w.max;
+  const steps = [
+    { id: 'na', label: 'Not attempted', sub: `${w.skipped} unanswered`, v: w.notAttempted, tone: 'flat' },
+    { id: 'wr', label: 'Wrong answers earned nothing', sub: `${w.wrong} wrong`, v: w.wrongLost, tone: 'bad-soft' },
+    ...(w.hasNegative ? [{ id: 'pen', label: 'Negative-marking penalty', sub: `${w.wrong} wrong`, v: w.penalty, tone: 'bad' }] : []),
+  ].map(st => { const to = left; left -= st.v; return { ...st, from: Math.max(0, left), to: Math.max(0, to) }; });
+  const m = (n) => `${num2(n)} mark${Math.abs(n) === 1 ? '' : 's'}`;
+  return (
+    <section className="rs-block" aria-labelledby="rs-wf-title">
+      <h2 className="rs-block-title" id="rs-wf-title">Where did my marks go?</h2>
+      <div className="rs-wf">
+        <div className="rs-wf-row">
+          <div className="rs-wf-head"><span>Maximum marks</span><b>{num2(w.max)}</b></div>
+          <div className="rs-wf-track"><span className="rs-wf-fill max" style={{ left: 0, width: '100%' }} /></div>
+        </div>
+        {steps.map(st => (
+          <div className="rs-wf-row" key={st.id}>
+            <div className="rs-wf-head"><span>{st.label} <em>{st.sub}</em></span><b>{st.v ? `−${num2(st.v)}` : '0'}</b></div>
+            <div className="rs-wf-track">{st.to > st.from && <span className={`rs-wf-fill ${st.tone}`} style={{ left: `${pctOf(st.from)}%`, width: `${pctOf(st.to) - pctOf(st.from)}%` }} />}</div>
+          </div>
+        ))}
+        <div className="rs-wf-row total">
+          <div className="rs-wf-head"><span>Your marks</span><b>{w.score < 0 ? `−${num2(-w.score)}` : num2(w.score)}</b></div>
+          <div className="rs-wf-track">{w.score > 0 && <span className="rs-wf-fill score" style={{ left: 0, width: `${pctOf(w.score)}%` }} />}</div>
+          {w.score < 0 && <div className="rs-wf-sub">These came to less than 0, so the bars stop at 0 and your score above is shown as 0.</div>}
+        </div>
+      </div>
+      {w.hasNegative && (
+        <p className="rs-wf-bill">
+          <strong>Negative-marking bill.</strong>{' '}
+          {w.wrong > 0
+            ? `You lost ${m(w.wrongCost)} to wrong answers; ${num2(w.penalty)} of those ${w.penalty === 1 ? 'was' : 'were'} the penalty.`
+            : 'You had no wrong answers, so nothing was lost to negative marking.'}
+        </p>
+      )}
+      {!w.hasNegative && w.wrong > 0 && <p className="rs-wf-bill">This exam has no negative marking, so your {w.wrong} wrong answer{w.wrong === 1 ? '' : 's'} cost no penalty; they only earned nothing.</p>}
+      <p className="rs-sure-note">Worked out from this paper&apos;s own marking.</p>
+    </section>
   );
 }
 
@@ -145,8 +191,11 @@ export default function Results({ attemptId }) {
     const sure = confidenceReport(answers, sections.flatMap(s => s.questions || []));
     const untagged = sure ? answers.filter(a => a.answered && !a.conf).length : 0;
 
+    // Where the marks went. null (block hidden) when the paper carries no marks or the sum disagrees with the stored max / score.
+    const waterfall = marksBreakdown(answers, sections.flatMap(s => s.questions || []), { maxScore: Number(attempt.max_score), rawScore: attempt.raw_score });
+
     return {
-      answers, sections, bySection, sure, untagged,
+      answers, sections, bySection, sure, untagged, waterfall,
       strong: topics.filter(t => t.pct >= 70).sort((a, b) => b.pct - a.pct).slice(0, 4),
       weak: topics.filter(t => t.pct < 50).sort((a, b) => a.pct - b.pct).slice(0, 4),
     };
@@ -194,7 +243,7 @@ export default function Results({ attemptId }) {
   const pct = Math.round(attempt.percentage || 0);
   const accuracy = attempt.answered_questions ? Math.round((attempt.correct_count / attempt.answered_questions) * 100) : null;
   const negative = typeof attempt.raw_score === 'number' && attempt.raw_score < 0;
-  const { sections, answers, bySection, strong, weak, sure, untagged } = derived;
+  const { sections, answers, bySection, strong, weak, sure, untagged, waterfall } = derived;
   const signed = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${num2(Math.abs(n))}`;
 
   let n = 0;
@@ -269,6 +318,9 @@ export default function Results({ attemptId }) {
           Time taken
           <strong>{duration(attempt.time_taken_seconds)}</strong>
         </div>
+
+        {/* Where did my marks go: every step is a sum over this paper's own questions and marking, and the last one is checked against the stored score. */}
+        {waterfall && <MarksWaterfall w={waterfall} />}
 
         {bySection.length > 0 && (
           <section className="rs-block">
