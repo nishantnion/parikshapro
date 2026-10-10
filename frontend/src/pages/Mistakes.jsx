@@ -4,19 +4,21 @@ import { ChevronLeft, Check, X, CircleAlert, WifiOff, LoaderCircle, Target, Part
 import toast from 'react-hot-toast';
 import { userAPI } from '../api';
 import MathText from '../components/MathText';
-import { markFixed, excludeParam } from '../lib/mistakes';
+import { excludeParam, dueKeys, recordPractice, dropScheduled } from '../lib/mistakes';
 import '../styles/screens-home.css';
 import '../styles/screens-mistakes.css';
 
 // Practise your mistakes: the wrong answers of the student's own recent papers, ten at a time, untimed, with the answer and the
 // worked solution the moment an option is picked. Nothing is spent and nothing is graded: no test credit, no attempt, no AI
 // (GET /user/mistakes only reads what /submit already stored). A question answered right is remembered as fixed on THIS DEVICE
-// (lib/mistakes.js) and is not offered again; a wrong one stays in the pool. No timer, no score ranking.
+// (lib/mistakes.js) and comes back for revision 1, 3, 7 and 21 days later (a wrong answer at review resets it to day 1); a wrong one in
+// the first pass stays in the pool. No timer, no score ranking. The revision dates live in this device's storage only, and the screen says so.
 
 const SET = 10;
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const bare = (o) => String(o).replace(/^[A-F]\)\s*/, '');
 const noun = (n) => `${n} question${n === 1 ? '' : 's'}`;
+const when = (days) => (days === 1 ? 'tomorrow' : `in ${days} days`);
 
 function Top({ onBack, title, sub }) {
   return (
@@ -53,13 +55,19 @@ export default function Mistakes() {
   const [results, setResults] = useState([]);      // [{ q, picked, ok }] for this set
   const [busy, setBusy] = useState(false);
   const [everFixed, setEverFixed] = useState(false);
+  const [mode, setMode] = useState('new');         // new = first pass over mistakes; rev = revision of ones answered right before
+  const [dueN, setDueN] = useState(0);             // revisions due today that the server still returns as mistakes
+  const [sched, setSched] = useState(null);        // what recordPractice said about the question just answered
   const head = useRef(null);
 
   const back = () => (navKey !== 'default' ? navigate(-1) : navigate('/dashboard', { replace: true }));
   const fetchSet = useCallback(async (t, seen = []) => (await userAPI.mistakes({ limit: SET, topic: t || undefined, exclude: excludeParam(seen) })).data, []);
 
+  // Due revisions are exactly what a 'due' request returns beyond a 'new' one: two cheap reads, no paging, and the number is the server's, not a local guess.
   const load = useCallback((alive = () => true) => {
-    fetchSet(null).then(d => { if (!alive()) return; setInfo(d); setPhase(d.total_wrong > 0 ? 'topics' : 'empty'); })
+    const due = dueKeys().length > 0;
+    Promise.all([fetchSet(null), due ? userAPI.mistakes({ limit: 1, exclude: excludeParam([], undefined, 'due') }).then(r => r.data) : null])
+      .then(([d, dd]) => { if (!alive()) return; const n = dd ? Math.max(0, (Number(dd.total_wrong) || 0) - (Number(d.total_wrong) || 0)) : 0; setInfo(d); setDueN(n); setPhase(d.total_wrong > 0 || n > 0 ? 'topics' : 'empty'); })
       .catch(err => { if (!alive()) return; setOffline(!err.response && navigator.onLine === false); setPhase('error'); });
   }, [fetchSet]);
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [load]);
@@ -67,7 +75,27 @@ export default function Mistakes() {
   // A new question or screen: put the reader at its heading, not on a button that has just disappeared.
   useEffect(() => { if (phase === 'play' || phase === 'done') head.current?.focus({ preventScroll: true }); }, [phase, idx]);
 
-  const play = (qs) => { setSet(qs); setIdx(0); setPicked(null); setResults([]); setPhase('play'); };
+  const play = (qs, m = 'new') => { setMode(m); setSet(qs); setIdx(0); setPicked(null); setSched(null); setResults([]); setPhase('play'); };
+
+  // Today's revisions: pages of 20 until enough due ones are found (the server also returns never-practised mistakes, which are skipped over). Only when
+  // the whole pool was read are scheduled keys the server no longer returns forgotten.
+  const reviseNow = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const dueSet = new Set(dueKeys()), got = [], seenKeys = [];
+      let pages = 0, exhausted = false;
+      while (got.length < Math.min(SET, dueN) && pages < 4) {
+        const d = (await userAPI.mistakes({ limit: 20, exclude: excludeParam(seenKeys, undefined, 'due') })).data; pages++;
+        d.questions.forEach(x => { seenKeys.push(x.key); if (dueSet.has(x.key)) got.push(x); });
+        if (d.questions.length < 20) { exhausted = true; break; }
+      }
+      if (exhausted) dropScheduled([...dueSet].filter(k => !seenKeys.includes(k)));
+      if (got.length) play(got.slice(0, SET), 'rev');
+      else { toast('Nothing is due for revision right now.'); setDueN(0); }
+    } catch { toast.error('Could not load your revision. Check your connection and try again.'); }
+    setBusy(false);
+  };
 
   const start = async () => {
     if (busy) return;
@@ -100,9 +128,14 @@ export default function Mistakes() {
     const ok = letter === q.correct;
     setPicked(letter);
     setResults(r => [...r, { q, picked: letter, ok }]);
-    if (ok) { markFixed([q.key]); setEverFixed(true); }
+    setSched(recordPractice(q.key, ok));
+    if (ok) setEverFixed(true);
   };
-  const next = () => { if (idx + 1 < set.length) { setIdx(idx + 1); setPicked(null); } else setPhase('done'); };
+  const next = () => {
+    if (idx + 1 < set.length) { setIdx(idx + 1); setPicked(null); setSched(null); return; }
+    if (mode === 'rev') setDueN(n => Math.max(0, n - results.length));
+    setPhase('done');
+  };
 
   if (phase === 'loading') return <div className="ui-screen"><div className="ui-wrap"><Top onBack={back} title="Practise your mistakes" /><Skeleton /></div></div>;
 
@@ -136,6 +169,16 @@ export default function Mistakes() {
     return (
       <div className="ui-screen"><div className="ui-wrap mk-stack">
         <Top onBack={back} title="Practise your mistakes" sub={`${info.total_wrong} to fix · untimed · uses no test credit`} />
+        {dueN > 0 && (
+          <section className="ui-card mk-rev" aria-label="Revision due today">
+            <div className="ui-card-title">Aaj revise karne ke liye {dueN} sawal</div>
+            <p className="mk-note">Galtiyon ki revision: questions you fixed come back after 1, 3, 7 and 21 days. A wrong answer starts that question again from day 1. Your progress is saved on this device only.</p>
+            <button type="button" className="ui-btn" disabled={busy} onClick={reviseNow}>
+              {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : <>Revise {noun(Math.min(SET, dueN))} <ArrowRight size={18} aria-hidden="true" /></>}
+            </button>
+          </section>
+        )}
+        {info.total_wrong > 0 && <>
         <section className="ui-card" aria-label="Choose a topic">
           <div className="ui-card-title">Topic</div>
           <div className="mk-chips">
@@ -150,7 +193,8 @@ export default function Mistakes() {
         <button type="button" className="ui-btn" disabled={busy} onClick={start}>
           {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : <>Start {noun(n)} <ArrowRight size={18} aria-hidden="true" /></>}
         </button>
-        <p className="mk-note">Questions you get right are marked fixed and are not shown again. That is remembered on this device only, so a new phone or cleared app data starts the list again.</p>
+        <p className="mk-note">Questions you get right are marked fixed and come back once for revision after 1, 3, 7 and 21 days. That is remembered on this device only, so a new phone or cleared app data starts the list again.</p>
+        </>}
       </div></div>
     );
   }
@@ -161,12 +205,14 @@ export default function Mistakes() {
       <div className="ui-screen"><div className="ui-wrap mk-stack">
         <Top onBack={back} title="Set complete" />
         <section className="ui-card mk-sum" aria-label="Summary">
-          <div className="mk-sum-n" ref={head} tabIndex={-1}>{fixed} of {results.length} fixed</div>
-          <div className="ui-sub">{still.length ? `${still.length} still wrong. They stay in your list.` : 'Every one of these is fixed.'}</div>
+          <div className="mk-sum-n" ref={head} tabIndex={-1}>{mode === 'rev' ? `${fixed} of ${results.length} right again` : `${fixed} of ${results.length} fixed`}</div>
+          <div className="ui-sub">{mode === 'rev'
+            ? (still.length ? `${still.length} slipped. They start again from day 1 and come back tomorrow.` : 'Every one of these moves to its next revision.')
+            : (still.length ? `${still.length} still wrong. They stay in your list.` : 'Every one of these is fixed.')}</div>
         </section>
         {still.length > 0 && (
           <section className="ui-card" aria-label="Still wrong">
-            <div className="ui-card-title">Still wrong</div>
+            <div className="ui-card-title">{mode === 'rev' ? 'Slipped' : 'Still wrong'}</div>
             {still.map(({ q: s }) => (
               <div key={s.key} className="mk-still">
                 <div className="mk-topic"><MathText>{s.topic}</MathText></div>
@@ -177,12 +223,19 @@ export default function Mistakes() {
           </section>
         )}
         <div className="mk-actions">
-          <button type="button" className="ui-btn" disabled={busy} onClick={more}>
-            {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : 'Practise more'}
-          </button>
+          {mode === 'rev' && dueN > 0 && (
+            <button type="button" className="ui-btn" disabled={busy} onClick={reviseNow}>
+              {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : `Revise ${dueN > SET ? 'more' : `${dueN} more`}`}
+            </button>
+          )}
+          {mode === 'new' && (
+            <button type="button" className="ui-btn" disabled={busy} onClick={more}>
+              {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : 'Practise more'}
+            </button>
+          )}
           <button type="button" className="ui-btn-outline" onClick={back}>Back</button>
         </div>
-        <p className="mk-note">Fixed questions are remembered on this device only.</p>
+        <p className="mk-note">Fixed questions and their revision dates are remembered on this device only.</p>
       </div></div>
     );
   }
@@ -216,7 +269,9 @@ export default function Mistakes() {
             <>
               <div className={`mk-res ${right ? 'good' : 'bad'}`}>
                 {right ? <Check size={18} aria-hidden="true" /> : <X size={18} aria-hidden="true" />}
-                {right ? 'Correct. This one is fixed.' : `Not quite. The correct answer is ${q.correct}.`}
+                {right
+                  ? (mode === 'rev' ? (sched?.graduated ? 'Correct. You have revised this 4 times, so it will not come back.' : `Correct. Next revision ${sched ? when(sched.days) : 'is not saved on this device'}.`) : `Correct. This one is fixed${sched ? `; it comes back for a quick revision ${when(sched.days)}` : ''}.`)
+                  : `Not quite. The correct answer is ${q.correct}.${mode === 'rev' && sched ? ' It comes back tomorrow.' : ''}`}
               </div>
               {q.solution && <div className="mk-why"><div className="mk-why-l">Why</div><p><MathText steps>{q.solution}</MathText></p></div>}
             </>
