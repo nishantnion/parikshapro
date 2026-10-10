@@ -52,6 +52,8 @@ const AIAnalysis       = lazy(() => import('./pages/AIAnalysis'));
 const Welcome          = lazy(() => import('./pages/Welcome'));
 const VerifyEmail      = lazy(() => import('./pages/VerifyEmail'));
 const Intro            = lazy(() => import('./pages/Intro'));
+// The public front door for a signed-out visitor on the web. Its own chunk, so nobody who is signed in (or in the app) downloads it.
+const Landing          = lazy(() => import('./pages/Landing'));
 const ExamRoom      = lazy(() => import('./pages/ExamRoom'));
 // Public legal pages — no login, no shell, no onboarding redirect (they are what a payment gateway and the Play Store check).
 const Privacy = lazy(() => import('./legal/Privacy'));
@@ -117,6 +119,15 @@ function ProtectedRoute({ children }) {
     return <Navigate to="/welcome" replace />;
   }
   return children;
+}
+
+// "/": the website shows the landing page to a signed-out visitor; everyone else goes to the dashboard as before (the guard there sends a
+// signed-out native user to /intro or /login). The Android app (and the dev-only ?shell=mobile view of it) never sees the landing page.
+function RootRoute() {
+  const { user, loading } = useAuth();
+  if (IS_NATIVE || forceMobile) return <Navigate to="/dashboard" replace />;
+  if (loading) return <Splash />;
+  return user ? <Navigate to="/dashboard" replace /> : <Landing />;
 }
 
 function AdminRoute({ children }) {
@@ -221,7 +232,7 @@ export default function AppRoutes() {
           </Route>
         )}
 
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<RootRoute />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </Suspense>
