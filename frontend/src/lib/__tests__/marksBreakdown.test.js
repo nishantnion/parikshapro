@@ -61,3 +61,13 @@ test('guessRule: sections with different schemes get one clause each, never a bl
   const r = guessRule([{ name: 'Mathematics', questions: [q(2.5, -0.83)] }, { name: 'General Ability Test', questions: [q(4, -1.33)] }, { name: 'Viva', questions: [q(1, 0)] }]);
   assert.equal(r, 'Break-even accuracy for a guess depends on the section: Mathematics 25%, General Ability Test 25%, Viva no penalty. Guess only if you are more sure than the break-even.');
 });
+
+test('guessRule: every section penalty-free but with different marks (MHT CET 1/0 and 2/0) is still "attempt every question", never a break-even', () => {
+  const r = guessRule([{ name: 'Physics and Chemistry', questions: [q(1, 0), q(1, 0)] }, { name: 'Mathematics', questions: [q(2, 0)] }]);
+  assert.equal(r, 'This exam has no negative marking: attempt every question.');
+  assert.doesNotMatch(r, /[Bb]reak-even/);
+});
+
+test('guessRule: one penalty-free section next to a penalised one still names each section', () => {
+  assert.match(guessRule([{ name: 'A', questions: [q(1, 0)] }, { name: 'B', questions: [q(3, -1)] }]), /A no penalty, B 25%/);
+});
