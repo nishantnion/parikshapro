@@ -95,6 +95,25 @@
 .rs-bar span { display: block; height: 100%; border-radius: var(--rad-full); background: var(--blue); animation: rs-grow .7s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes rs-grow { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); transform-origin: left; } }
 
+/* Where did my marks go: a waterfall on a 0..max scale. Label above the bar so nothing is squeezed at 375px; every value is also written as text. */
+.rs-wf { background: var(--dark-2); border: 1px solid var(--dark-line); border-radius: var(--rad); padding: var(--s3) var(--s4); }
+.rs-wf-row { padding: var(--s2) 0; }
+.rs-wf-row + .rs-wf-row { border-top: 1px solid var(--dark-line); }
+.rs-wf-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); font-size: var(--f-body); color: var(--dark-ink); }
+.rs-wf-head span { min-width: 0; }
+.rs-wf-head em { display: block; font-style: normal; font-size: var(--f-cap); color: var(--dark-ink-2); }
+.rs-wf-head b { flex-shrink: 0; font-weight: var(--w-bold); }
+.rs-wf-track { position: relative; height: 10px; border-radius: var(--rad-full); background: var(--dark-line); margin-top: var(--s2); overflow: hidden; }
+.rs-wf-fill { position: absolute; top: 0; bottom: 0; border-radius: var(--rad-full); min-width: 3px; }
+.rs-wf-fill.max { background: var(--dark-ink-2); }
+.rs-wf-fill.flat { background: var(--dark-ink-2); opacity: .55; }
+.rs-wf-fill.bad-soft { background: var(--warn); }
+.rs-wf-fill.bad { background: var(--bad); }
+.rs-wf-fill.score { background: var(--blue); }
+.rs-wf-row.total .rs-wf-head { font-weight: var(--w-bold); }
+.rs-wf-sub { font-size: var(--f-cap); color: var(--dark-ink-2); margin-top: var(--s2); }
+.rs-wf-bill { margin: var(--s3) 0 0; font-size: var(--f-sub); line-height: 1.5; color: var(--dark-ink); }
+
 /* Tukka Meter: one card per confidence level. The bar is the student's accuracy; the tick is the paper's break-even. */
 .rs-sure { background: var(--dark-2); border: 1px solid var(--dark-line); border-radius: var(--rad); padding: var(--s3) var(--s4); margin-bottom: var(--s3); }
 .rs-sure-bar { position: relative; height: 8px; border-radius: var(--rad-full); background: var(--dark-line); margin-top: var(--s2); }
