@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import ReportQuestion from '../components/ReportQuestion';
 import MathText from '../components/MathText';
 import { num2, difficultyText } from './shared';
+import { confidenceReport, confidenceLine } from '../lib/confidence';
 import { MULTI_LANGUAGE } from '../config';
 import '../styles/screens-result.css';
 
@@ -140,8 +141,12 @@ export default function Results({ attemptId }) {
     });
     const topics = Object.entries(stats).map(([name, t]) => ({ name, pct: Math.round((t.correct / t.total) * 100) }));
 
+    // Tukka Meter: null (section hidden) unless the student tagged at least one answer on this attempt.
+    const sure = confidenceReport(answers, sections.flatMap(s => s.questions || []));
+    const untagged = sure ? answers.filter(a => a.answered && !a.conf).length : 0;
+
     return {
-      answers, sections, bySection,
+      answers, sections, bySection, sure, untagged,
       strong: topics.filter(t => t.pct >= 70).sort((a, b) => b.pct - a.pct).slice(0, 4),
       weak: topics.filter(t => t.pct < 50).sort((a, b) => a.pct - b.pct).slice(0, 4),
     };
@@ -189,7 +194,8 @@ export default function Results({ attemptId }) {
   const pct = Math.round(attempt.percentage || 0);
   const accuracy = attempt.answered_questions ? Math.round((attempt.correct_count / attempt.answered_questions) * 100) : null;
   const negative = typeof attempt.raw_score === 'number' && attempt.raw_score < 0;
-  const { sections, answers, bySection, strong, weak } = derived;
+  const { sections, answers, bySection, strong, weak, sure, untagged } = derived;
+  const signed = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${num2(Math.abs(n))}`;
 
   let n = 0;
   const questions = sections.flatMap((s, si) => (s.questions || []).map((q, qi) => {
@@ -306,6 +312,38 @@ export default function Results({ attemptId }) {
                 </div>
               ))}
             </div>
+          </section>
+        )}
+
+        {/* Tukka Meter: only when the student tagged answers. Every figure is from this paper's own rows and marking; nothing is projected. */}
+        {sure && (
+          <section className="rs-block" aria-labelledby="rs-sure-title">
+            <h2 className="rs-block-title" id="rs-sure-title">How sure were you? On this practice paper</h2>
+            {sure.map(l => (
+              <div className="rs-sure" key={l.id}>
+                <div className="rs-bar-head">
+                  <span className="rs-bar-name">{l.label}</span>
+                  <span className="rs-bar-pct">{l.right} of {l.attempted} right</span>
+                </div>
+                <div className="rs-sure-bar" role="img" aria-label={`${l.label}: ${l.accuracy}% right${l.breakEven === null ? '' : `, break-even ${l.breakEven}%`}`}>
+                  <span style={{ width: `${l.accuracy}%` }} />
+                  {l.breakEven !== null && <i style={{ left: `${l.breakEven}%` }} />}
+                </div>
+                <div className="rs-sure-key">
+                  <span>You: {l.accuracy}%</span>
+                  {l.breakEven !== null && <span>Break-even: {l.breakEven}%</span>}
+                </div>
+                <div className="rs-sure-nums">
+                  <div><b>{l.attempted}</b><span>Attempted</span></div>
+                  <div><b>{l.right}</b><span>Right</span></div>
+                  <div><b>{signed(l.earned)}</b><span>Earned</span></div>
+                  <div><b>{l.lost ? signed(-l.lost) : '0'}</b><span>Lost</span></div>
+                  <div className={l.net > 0 ? 'good' : l.net < 0 ? 'bad' : ''}><b>{signed(l.net)}</b><span>Net marks</span></div>
+                </div>
+                <p className="rs-sure-line">{confidenceLine(l)}</p>
+              </div>
+            ))}
+            <p className="rs-sure-note">This is what you tagged during the test, on this one paper. It never changed your score.{untagged > 0 ? ` ${untagged} answered question${untagged === 1 ? ' was' : 's were'} not tagged.` : ''}</p>
           </section>
         )}
 

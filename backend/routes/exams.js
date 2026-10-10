@@ -46,13 +46,26 @@ const FREE_EXPIRED_MSG = 'Your free tests expired. Pick a pack to continue.';
 const EASY_ONLY_MSG = 'Free accounts can take Easy papers. Pick a pack to unlock Medium, Hard and Adaptive.';
 const needsPack = (user, difficulty) => !paidActive(user) && difficulty !== 'Easy';
 
+// Tukka Meter: how sure the student says they were, per answered question. p = Pakka (sure), h = 50-50, g = Tukka (guess). Optional, self-reported,
+// and it never touches scoring. While in progress it lives in the answers column as `__conf`; submit copies it onto each scored row as `conf`.
+const CONF = new Set(['p', 'h', 'g']);
+// Only real question keys that have an answer (a tag on an unanswered question means nothing), only the three values, so the result is never bigger
+// than the answers it rides on.
+const cleanConf = (raw, answered) => {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) if (/^\d+-\d+$/.test(k) && answered[k] && CONF.has(v)) out[k] = v;
+  return out;
+};
+const storedConf = (attempt) => { const raw = attempt.answers; return raw && !Array.isArray(raw) && typeof raw === 'object' ? raw.__conf : undefined; };
+
 // Autosaved progress, unpacked for the exam player. The raw answer map shares
-// the `answers` column with two bookkeeping keys, which the UI shouldn't see.
+// the `answers` column with three bookkeeping keys, which the UI shouldn't see.
 const resumeState = (attempt) => {
   const raw = attempt.answers;
-  if (!raw || Array.isArray(raw) || typeof raw !== 'object') return { answers: {}, marked: {}, time_left_seconds: null };
-  const { __marked, __time_left, ...answers } = raw;
-  return { answers, marked: __marked || {}, time_left_seconds: __time_left ?? null };
+  if (!raw || Array.isArray(raw) || typeof raw !== 'object') return { answers: {}, marked: {}, confidence: {}, time_left_seconds: null };
+  const { __marked, __time_left, __conf, ...answers } = raw;
+  return { answers, marked: __marked || {}, confidence: __conf || {}, time_left_seconds: __time_left ?? null };
 };
 
 // Marks before the floor at 0. score / percentage are stored floored (rankings, badges and the dashboard average read them), so a
@@ -549,7 +562,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 // lookup and one JSON write, no scoring.
 router.patch('/attempts/:id/progress', auth, async (req, res) => {
   try {
-    const { answers, marked, time_left_seconds, tab_switches } = req.body;
+    const { answers, marked, confidence, time_left_seconds, tab_switches } = req.body;
     if (!answers || typeof answers !== 'object' || Array.isArray(answers)) {
       return res.status(400).json({ error: 'answers must be an object' });
     }
@@ -579,9 +592,12 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
       if (/^\d+-\d+$/.test(k) && v === true) cleanMarked[k] = true;
     }
 
+    // A client that sends no `confidence` at all (an old APK) leaves the saved tags alone; one that sends it, even empty, replaces them.
+    const conf = cleanConf(confidence === undefined ? storedConf(attempt) : confidence, clean);
+
     // While in progress this column holds the raw answer map; submit replaces it
     // with the scored array.
-    attempt.set('answers', { ...clean, __marked: cleanMarked, __time_left: time_left_seconds });
+    attempt.set('answers', { ...clean, __marked: cleanMarked, ...(Object.keys(conf).length ? { __conf: conf } : {}), __time_left: time_left_seconds });
     attempt.changed('answers', true);
     if (Number.isInteger(tab_switches)) attempt.tab_switches = Math.max(0, tab_switches);
     await attempt.save();
@@ -596,7 +612,7 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
 // ── SUBMIT EXAM ───────────────────────────────────────────────────────────────
 router.post('/attempts/:id/submit', auth, async (req, res) => {
   try {
-    const { answers, tab_switches, time_taken_seconds } = req.body;
+    const { answers, confidence, tab_switches, time_taken_seconds } = req.body;
     // A missing or non-object answers field used to either throw (leaving the
     // attempt stuck in_progress) or, for a string, quietly close a real attempt
     // at zero. Neither is recoverable for the student.
@@ -616,11 +632,16 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     let score = 0;
     let correct = 0, wrong = 0, skipped = 0;
     const processedAnswers = [];
+    // Only a short string is an answer, the same rule /progress applies: an object or a number in the body must not reach the stored row.
+    const ans = {};
+    for (const [k, v] of Object.entries(answers)) if (/^\d+-\d+$/.test(k) && typeof v === 'string' && v.length <= 8) ans[k] = v;
+    // Confidence tags: the ones sent with the submit, else the last autosaved. Metadata beside the score, never an input to it.
+    const conf = cleanConf(confidence === undefined ? storedConf(attempt) : confidence, ans);
 
     examData.sections.forEach((section, si) => {
       section.questions.forEach((q, qi) => {
         const key = `${si}-${qi}`;
-        const userAnswer = answers[key];
+        const userAnswer = ans[key];
         const isAnswered = !!userAnswer;
         const isCorrect = isAnswered && userAnswer === q.correct;
 
@@ -633,6 +654,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
           isCorrect, answered: isAnswered, topic: q.topic,
           section: section.name, marks: q.marks,
           bankId: q.bank_id, // olympiad papers only: what flagging and anti-repeat selection key on
+          ...(isAnswered && conf[key] ? { conf: conf[key] } : {}),
         });
       });
     });

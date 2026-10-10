@@ -6,6 +6,7 @@ import { Bookmark, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react
 import { setExamScreenGuard } from '../native';
 import MathText from '../components/MathText';
 import { plainText } from '../lib/mathSplit';
+import { CONF_LEVELS, pickAnswer } from '../lib/confidence';
 
 // An exam survives a reload. The paper, the deadline and the answers are kept
 // in localStorage and mirrored to the server, because the test credit is spent
@@ -15,6 +16,8 @@ const STORE = 'pp_active_exam';
 const readStore = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { return null; } };
 const writeStore = (v) => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* private mode */ } };
 const clearStore = () => { try { localStorage.removeItem(STORE); } catch { /* private mode */ } };
+// A tag only means something on an answered question; what is sent is trimmed to that (the server checks again).
+const onlyAnswered = (conf, answers) => Object.fromEntries(Object.entries(conf || {}).filter(([k]) => answers?.[k]));
 
 export default function ExamRoom() {
   const navigate = useNavigate();
@@ -45,6 +48,7 @@ export default function ExamRoom() {
         startedAt: resumed?.startedAt || Date.now(),
         answers: resumed?.answers || state.answers || {},
         marked: resumed?.marked || state.marked || {},
+        confidence: resumed?.confidence || state.confidence || {},
       };
       writeStore(s);
       return s;
@@ -58,6 +62,8 @@ export default function ExamRoom() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState(session?.answers || {});
   const [marked, setMarked] = useState(session?.marked || {});
+  // Tukka Meter: key -> 'p' | 'h' | 'g'. Optional, self-reported, never part of the score.
+  const [confidence, setConfidence] = useState(session?.confidence || {});
   const [currentSection, setCurrentSection] = useState(0);
   const [currentQ, setCurrentQ] = useState(0);
   const [timeLeft, setTimeLeft] = useState(() =>
@@ -81,7 +87,7 @@ export default function ExamRoom() {
   // or it sees the values from the very first render. Auto-submit used to post
   // an empty answers object for exactly this reason.
   const latest = useRef({});
-  latest.current = { answers, marked, tabSwitches, timeLeft, submitting, showSubmitModal, paletteOpen };
+  latest.current = { answers, marked, confidence, tabSwitches, timeLeft, submitting, showSubmitModal, paletteOpen };
   const submitRef = useRef(null);
 
   // Anti-cheat: detect tab switches
@@ -137,8 +143,8 @@ export default function ExamRoom() {
   // even when the network is down.
   useEffect(() => {
     if (!session) return;
-    writeStore({ ...session, answers, marked });
-  }, [session, answers, marked]);
+    writeStore({ ...session, answers, marked, confidence });
+  }, [session, answers, marked, confidence]);
 
   // Autosave to the server: every 15s while answers are changing, and
   // immediately when the app is backgrounded, which on Android is the moment
@@ -146,9 +152,9 @@ export default function ExamRoom() {
   useEffect(() => {
     if (!attemptId) return undefined;
     const save = () => {
-      const { answers: a, marked: m, tabSwitches: t, timeLeft: tl, submitting: s } = latest.current;
+      const { answers: a, marked: m, confidence: c, tabSwitches: t, timeLeft: tl, submitting: s } = latest.current;
       if (s) return;
-      examAPI.progress(attemptId, { answers: a, marked: m, time_left_seconds: tl, tab_switches: t })
+      examAPI.progress(attemptId, { answers: a, marked: m, confidence: onlyAnswered(c, a), time_left_seconds: tl, tab_switches: t })
         .catch(() => { /* autosave is best-effort; localStorage already has it */ });
     };
     const id = setInterval(save, 15000);
@@ -200,7 +206,7 @@ export default function ExamRoom() {
         frozenTimeTaken.current = Math.max(0, Math.floor((end - startTime.current) / 1000));
       }
       const timeTaken = frozenTimeTaken.current;
-      await examAPI.submit(attemptId, { answers: cur.answers, tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
+      await examAPI.submit(attemptId, { answers: cur.answers, confidence: onlyAnswered(cur.confidence, cur.answers), tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
       clearStore();
       setSubmitFailed(false);
       toast.success('Exam submitted');
@@ -262,13 +268,19 @@ export default function ExamRoom() {
   const getKey = (si, qi) => `${si}-${qi}`;
   const currentKey = getKey(currentSection, currentQ);
 
+  // A tag belongs to the answer it was given for: a different option starts untagged (pickAnswer). Both maps move together so autosave never sees them apart.
   const selectAnswer = (opt) => {
-    setAnswers(a => ({ ...a, [currentKey]: opt }));
+    const next = pickAnswer(answers, confidence, currentKey, opt);
+    setAnswers(next.answers); setConfidence(next.confidence);
   };
 
   const clearAnswer = () => {
     setAnswers(a => { const n = { ...a }; delete n[currentKey]; return n; });
+    setConfidence(c => { if (!(currentKey in c)) return c; const n = { ...c }; delete n[currentKey]; return n; });
   };
+
+  // Tapping the chip that is already on clears it.
+  const setSure = (id) => setConfidence(c => { const n = { ...c }; if (n[currentKey] === id) delete n[currentKey]; else n[currentKey] = id; return n; });
 
   const toggleMark = () => {
     setMarked(m => ({ ...m, [currentKey]: !m[currentKey] }));
@@ -358,6 +370,18 @@ export default function ExamRoom() {
               </div>
             );
           })}
+
+          {/* Tukka Meter. Only once an option is picked, optional, and kept out of the pinned bar so Next/Prev/Mark and the timer do not move. */}
+          {answers[currentKey] && (
+            <div className="exam-sure" role="group" aria-label="How sure are you about this answer? Optional.">
+              <span className="exam-sure-q">How sure? <span className="exam-sure-opt">optional</span></span>
+              <div className="exam-sure-chips">
+                {CONF_LEVELS.map(l => (
+                  <button key={l.id} type="button" className={`exam-sure-chip${confidence[currentKey] === l.id ? ' on' : ''}`} aria-pressed={confidence[currentKey] === l.id} onClick={() => setSure(l.id)}>{l.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
 
         </div>
 

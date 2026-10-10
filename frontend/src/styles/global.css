@@ -554,6 +554,19 @@ body {
 .exam-act-next { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); padding: 0 var(--s5); }
 .exam-act-next:active:not(:disabled) { background: var(--blue-press); }
 
+/* Tukka Meter: "how sure?" under the options, shown only once one is picked. In the scrolling area, so the pinned bar and the timer never move. */
+.exam-sure { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s4); padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--rad); }
+.exam-sure-q { font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink-2); }
+.exam-sure-opt { font-weight: 400; color: var(--ink-3); }
+.exam-sure-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.exam-sure-chip {
+  min-height: var(--tap); padding: 0 var(--s2); border: 1px solid var(--line-strong); border-radius: var(--rad);
+  background: var(--card); color: var(--ink); font: inherit; font-size: var(--f-sub); font-weight: var(--w-semi); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.exam-sure-chip.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+.exam-sure-chip:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
 /* On a phone the palette is a panel the student opens, not a column stealing
    a third of a 360px screen. */
 @media (max-width: 768px) {
