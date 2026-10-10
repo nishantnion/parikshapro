@@ -632,13 +632,16 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     let score = 0;
     let correct = 0, wrong = 0, skipped = 0;
     const processedAnswers = [];
+    // Only a short string is an answer, the same rule /progress applies: an object or a number in the body must not reach the stored row.
+    const ans = {};
+    for (const [k, v] of Object.entries(answers)) if (/^\d+-\d+$/.test(k) && typeof v === 'string' && v.length <= 8) ans[k] = v;
     // Confidence tags: the ones sent with the submit, else the last autosaved. Metadata beside the score, never an input to it.
-    const conf = cleanConf(confidence === undefined ? storedConf(attempt) : confidence, answers);
+    const conf = cleanConf(confidence === undefined ? storedConf(attempt) : confidence, ans);
 
     examData.sections.forEach((section, si) => {
       section.questions.forEach((q, qi) => {
         const key = `${si}-${qi}`;
-        const userAnswer = answers[key];
+        const userAnswer = ans[key];
         const isAnswered = !!userAnswer;
         const isCorrect = isAnswered && userAnswer === q.correct;
 

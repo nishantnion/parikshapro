@@ -43,6 +43,8 @@ export const guessRule = (sections) => {
     pairs.forEach(p => { const [m, x] = p.split('/').map(Number); per.push({ name: s.name, m, x }); });
   }
   if (!per.length) return null;
+  // No penalty in ANY section (MHT CET: 1/0 and 2/0): there is nothing to break even against, whatever the marks per question.
+  if (per.every(p => p.x === 0)) return 'This exam has no negative marking: attempt every question.';
   const keys = [...new Set(per.map(p => `${p.m}/${p.x}`))];
   if (keys.length === 1) {
     const { m, x } = per[0];

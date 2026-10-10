@@ -82,3 +82,13 @@ test('submit without the field falls back to what autosave stored; with {} it us
   assert.strictEqual((await submitWith(y.token, y.id, { answers: a, confidence: {} })).status, 200);
   assert.ok((await rowsOf(y.id)).every(r => !('conf' in r)));
 });
+
+test('submit stores only short string answers: an object, a number or a long string is a skipped question, and cannot carry a tag', async () => {
+  const x = await open();
+  const r = await submitWith(x.token, x.id, { answers: { '0-0': 'A', '0-1': { $gt: '' }, '0-2': 7, '0-3': 'ABCDEFGHIJ', '0-4': ['A'] }, confidence: { '0-0': 'p', '0-1': 'g', '0-2': 'g', '0-3': 'h' } });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.strictEqual(r.json.correct, 1); assert.strictEqual(r.json.wrong, 0); assert.strictEqual(r.json.skipped, 14);
+  const rows = await rowsOf(x.id);
+  assert.ok(rows.every(row => row.userAnswer === undefined || typeof row.userAnswer === 'string'), 'nothing but strings is stored');
+  assert.deepStrictEqual(rows.slice(0, 5).map(row => row.conf), ['p', undefined, undefined, undefined, undefined]);
+});
