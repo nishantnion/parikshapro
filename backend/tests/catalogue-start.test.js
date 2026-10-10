@@ -105,10 +105,10 @@ test('generation timeout scales with the provider calls and always stays well in
   assert.strictEqual(generationTimeoutMs(12), 45000 + Math.ceil(12 / MAX_PARALLEL_CHUNKS) * 75000, 'NEET: 12 calls, 3 waves');
   assert.ok(START_CLAIM_MS - GENERATION_TIMEOUT_MAX_MS >= 60000, 'claim window outlives the longest timeout by a minute at least');
   for (const [id, e] of Object.entries(EXAMS)) {
-    const t = generationTimeoutMs(chunkCalls(e.sections), true);
+    const t = generationTimeoutMs(chunkCalls(e.sections));   // was (…, true) while adaptive carried a +30s surcharge for a provider call that never existed
     assert.ok(t >= 150000 && t <= GENERATION_TIMEOUT_MAX_MS && t < START_CLAIM_MS, `${id}: ${t}`);
   }
-  assert.strictEqual(generationTimeoutMs(10000, true), GENERATION_TIMEOUT_MAX_MS, 'capped');
+  assert.strictEqual(generationTimeoutMs(10000), GENERATION_TIMEOUT_MAX_MS, 'capped');
 });
 
 test('a paper that already exists resumes even if its exam is hidden or no longer in the catalogue; a new paper for an unknown id is a 400', async () => {

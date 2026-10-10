@@ -37,8 +37,8 @@ const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
 const START_CLAIM_MS = 10 * 60 * 1000;
 const GENERATION_TIMEOUT_MAX_MS = 8 * 60 * 1000;
 // Wave estimate, NOT measured against a real provider: calls run MAX_PARALLEL_CHUNKS at a time, a wave is allowed 75s (a 15-question chunk is
-// ~30s, and each chunk may retry once), plus 45s for stitching/cache and 30s more for the adaptive-difficulty call. Never below the old 150s.
-const generationTimeoutMs = (calls, adaptive = false) => Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(150 * 1000, 45 * 1000 + Math.ceil(calls / MAX_PARALLEL_CHUNKS) * 75 * 1000 + (adaptive ? 30 * 1000 : 0)));
+// ~30s, and each chunk may retry once), plus 45s for stitching/cache. Never below the old 150s. (Adaptive adds nothing: its level is a plain average, no provider call.)
+const generationTimeoutMs = (calls) => Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(150 * 1000, 45 * 1000 + Math.ceil(calls / MAX_PARALLEL_CHUNKS) * 75 * 1000));
 
 const FREE_EXPIRED_MSG = 'Your free tests expired. Pick a pack to continue.';
 // Free accounts (no active paid plan) take Easy papers only; Medium, Hard and Adaptive need a pack. Olympiad bank papers are exempt: their
@@ -352,15 +352,15 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
       // One unit per PROVIDER CALL, not one per paper. generateExamPaper issues
       // a call per chunk (ceil(count / AI_CHUNK_SIZE) per section of the SCALED paper, so a
-      // 25-question single-section exam is 2, not 1) plus one for
-      // getAIDifficulty on an AI-Based paper. Reserving 1 here undercounted by
-      // 3-5x, so the free tier would be exhausted around reservation 130 and a
+      // 25-question single-section exam is 2, not 1). An AI-Based paper adds none: its level is
+      // a plain average of recent scores (getAIDifficulty), not a provider call. Reserving 1 here
+      // undercounted by 3-5x, so the free tier would be exhausted around reservation 130 and a
       // ceiling of 400 would never once trip.
       //
       // Olympiad makes no AI call, so it must NOT draw on the global ceiling — it would eat the
       // budget live generation needs, for a paper that costs nothing.
       if (!series) {
-        const aiCalls = chunkCalls(scaleSections(config.sections, paperSize)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+        const aiCalls = chunkCalls(scaleSections(config.sections, paperSize));
         const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
         if (!global.ok) {
           return res.status(503).json({
@@ -397,7 +397,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
     // !series is the whole guarantee: nothing olympiad can ever reach generateExamPaper.
     if (!generated && !series) {
-      // Adaptive: the last five SUBMITTED percentages (a DB read; an abandoned attempt is 0% and would drag the level down). The provider call that turns them into a level happens INSIDE the timed span below.
+      // Adaptive: the last five SUBMITTED percentages (a DB read; an abandoned attempt is 0% and would drag the level down). getAIDifficulty is a plain average, no provider call.
       const adaptive = scheduled.difficulty === 'AI-Based';
       const recentPct = adaptive
         ? (await ExamAttempt.findAll({ where: { user_id: user.id, exam_category_id: scheduled.exam_category_id, status: 'submitted' }, order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'] })).map(a => a.percentage)
@@ -431,7 +431,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       // (a refusal, a bank that is not ready, a DB error), when no provider call was ever started.
       reservations = [];
       const examData = await withTimeout((async () => {
-        const difficulty = adaptive ? await getAIDifficulty(recentPct) : scheduled.difficulty;   // the extra provider call is covered by the +30s in generationTimeoutMs
+        const difficulty = adaptive ? await getAIDifficulty(recentPct) : scheduled.difficulty;
         return generateExamPaper({
           examName: config.name,
           sections,
@@ -440,7 +440,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
           weakTopics: weakTopics.slice(0, 5),
           language: scheduled.language,
         });
-      })(), generationTimeoutMs(chunkCalls(sections), adaptive), 'paper generation timed out');
+      })(), generationTimeoutMs(chunkCalls(sections)), 'paper generation timed out');
 
       const totalQ = examData.sections.reduce((s, sec) => s + sec.questions.length, 0);
       const totalMarks = examData.total_marks;
