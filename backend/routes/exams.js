@@ -397,10 +397,10 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
     // !series is the whole guarantee: nothing olympiad can ever reach generateExamPaper.
     if (!generated && !series) {
-      // Adaptive: the last five percentages (a DB read). The provider call that turns them into a level happens INSIDE the timed span below.
+      // Adaptive: the last five SUBMITTED percentages (a DB read; an abandoned attempt is 0% and would drag the level down). The provider call that turns them into a level happens INSIDE the timed span below.
       const adaptive = scheduled.difficulty === 'AI-Based';
       const recentPct = adaptive
-        ? (await ExamAttempt.findAll({ where: { user_id: user.id, exam_category_id: scheduled.exam_category_id }, order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'] })).map(a => a.percentage)
+        ? (await ExamAttempt.findAll({ where: { user_id: user.id, exam_category_id: scheduled.exam_category_id, status: 'submitted' }, order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'] })).map(a => a.percentage)
         : [];
 
       // Weak topics, from finished papers only. `answers` holds the scored array
