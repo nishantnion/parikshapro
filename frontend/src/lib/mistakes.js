@@ -8,7 +8,9 @@
 // wrong one resets it to day 1, a right answer at the 21-day review graduates it into the plain fixed list. Days are local calendar days, so "due
 // today" means from midnight, not 24 h after a 9 pm practice. No server table, no push: this lives and dies with the device's storage.
 export const FIXED_KEY = 'pp_mistakes_fixed_v1';
-export const FIXED_CAP = 500;
+// Sized so that fixed + scheduled + one visit's keys always fit MAX_EXCLUDE (340 + REV_CAP 150 + 10 shown = 500 <= 540): the exclude is never trimmed, so a count
+// that depends on it is never distorted. A fixed key older than the newest 340 is forgotten and would be offered again as a plain mistake.
+export const FIXED_CAP = 340;
 const KEY_RE = /^[a-f0-9]{10}$/;
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 
@@ -48,6 +50,7 @@ export const readSchedule = (s = store()) => {
   } catch { return {}; }
 };
 const writeSchedule = (sched, s) => {
+  if (!s) return false;   // no usable storage at all (blocked, private mode): nothing was saved, and nobody may be told it was
   const keep = Object.entries(sched).sort((a, b) => a[1].due - b[1].due).slice(0, REV_CAP);
   try { s?.setItem(REV_KEY, JSON.stringify(Object.fromEntries(keep.map(([k, e]) => [k, [e.step, e.due]])))); return true; } catch { return false; }
 };
@@ -56,7 +59,8 @@ export const scheduledKeys = (s = store()) => keysWhere(() => true, s);
 export const dueKeys = (now = Date.now(), s = store()) => keysWhere(e => e.due <= now, s);
 export const notDueKeys = (now = Date.now(), s = store()) => keysWhere(e => e.due > now, s);
 
-// A question was answered in practice. Returns { days, graduated } or null when nothing was scheduled / it could not be saved.
+// A question was answered in practice. Returns { days, graduated } when it was saved, { failed: true } when it could not be saved on this device, and null
+// when there was nothing to do.
 //   right, not scheduled yet  -> scheduled for day 1
 //   right, scheduled          -> next step (3, 7, 21 days); right at the 21-day step graduates it into the fixed list
 //   wrong, scheduled          -> back to day 1
@@ -67,13 +71,13 @@ export const recordPractice = (key, ok, now = Date.now(), s = store()) => {
   if (!ok && !cur) return null;
   if (ok && cur && cur.step >= INTERVALS.length - 1) {
     delete sched[key];
-    if (!writeSchedule(sched, s)) return null;
+    if (!writeSchedule(sched, s)) return { failed: true };
     markFixed([key], s);
     return { days: null, graduated: true };
   }
   const step = !ok ? 0 : cur ? cur.step + 1 : 0;
   sched[key] = { step, due: dueAfter(INTERVALS[step], now) };
-  return writeSchedule(sched, s) ? { days: INTERVALS[step], graduated: false } : null;
+  return writeSchedule(sched, s) ? { days: INTERVALS[step], graduated: false } : { failed: true };
 };
 
 // Forget scheduled keys the server no longer returns as mistakes (answered right in a later paper, or aged out of the papers it reads).

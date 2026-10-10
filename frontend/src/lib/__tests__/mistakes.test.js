@@ -99,7 +99,7 @@ test('exclude: new mode hides every scheduled key, due mode hides only the ones 
   assert.equal(excludeParam([], s, undefined, now), excludeParam([], s, 'new', now), 'default is the original behaviour');
 });
 
-test('the exclude never exceeds the server limit even with everything full, and sheds the oldest fixed keys first', () => {
+test('the exclude never exceeds the server limit even with everything full, and at the caps nothing is trimmed (so no count depends on a trimmed list)', () => {
   const s = store(); markFixed(Array.from({ length: FIXED_CAP }, (_, i) => k(i)), s);
   for (let i = 0; i < REV_CAP + 20; i++) recordPractice(k(5000 + i), true, at(2026, 5, 1 + (i % 20)), s);
   assert.equal(scheduledKeys(s).length, REV_CAP, 'schedule is capped');
@@ -108,7 +108,8 @@ test('the exclude never exceeds the server limit even with everything full, and 
     const p = excludeParam(extra, s, mode, at(2026, 5, 10));
     assert.ok(p.length <= 6000, `${mode}: ${p.length}`); assert.ok(p.split(',').length <= MAX_EXCLUDE);
     assert.ok(extra.every(x => p.includes(x)), 'this visit keys are kept');
-    assert.ok(!p.includes(k(0)), 'the oldest fixed key went first');
+    assert.equal(p.split(',').length, readFixed(s).length + REV_CAP + 10 - (mode === 'due' ? scheduledKeys(s).length - notDueKeys(at(2026, 5, 10), s).length : 0), `${mode}: every fixed, scheduled and shown key is sent`);
+    assert.ok(FIXED_CAP + REV_CAP + 10 <= MAX_EXCLUDE);
   }
 });
 
@@ -117,7 +118,9 @@ test('dropScheduled forgets only the keys given; bad storage reads as empty and 
   assert.equal(dropScheduled([k(1), k(7)], s), 1); assert.deepEqual(scheduledKeys(s), [k(2)]);
   const bad = { getItem: () => '{"zz":[0,1],"' + k(1) + '":[9,1],"' + k(2) + '":[1,"x"],"' + k(3) + '":[2,5]}', setItem() { throw new Error('full'); } };
   assert.deepEqual(readSchedule(bad), { [k(3)]: { step: 2, due: 5 } });
-  assert.equal(recordPractice(k(1), true, Date.now(), bad), null, 'a full storage means nothing was scheduled, and nothing is claimed');
+  assert.deepEqual(recordPractice(k(1), true, Date.now(), bad), { failed: true }, 'a full storage means nothing was scheduled, and the caller is told so');
+  assert.deepEqual(recordPractice(k(1), true, Date.now(), null), { failed: true }, 'no storage at all is a failure too, not a silent success');
+  assert.deepEqual(recordPractice(k(1), false, Date.now(), null), null, 'a wrong answer on a never-fixed mistake has nothing to save, so it is not a failure');
   assert.deepEqual(readSchedule({ getItem() { throw new Error('denied'); } }), {});
   assert.deepEqual(readSchedule(empty()), {}); assert.deepEqual(readSchedule(null), {});
   assert.equal(readSchedule(store()) && REV_KEY, 'pp_mistakes_rev_v1');
