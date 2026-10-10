@@ -1,8 +1,9 @@
 /* Feature list of a plan card (legal/FeatureList.jsx), shared by Billing, Pricing and the landing page. Tokens only, so dark mode follows. */
 ul.pf { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); font-size: var(--f-sub); line-height: 1.4; text-align: left; }
-.pf li { display: flex; align-items: flex-start; gap: var(--s2); margin: 0; padding: 0; }
+.pf li { position: relative; display: flex; align-items: flex-start; gap: var(--s2); margin: 0; padding: 0; }
 .pf li svg { flex: none; margin-top: 2px; }
 .pf-ok svg { color: var(--good-ink); }
 .pf-no svg { color: var(--bad-ink); }
 .pf-no { color: var(--ink-3); }
+/* position:relative on the li above keeps this off-screen text inside its own card (inside a sideways-scrolling row it would otherwise stretch the page). */
 .pf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

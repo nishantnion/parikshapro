@@ -1,45 +1,73 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sun, Moon, Target, Sparkles, Clock, BarChart3, ClipboardList, BookOpen, FileText, Milestone, GraduationCap, Check, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw } from 'lucide-react';
+import { Sun, Moon, Menu, X, Target, Sparkles, Clock, BarChart3, ClipboardList, FileText, Milestone, GraduationCap, Check, Minus, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw, Gauge, Scale, Repeat2, ListChecks } from 'lucide-react';
 import useTheme from '../hooks/useTheme';
 import usePageMeta from '../hooks/usePageMeta';
 import usePlanTable, { inr } from '../legal/usePlanTable';
 import { useCatalogue, retryCatalogue } from '../lib/catalogue';
+import LegalLinks from '../legal/LegalLinks';
 import FeatureList from '../legal/FeatureList';
 import { planFeatures, freeFeatures } from '../legal/planFeatures';
-import LegalLinks from '../legal/LegalLinks';
-import { Mail, Reach } from '../legal/parts';
+import { Mail } from '../legal/parts';
 import { BUSINESS as B } from '../legal/business';
 import { PAYMENTS_LIVE } from '../config';
 import { FREE_TESTS, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, REPLY_TIME, orderedPlans, firstTutorPlan, formatStamp } from '../legal/facts';
+import imgExam from '../assets/landing/exam-player.webp';
+import imgMarks from '../assets/landing/result-marks.webp';
+import imgSections from '../assets/landing/result-sections.webp';
+import imgTukka from '../assets/landing/tukka-meter.webp';
+import imgReview from '../assets/landing/question-review.webp';
+import imgMistakes from '../assets/landing/mistakes-practice.webp';
 import '../styles/screens-landing.css';
 
 // The public front door at "/" for a signed-out visitor on the WEB (routes.jsx; the Android app never shows it).
 // Everything that can change is read, not typed: exam names from GET /exams/categories, prices, tests, validity and tutor flags
 // from GET /payments/plans (legal/usePlanTable.js, the same source as /pricing), free-account wording from legal/facts.js.
-// No numbers, ratings, testimonials or user counts live here on purpose.
+// No ratings, testimonials or user counts live here on purpose. The screenshots are real screens from a practice paper taken with
+// demo data (assets/landing, 780x1688 = 2x of a 390x844 phone), so every one is captioned as a sample.
+// It carries no proprietorship details (constitution, owner name, address, phone, grievance officer): those stay on the legal pages.
 
 // An optional direct-download link for the Android app (a build hosted by us). Unset: the button and every mention of an APK are absent.
 const APK_URL = /^https:\/\//.test(import.meta.env.VITE_APK_URL || '') ? import.meta.env.VITE_APK_URL : '';
 
+const CAPTION = 'Sample screen from a practice paper. The numbers are demo data.';
+const CTA = <>Take {FREE_TESTS} free mock tests</>;
+
 const STEPS = [
-  { Icon: Target, t: 'Pick exam and level', d: 'Choose your exam. Free accounts take Easy papers.' },
+  { Icon: Target, t: 'Sign up and pick your exam', d: 'Verify your email, then choose an exam. Free accounts take Easy papers.' },
   { Icon: Sparkles, t: 'AI builds your paper', d: 'Sections and marking follow the exam’s pattern.' },
   { Icon: Clock, t: 'Attempt it like the real thing', d: 'Timer, question palette and negative marking.' },
-  { Icon: BarChart3, t: 'Learn from it', d: 'See your analysis and solutions, then practise your mistakes.' },
+  { Icon: BarChart3, t: 'Learn from it', d: 'See where your marks went, read the solutions, then practise your mistakes.' },
+];
+
+const WHY = [
+  { Icon: Gauge, t: 'Tukka Meter', d: 'Tag an answer Pakka, 50-50 or Tukka as you take the test. Afterwards see how each kind did on that paper, in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking.' },
+  { Icon: Scale, t: 'Where did my marks go?', d: 'Your score broken down into marks not attempted, marks wrong answers did not earn, and the negative-marking penalty. Worked out from the paper’s own marking.' },
+  { Icon: Repeat2, t: 'Meri galtiyan', d: 'Redo the questions you got wrong, untimed, without using a test. Questions you fix come back after 1, 3, 7 and 21 days.' },
+  { Icon: ListChecks, t: 'Analysis and solutions', d: 'Right answers by section, strong and weak topics, an AI analysis, and a worked solution for every question.' },
+];
+
+const LIMITS = [
+  'Questions are written by AI for practice and can contain errors. Check important points with official sources.',
+  'Papers are not real past papers, and can be shorter than the real exam.',
+  'Not affiliated with NTA, UPSC, SSC or any exam body. No promise of marks, ranks or selection.',
+  'Free accounts take Easy papers. Medium, Hard and Adaptive need a pack.',
+  'The app is in English only for now. There are no video lectures.',
+  'Revision dates for Meri galtiyan are kept on your device. A new phone starts the list again.',
+  'Tukka Meter tags are what you chose during the test. They describe one paper, not a prediction.',
 ];
 
 const Skel = ({ n = 3 }) => <div className="ld-skels" role="status" aria-busy="true" aria-label="Loading">{Array.from({ length: n }, (_, i) => <i key={i} />)}</div>;
 
-function Phone() {
-  const dots = [0, 0, 1, 0, 2, 0, 1, 0, 0, 3, 0, 0, 2, 0, 0];
+// One screenshot row: text on one side, a real screen on the other (alternating on wide screens, text first on a phone).
+function Feat({ id, flip, img, h, alt, title, children }) {
   return (
-    <div className="ld-phone" aria-hidden="true">
-      <div className="ld-ph-top"><Clock size={16} strokeWidth={2} /><i className="w40" /><span /></div>
-      <div className="ld-ph-q"><i className="w100" /><i className="w80" /><i className="w60" /></div>
-      {['A', 'B', 'C', 'D'].map((l, i) => <div key={l} className={`ld-ph-opt${i === 1 ? ' on' : ''}`}><b>{l}</b><i className="w70" />{i === 1 && <Check size={14} strokeWidth={3} />}</div>)}
-      <div className="ld-ph-pal">{dots.map((s, i) => <span key={i} className={`s${s}`} />)}</div>
-      <div className="ld-ph-foot"><i /><i /></div>
+    <div className={`ld-feat${flip ? ' flip' : ''}`}>
+      <div className="ld-feat-txt"><h3 id={id}>{title}</h3>{children}</div>
+      <figure className="ld-shot">
+        <img src={img} width="390" height={h} alt={alt} loading="lazy" decoding="async" />
+        <figcaption>{CAPTION}</figcaption>
+      </figure>
     </div>
   );
 }
@@ -81,7 +109,8 @@ function Pricing({ plans, olympiad }) {
   return (
     <>
       {stale && <div className="ld-note" role="status">Showing prices as last loaded{formatStamp(data.at) ? ` on ${formatStamp(data.at)}` : ''}. They may have changed. <button type="button" className="ld-link" onClick={load}><RefreshCw size={14} aria-hidden="true" /> Refresh</button></div>}
-      <ul className="ld-plans">
+      {rows.length > 1 && <p className="ld-swipe">Swipe sideways to see every pack.</p>}
+      <ul className="ld-plans" role="region" aria-label="Packages" tabIndex={0}>
         <li className="ld-plan free">
           <h3>Free account</h3>
           <div className="ld-price">Free</div>
@@ -102,38 +131,69 @@ function Pricing({ plans, olympiad }) {
   );
 }
 
-const FAQ = [
-  { q: 'Is it free?', a: <>Yes, to start. Sign up and get {FREE_TESTS} free mock tests at Easy level. {PAYMENTS_LIVE ? 'Paid packs are optional.' : 'Paid packs open soon.'}</> },
-  { q: 'How do the free tests work?', a: <>Sign up, verify your email, then start a test. You get {FREE_TESTS} tests and free tests are Easy level. {FREE_EXPIRY_SENTENCE}</> },
-  { q: 'Are the questions real past papers?', a: <>No. The AI writes fresh questions in each exam’s pattern for practice. They can contain mistakes, so check important points with official sources.</> },
-  { q: 'Is my data safe? Can I delete my account?', a: <>We keep only what the app needs, as set out in the <Link to="/privacy">Privacy Policy</Link>. You can delete your account any time from Profile, or ask us to.</> },
-  { q: 'Does it work on my phone?', a: <>Yes. It works in any phone browser, nothing to install.{APK_URL ? ' There is also an Android app.' : ''}</> },
-  { q: 'How do I contact you?', a: <>You can <Reach />. We reply to emails within {REPLY_TIME}.</> },
-];
-
-const LIMITS = [
-  'Questions are written by AI for practice and can contain errors.',
-  'Not affiliated with NTA, UPSC, SSC or any exam body.',
-  'Papers are not real past papers.',
-  'No promise of marks, ranks or selection.',
-];
+// Kinds of apps, not companies. What we say about ParikshaPro is checked against the code; what we say about the others is hedged.
+function Compare() {
+  const cols = [
+    { t: 'Fixed test series', b: 'A set of papers someone wrote in advance.', a: 'In the apps we looked at, the paper set is fixed and review is mostly marks and solutions.', mine: 'Papers are generated by AI when you start a test, so they can contain mistakes. They are not real past papers.' },
+    { t: 'Lecture apps', b: 'Video courses with some tests attached.', a: 'In the apps we looked at, mock tests are one part of a larger course.', mine: 'No video lectures. It is only practice, analysis and revision.' },
+    { t: 'Free PDFs', b: 'Free question papers you print or read on screen.', a: 'In what we looked at, there was no timer and no marking, so you check your own answers.', mine: 'It times you, marks you with the exam’s negative marking, and keeps your mistakes for practice.' },
+  ];
+  return (
+    <>
+      <ul className="ld-cmp">
+        {cols.map(c => (
+          <li key={c.t}>
+            <h3>{c.t}</h3>
+            <p>{c.b}</p>
+            <p className="ld-cmp-a">{c.a}</p>
+            <p className="ld-cmp-m"><strong>{B.brand}:</strong> {c.mine}</p>
+          </li>
+        ))}
+        <li className="me">
+          <h3>{B.brand}</h3>
+          <p>Practice and analysis in one app.</p>
+          <ul className="ld-ticks">
+            <li><Check size={16} aria-hidden="true" /> Exam-style papers with timer and negative marking</li>
+            <li><Check size={16} aria-hidden="true" /> Tukka Meter and a marks breakdown</li>
+            <li><Check size={16} aria-hidden="true" /> Mistakes practice with 1-3-7-21 day revision</li>
+            <li><Check size={16} aria-hidden="true" /> {FREE_TESTS} free tests to try it</li>
+            <li><Minus size={16} aria-hidden="true" /> No real past papers, no video lectures</li>
+          </ul>
+        </li>
+      </ul>
+      <p className="ld-fine">This is a general picture of kinds of apps, not a review of any company. Features differ from app to app, so check the one you use.</p>
+    </>
+  );
+}
 
 export default function Landing() {
-  usePageMeta(`${B.brand}: AI mock tests for Indian exams`, 'Take AI-made mock tests for JEE, NEET, UPSC, SSC, banking and more, with timer, negative marking, score analysis and solutions. Start with free tests.');
+  usePageMeta(`${B.brand} by ${B.legalName}: AI mock tests for Indian exams`, `AI-made mock tests for Indian exams with timer and negative marking. See where your marks went, tag your guesses and practise your mistakes. ${FREE_TESTS} free tests.`);
   const { theme, toggleTheme } = useTheme();
+  const [menu, setMenu] = useState(false);
   const plans = usePlanTable();
   const cat = useCatalogue();
   const tutorPlan = firstTutorPlan(plans.data?.plans);
   const oly = cat.olympiad;
   const olyClasses = oly.flatMap(o => o.classes || []).filter(Number.isFinite);
   const olyRange = olyClasses.length ? `classes ${Math.min(...olyClasses)} to ${Math.max(...olyClasses)}` : 'school classes';
+  const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
+  const faq = [
+    { q: 'Is it free?', a: <>Yes, to start. Sign up and get {FREE_TESTS} free mock tests at Easy level. {PAYMENTS_LIVE ? 'Paid packs are optional.' : 'Paid packs open soon.'}</> },
+    { q: 'How do the free tests and levels work?', a: <>Sign up, verify your email, then start a test. You get {FREE_TESTS} tests and free tests are Easy level. A paid pack adds more tests and unlocks Medium, Hard and Adaptive papers while it is active. {FREE_EXPIRY_SENTENCE}</> },
+    { q: 'Are the questions real past papers?', a: <>No. The AI writes fresh questions in each exam’s pattern for practice. They can contain mistakes, so check important points with official sources. We are not affiliated with NTA, UPSC, SSC or any exam body.</> },
+    { q: 'What is the Tukka Meter?', a: <>While you take a test you can tag an answer Pakka (sure), 50-50 or Tukka (a guess). After the test you see, for that paper, how each kind of answer did in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking. It never changes your score and it is not a prediction.</> },
+    { q: 'How does Meri galtiyan revision work?', a: <>Questions you got wrong are collected for untimed practice that uses no test. A question you then get right is marked fixed and comes back after 1, 3, 7 and 21 days. A wrong answer starts it again from day 1. The revision dates are saved on your device only.</> },
+    { q: 'What does the AI Tutor do?', a: <>You can ask it doubts any time. It is open to a free account {FREE_TUTOR_PHRASE}. {tutorPlan ? `It is included in ${tutorPlan.name} and above.` : 'It is included in some paid packs.'} Like all AI, it can be wrong.</> },
+    { q: 'Is my data safe? Can I delete my account?', a: <>We keep only what the app needs, as set out in the <Link to="/privacy">Privacy Policy</Link>. You can delete your account any time from Profile, or ask us to.</> },
+    { q: 'Does it work on my phone?', a: <>Yes. It works in any phone browser, nothing to install.{APK_URL ? ' There is also an Android app.' : ''}</> },
+    ...(oly.length ? [{ q: 'Is there anything for school students?', a: <>Yes: Olympiad practice papers for {olyRange}, for parents and teachers to try with students. Each paper uses one test. We are not affiliated with any olympiad body.</> }] : []),
+    { q: 'How do I contact you?', a: <>{B.supportEmail ? <>Write to <Mail />. We reply within {REPLY_TIME}.</> : <>Use the details on our <Link to="/contact">Contact Us page</Link>.</>}</> },
+  ];
 
   const features = [
-    { Icon: ClipboardList, t: 'Mock tests', d: 'Full papers in your exam’s pattern, with timer and marking.' },
-    { Icon: BarChart3, t: 'Section-wise AI analysis', d: 'Your score by section, and an AI analysis after every test.' },
-    { Icon: BookOpen, t: 'Solutions', d: 'A worked solution for every question after the test.' },
+    { Icon: ClipboardList, t: 'Mock tests', d: 'Sections, timer and marking in your exam’s pattern.' },
     { Icon: Sparkles, t: 'AI Tutor', d: <>Ask doubts any time. Open to a free account {FREE_TUTOR_PHRASE}. {tutorPlan ? `Included in ${tutorPlan.name} and above.` : 'Included in some paid packs.'}</> },
-    { Icon: Target, t: 'Practise your mistakes', d: 'Meri galtiyan: redo the questions you got wrong. Untimed, no test used.' },
     { Icon: FileText, t: 'Study notes', d: 'AI-written notes on any topic you pick.' },
     { Icon: Milestone, t: 'Roadmaps', d: 'A topic-by-topic checklist for popular exams.' },
   ];
@@ -145,31 +205,87 @@ export default function Landing() {
         <div className="ld-wrap ld-head-in">
           <Link to="/" className="ld-brand" aria-label={`${B.brand} home`}>{B.brand}</Link>
           <nav className="ld-nav" aria-label="Sections">
-            <a href="#how">How it works</a><a href="#features">Features</a><a href="#exams">Exams</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
+            <a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
           </nav>
           <div className="ld-head-act">
-            <button type="button" className="ld-icon" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+            <button type="button" className="ld-icon ld-hide-s" onClick={toggleTheme} aria-label={themeLabel}>
               {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
             </button>
-            <Link to="/login" className="ld-btn alt sm">Log in</Link>
-            <Link to="/register" className="ld-btn sm ld-hide-s">Sign up</Link>
+            <Link to="/login" className="ld-login">Log in</Link>
+            <Link to="/register" className="ld-btn sm ld-cta-nav"><span><span className="ld-hide-s">Take </span>{FREE_TESTS} free <span className="ld-hide-s">mock </span>tests</span></Link>
+            <button type="button" className="ld-icon ld-menu-btn" onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-controls="ld-menu" aria-label={menu ? 'Close menu' : 'Open menu'}>
+              {menu ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+            </button>
           </div>
         </div>
+        {menu && (
+          <nav id="ld-menu" className="ld-menu" aria-label="Sections">
+            <div className="ld-wrap">
+              <a href="#features" onClick={() => setMenu(false)}>Features</a>
+              <a href="#pricing" onClick={() => setMenu(false)}>Pricing</a>
+              <a href="#faq" onClick={() => setMenu(false)}>FAQ</a>
+              <button type="button" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} {themeLabel}</button>
+            </div>
+          </nav>
+        )}
       </header>
 
       <main id="ld-main">
         <section className="ld-hero">
           <div className="ld-wrap ld-hero-in">
             <div>
-              <h1><span className="ld-h1-brand">{B.brand}</span><span className="ld-sr">: </span>AI-made mock tests for Indian exams, with score analysis</h1>
-              <p className="ld-lead">Practise for JEE, NEET, UPSC, SSC, banking and more. Timer, negative marking, solutions and analysis in every test.</p>
+              <h1>{B.brand}<span className="ld-co">by {B.legalName}</span></h1>
+              <p className="ld-tag">AI mock tests for Indian exams that show you where your marks went.</p>
+              <p className="ld-lead">Practise JEE, NEET, UPSC, SSC, banking and more in the exam’s pattern, with a timer and negative marking. Then tag your guesses, see the marks you lost, and practise your mistakes.</p>
               <div className="ld-cta">
-                <Link to="/register" className="ld-btn">Take {FREE_TESTS} free mock tests <ArrowRight size={18} aria-hidden="true" /></Link>
+                <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>
                 <Link to="/login" className="ld-btn alt">Log in</Link>
               </div>
               <p className="ld-hint">{FREE_TESTS} free tests · Easy level · works in your phone browser</p>
             </div>
-            <Phone />
+            <figure className="ld-shot ld-hero-shot">
+              <img src={imgExam} width="390" height="844" alt="The exam screen on a phone: a question with four options, a timer, and Pakka, 50-50 and Tukka buttons under the answer." decoding="async" loading="lazy" />
+              <figcaption>{CAPTION}</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section className="ld-sec" id="why" aria-labelledby="why-h">
+          <div className="ld-wrap">
+            <h2 id="why-h">What is different</h2>
+            <p className="ld-sub">Your score is only the start. These four help you work out what to do next.</p>
+            <ul className="ld-grid ld-grid4">
+              {WHY.map(({ Icon, t, d }) => <li key={t} className="ld-card"><span className="ld-ico"><Icon size={22} aria-hidden="true" /></span><h3>{t}</h3><p>{d}</p></li>)}
+            </ul>
+          </div>
+        </section>
+
+        <section className="ld-sec alt" id="features" aria-labelledby="feat-h">
+          <div className="ld-wrap">
+            <h2 id="feat-h">See it in the app</h2>
+            <p className="ld-sub">Real screens from a practice paper, taken on a phone-sized screen.</p>
+            <Feat id="f1" img={imgExam} h="844" alt="The exam screen: question 4 of 15 with four options, a timer, the marks and the negative marks for the question." title="Attempt it like the real thing">
+              <p>Sections follow the exam’s pattern. Each question shows its marks and its negative marks. You get a timer, a question palette and a Mark button for review.</p>
+            </Feat>
+            <Feat id="f2" flip img={imgMarks} h="844" alt="The result screen showing marks not attempted, marks wrong answers did not earn, the negative-marking penalty and the final marks, then correct answers by section." title="Where did my marks go?">
+              <p>Your result is split into marks not attempted, marks that wrong answers did not earn, and the negative-marking penalty. Each line is worked out from the paper’s own marking, and the total is checked against your score.</p>
+            </Feat>
+            <Feat id="f3" img={imgSections} h="665" alt="Correct answers by section as bars, followed by strong areas and areas that need work." title="Section-wise, topic-wise">
+              <p>See your correct answers in each section, and which topics went well or badly on that paper. The topics come from the questions you were asked, so a short paper shows a short list.</p>
+            </Feat>
+            <Feat id="f4" flip img={imgTukka} h="844" alt="The Tukka Meter report with three cards for Pakka, 50-50 and Tukka answers, each showing attempted, right, earned, lost and net marks." title="Tukka Meter">
+              <p>Tag answers as Pakka, 50-50 or Tukka while you test. Afterwards see what each kind earned or lost on that paper, and the accuracy at which a guess breaks even for this exam. It never changes your score.</p>
+            </Feat>
+            <Feat id="f5" img={imgReview} h="844" alt="The analysis screen listing an incorrect question with your answer, the correct answer and a short explanation." title="A solution for every question">
+              <p>Review every question with your answer, the correct answer and the working. AI-written solutions can contain mistakes, so check anything that looks off.</p>
+            </Feat>
+            <Feat id="f6" flip img={imgMistakes} h="530" alt="The Practise your mistakes screen with topic chips and a Start questions button." title="Meri galtiyan">
+              <p>Your wrong answers are collected for untimed practice that uses no test. Questions you fix come back after 1, 3, 7 and 21 days. The revision dates stay on your device.</p>
+            </Feat>
+            <h3 className="ld-also">Also included</h3>
+            <ul className="ld-grid ld-grid4">
+              {features.map(({ Icon, t, d }) => <li key={t} className="ld-card"><span className="ld-ico"><Icon size={22} aria-hidden="true" /></span><h3>{t}</h3><p>{d}</p></li>)}
+            </ul>
           </div>
         </section>
 
@@ -182,44 +298,51 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="ld-sec alt" id="features" aria-labelledby="feat-h">
-          <div className="ld-wrap">
-            <h2 id="feat-h">What you get</h2>
-            <ul className="ld-grid">
-              {features.map(({ Icon, t, d }) => <li key={t} className="ld-card"><span className="ld-ico"><Icon size={22} aria-hidden="true" /></span><h3>{t}</h3><p>{d}</p></li>)}
-              {oly.length > 0 && (
-                <li className="ld-card oly">
-                  <span className="ld-ico"><GraduationCap size={22} aria-hidden="true" /></span>
-                  <h3>School Olympiad practice</h3>
-                  <p>For parents and teachers: practice papers for {olyRange} ({oly.map(o => o.name).join(', ')}). Not affiliated with any olympiad body.</p>
-                </li>
-              )}
-            </ul>
-          </div>
-        </section>
-
-        <section className="ld-sec" id="exams" aria-labelledby="ex-h">
+        <section className="ld-sec alt" id="exams" aria-labelledby="ex-h">
           <div className="ld-wrap">
             <h2 id="ex-h">Exams covered</h2>
             <Exams cat={cat} />
           </div>
         </section>
 
-        <section className="ld-sec alt" id="pricing" aria-labelledby="pr-h">
+        <section className="ld-sec" id="pricing" aria-labelledby="pr-h">
           <div className="ld-wrap">
             <h2 id="pr-h">Pricing</h2>
+            <p className="ld-sub">Start free. {PAYMENTS_LIVE ? 'Packs add more tests and the higher levels.' : 'Paid packs open soon.'}</p>
             <Pricing plans={plans} olympiad={oly.length > 0} />
             {!PAYMENTS_LIVE && <p className="ld-soon"><strong>Paid packs open soon.</strong> Start with your free tests.</p>}
             <p className="ld-more-link"><Link to="/pricing">{PAYMENTS_LIVE ? 'See pricing and buy' : 'Full pricing details'} <ArrowRight size={16} aria-hidden="true" /></Link></p>
           </div>
         </section>
 
+        <section className="ld-sec alt" id="compare" aria-labelledby="cmp-h">
+          <div className="ld-wrap">
+            <h2 id="cmp-h">How it fits with other ways to practise</h2>
+            <Compare />
+          </div>
+        </section>
+
+        {oly.length > 0 && (
+          <section className="ld-sec" id="olympiad" aria-labelledby="oly-h">
+            <div className="ld-wrap">
+              <div className="ld-card oly ld-oly">
+                <span className="ld-ico"><GraduationCap size={22} aria-hidden="true" /></span>
+                <div>
+                  <h2 id="oly-h">School Olympiad practice</h2>
+                  <p>For parents and teachers: practice papers for {olyRange} ({oly.map(o => o.name).join(', ')}). Each paper uses one test. Not affiliated with any olympiad body.</p>
+                  <p><Link to="/register" className="ld-btn">Try a practice paper <ArrowRight size={18} aria-hidden="true" /></Link></p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
         <section className="ld-sec" id="app" aria-labelledby="app-h">
           <div className="ld-wrap ld-app">
             <span className="ld-ico"><Smartphone size={22} aria-hidden="true" /></span>
             <div>
-              <h2 id="app-h">Get the app</h2>
-              <p>The web app works in any phone browser. Open this site, log in, and practise. Nothing to install.</p>
+              <h2 id="app-h">Works on your phone</h2>
+              <p>Open this site in any phone browser, log in, and practise. Nothing to install.</p>
               {APK_URL && <a href={APK_URL} className="ld-btn alt" rel="noopener"><Download size={18} aria-hidden="true" /> Android app</a>}
             </div>
           </div>
@@ -235,16 +358,25 @@ export default function Landing() {
         <section className="ld-sec" id="faq" aria-labelledby="faq-h">
           <div className="ld-wrap ld-faq">
             <h2 id="faq-h">Questions</h2>
-            {FAQ.map(({ q, a }) => <details key={q}><summary>{q}<ChevronDown size={18} aria-hidden="true" /></summary><p>{a}</p></details>)}
+            {faq.map(({ q, a }) => <details key={q}><summary>{q}<ChevronDown size={18} aria-hidden="true" /></summary><p>{a}</p></details>)}
+          </div>
+        </section>
+
+        <section className="ld-wrap" aria-labelledby="end-h">
+          <div className="ld-end">
+            <h2 id="end-h">Try a practice paper</h2>
+            <p>{FREE_TESTS} free mock tests at Easy level.</p>
+            <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>
           </div>
         </section>
       </main>
 
       <footer className="ld-foot">
         <div className="ld-wrap">
-          <div className="ld-brand">{B.brand}</div>
+          <div className="ld-brand">{B.brand} <span className="ld-foot-co">by {B.legalName}</span></div>
           <LegalLinks />
-          <p>{B.brand} is operated by {B.legalName}{B.constitution ? ` (${B.constitution.toLowerCase()})` : ''}.{B.supportEmail && <> Contact: <Mail />.</>}</p>
+          {B.supportEmail && <p>Contact: <Mail />.</p>}
+          <p>Not affiliated with NTA, UPSC, SSC or any exam body. Questions are written by AI and can contain errors.</p>
         </div>
       </footer>
     </div>
