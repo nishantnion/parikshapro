@@ -19,9 +19,9 @@ const express = require('express');
 const ai = require('../utils/ai');
 
 // Replaced before the router destructures it. `ctl.gate` holds generation open so a test can race a second request against it.
-const ctl = { aiCalls: 0, failNext: false, gate: null };
-ai.generateExamPaper = async ({ examName, sections }) => {
-  ctl.aiCalls++;
+const ctl = { aiCalls: 0, failNext: false, gate: null, lastDifficulty: null };
+ai.generateExamPaper = async ({ examName, sections, difficulty }) => {
+  ctl.aiCalls++; ctl.lastDifficulty = difficulty;
   if (ctl.gate) await ctl.gate;
   if (ctl.failNext) { ctl.failNext = false; throw new Error('provider down'); }
   const total = sections.reduce((a, s) => a + s.count, 0);

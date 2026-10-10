@@ -37,8 +37,8 @@ const GLOBAL_DAILY_AI = Number(process.env.GLOBAL_DAILY_AI) || 400;
 const START_CLAIM_MS = 10 * 60 * 1000;
 const GENERATION_TIMEOUT_MAX_MS = 8 * 60 * 1000;
 // Wave estimate, NOT measured against a real provider: calls run MAX_PARALLEL_CHUNKS at a time, a wave is allowed 75s (a 15-question chunk is
-// ~30s, and each chunk may retry once), plus 45s for stitching/cache and 30s more for the adaptive-difficulty call. Never below the old 150s.
-const generationTimeoutMs = (calls, adaptive = false) => Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(150 * 1000, 45 * 1000 + Math.ceil(calls / MAX_PARALLEL_CHUNKS) * 75 * 1000 + (adaptive ? 30 * 1000 : 0)));
+// ~30s, and each chunk may retry once), plus 45s for stitching/cache. Never below the old 150s. (Adaptive adds nothing: its level is a plain average, no provider call.)
+const generationTimeoutMs = (calls) => Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(150 * 1000, 45 * 1000 + Math.ceil(calls / MAX_PARALLEL_CHUNKS) * 75 * 1000));
 
 const FREE_EXPIRED_MSG = 'Your free tests expired. Pick a pack to continue.';
 // Free accounts (no active paid plan) take Easy papers only; Medium, Hard and Adaptive need a pack. Olympiad bank papers are exempt: their
@@ -352,15 +352,15 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
       // One unit per PROVIDER CALL, not one per paper. generateExamPaper issues
       // a call per chunk (ceil(count / AI_CHUNK_SIZE) per section of the SCALED paper, so a
-      // 25-question single-section exam is 2, not 1) plus one for
-      // getAIDifficulty on an AI-Based paper. Reserving 1 here undercounted by
-      // 3-5x, so the free tier would be exhausted around reservation 130 and a
+      // 25-question single-section exam is 2, not 1). An AI-Based paper adds none: its level is
+      // a plain average of recent scores (getAIDifficulty), not a provider call. Reserving 1 here
+      // undercounted by 3-5x, so the free tier would be exhausted around reservation 130 and a
       // ceiling of 400 would never once trip.
       //
       // Olympiad makes no AI call, so it must NOT draw on the global ceiling — it would eat the
       // budget live generation needs, for a paper that costs nothing.
       if (!series) {
-        const aiCalls = chunkCalls(scaleSections(config.sections, paperSize)) + (scheduled.difficulty === 'AI-Based' ? 1 : 0);
+        const aiCalls = chunkCalls(scaleSections(config.sections, paperSize));
         const global = await reserve({ scope: 'global', metric: 'ai_requests', cap: GLOBAL_DAILY_AI, amount: aiCalls });
         if (!global.ok) {
           return res.status(503).json({
@@ -397,10 +397,10 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
     // !series is the whole guarantee: nothing olympiad can ever reach generateExamPaper.
     if (!generated && !series) {
-      // Adaptive: the last five percentages (a DB read). The provider call that turns them into a level happens INSIDE the timed span below.
+      // Adaptive: the last five SUBMITTED percentages (a DB read; an abandoned attempt is 0% and would drag the level down). getAIDifficulty is a plain average, no provider call.
       const adaptive = scheduled.difficulty === 'AI-Based';
       const recentPct = adaptive
-        ? (await ExamAttempt.findAll({ where: { user_id: user.id, exam_category_id: scheduled.exam_category_id }, order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'] })).map(a => a.percentage)
+        ? (await ExamAttempt.findAll({ where: { user_id: user.id, exam_category_id: scheduled.exam_category_id, status: 'submitted' }, order: [['created_at', 'DESC']], limit: 5, attributes: ['percentage'] })).map(a => a.percentage)
         : [];
 
       // Weak topics, from finished papers only. `answers` holds the scored array
@@ -431,7 +431,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       // (a refusal, a bank that is not ready, a DB error), when no provider call was ever started.
       reservations = [];
       const examData = await withTimeout((async () => {
-        const difficulty = adaptive ? await getAIDifficulty(recentPct) : scheduled.difficulty;   // the extra provider call is covered by the +30s in generationTimeoutMs
+        const difficulty = adaptive ? await getAIDifficulty(recentPct) : scheduled.difficulty;
         return generateExamPaper({
           examName: config.name,
           sections,
@@ -440,7 +440,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
           weakTopics: weakTopics.slice(0, 5),
           language: scheduled.language,
         });
-      })(), generationTimeoutMs(chunkCalls(sections), adaptive), 'paper generation timed out');
+      })(), generationTimeoutMs(chunkCalls(sections)), 'paper generation timed out');
 
       const totalQ = examData.sections.reduce((s, sec) => s + sec.questions.length, 0);
       const totalMarks = examData.total_marks;
@@ -699,20 +699,8 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
 
     const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
 
-    // Get national average (simulated from all attempts for this exam)
-    // An olympiad attempt is only comparable with the same class (and paper variant).
-    const cohort = { exam_category_id: attempt.exam_category_id, status: 'submitted' };
-    if (attempt.class_level) cohort.class_level = attempt.class_level;
-    if (attempt.class_level && attempt.paper_variant) cohort.paper_variant = attempt.paper_variant;
-    const allAttempts = await ExamAttempt.findAll({ where: cohort, attributes: ['percentage'] });
-    const nationalAvg = allAttempts.length
-      ? Math.round(allAttempts.reduce((a, x) => a + x.percentage, 0) / allAttempts.length)
-      : 55;
-
-    const betterThan = allAttempts.length
-      ? Math.round((allAttempts.filter(a => a.percentage < attempt.percentage).length / allAttempts.length) * 100)
-      : 50;
-
+    // No peer data this product can stand behind: analytics keeps its two keys (APKs built 2026-09-24..10-02 read analytics.national_avg
+    // directly and would crash without them) but they are always null. It used to average every submitted attempt of the category on each view.
     const attemptJson = attempt.toJSON();
     const parseJson = (v) => { try { return typeof v === 'string' ? JSON.parse(v) : (v || null); } catch { return null; } };
     res.json({
@@ -722,7 +710,7 @@ router.get('/attempts/:id/results', auth, async (req, res) => {
         exam_data: parseJson(generated.exam_data) || { sections: [] },
         raw_score: rawScoreOf(parseJson(generated.exam_data), parseJson(attemptJson.answers)),
       },
-      analytics: { national_avg: nationalAvg, better_than_percent: betterThan },
+      analytics: { national_avg: null, better_than_percent: null },
     });
   } catch (err) {
     (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
