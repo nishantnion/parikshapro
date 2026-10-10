@@ -5,6 +5,9 @@ import LegalPage from './LegalPage';
 import usePlanTable, { inr } from './usePlanTable';
 import { FREE_TESTS, FREE_VALIDITY_SHORT, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, orderedPlans, firstTutorPlan, formatStamp, validityText } from './facts';
 import { BUSINESS as B } from './business';
+import { planFeatures, freeFeatures } from './planFeatures';
+import FeatureList from './FeatureList';
+import { useCatalogue } from '../lib/catalogue';
 
 // Same words as the Refund policy's three cases (see Refund.jsx and Terms.jsx).
 const REFUND_SHORT = (
@@ -16,6 +19,7 @@ const REFUND_SHORT = (
 export default function Pricing() {
   const { user } = useAuth();
   const { data, stale, status, load } = usePlanTable();
+  const olympiad = useCatalogue().olympiad.length > 0;   // olympiad series are listed only while the flag is on
 
   const gstRate = Number.isFinite(data?.gst_rate) ? data.gst_rate : null;
   const rows = data ? orderedPlans(data.plans) : [];
@@ -70,7 +74,7 @@ export default function Pricing() {
                   <td data-label="Price"><span className="lg-price">Free</span></td>
                   <td data-label="Validity">{FREE_VALIDITY_SHORT}<span className="lg-sub">{FREE_EXPIRY_SENTENCE}</span></td>
                   <td data-label="Refund conditions">Nothing to refund.</td>
-                  <td data-label="What the user gets">AI-generated Easy mock tests with scoring and AI analysis of each test. The AI Tutor is open {FREE_TUTOR_PHRASE}.</td>
+                  <td data-label="What the user gets"><FeatureList items={freeFeatures(freeTests, { olympiad })} /></td>
                 </tr>
 
                 {rows.map(([id, p]) => {
@@ -89,10 +93,7 @@ export default function Pricing() {
                       </td>
                       <td data-label="Validity">{validityText(p.validity_days)}<span className="lg-sub">{VALIDITY_NOTE}</span></td>
                       <td data-label="Refund conditions">{REFUND_SHORT}</td>
-                      <td data-label="What the user gets">
-                        AI-generated mock tests with scoring and AI analysis of each test, {p.tests} in total. Easy, Medium, Hard and Adaptive papers while the package is active.
-                        {p.tutor ? ' Includes the AI Tutor.' : ' Does not include the AI Tutor.'}
-                      </td>
+                      <td data-label="What the user gets"><FeatureList items={planFeatures(p, { olympiad })} /></td>
                     </tr>
                   );
                 })}

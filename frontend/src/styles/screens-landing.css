@@ -102,9 +102,7 @@
 .ld-plan.free { border-color: var(--blue); }
 .ld-price { margin-top: var(--s2); font-size: var(--f-display); font-weight: var(--w-bold); letter-spacing: -.5px; line-height: 1.1; }
 .ld-psub { margin-top: var(--s1); font-size: var(--f-sub); color: var(--ink-3); }
-.ld-plan ul { margin-top: var(--s3); display: grid; gap: var(--s1); font-size: var(--f-sub); }
-.ld-plan li { display: flex; align-items: flex-start; gap: var(--s2); }
-.ld-plan li svg { flex: none; margin-top: 3px; color: var(--ld-link); }
+.ld-plan ul.pf { margin-top: var(--s3); }
 .ld-fine { margin-top: var(--s4); font-size: var(--f-sub); color: var(--ink-3); }
 .ld-soon { margin-top: var(--s4); padding: var(--s3) var(--s4); background: var(--blue-soft); border-radius: var(--rad); }
 .ld-more-link { margin-top: var(--s3); }

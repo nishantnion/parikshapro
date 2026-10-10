@@ -6,7 +6,10 @@ import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
 import { PAYMENTS_LIVE, CAN_BUY } from '../config';
-import { validityText, orderedPlans, freeExpiry, formatStamp, firstTutorPlan, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
+import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
+import { planFeatures } from '../legal/planFeatures';
+import FeatureList from '../legal/FeatureList';
+import { useCatalogue } from '../lib/catalogue';
 
 // ── BILLING ───────────────────────────────────────────────────────────────────
 // Web-only: the route is not registered in the Android app (routes.jsx) and every link to it is
@@ -20,6 +23,7 @@ export default function Billing() {
   const [gstRate, setGstRate] = useState(0); // from the API: 0 means prices are final amounts
   const [history, setHistory] = useState([]);
   const [buying, setBuying] = useState(null);
+  const olympiad = useCatalogue().olympiad.length > 0; // olympiad series are listed only while the flag is on
 
   // Prices, test counts, validity and the tutor flag all come from GET /payments/plans (the object
   // checkout charges from), so this page cannot show a number the customer is not billed.
@@ -97,14 +101,8 @@ export default function Billing() {
       id, label: pl.name, basePrice: pl.price,
       popular: id === 'monthly',
       highlight: `${pl.tests} mock tests`,
-      // Validity is how long Medium/Hard/Adaptive papers (and the tutor, where the plan has it) stay unlocked. The tests themselves
-      // never expire in the backend (tests_remaining is not reset), so the card says so.
-      features: [
-        { text: `${pl.tests} AI-generated mock tests in total`, ok: true },
-        { text: `Easy, Medium, Hard and Adaptive papers for ${validityText(pl.validity_days)}`, ok: true },
-        { text: pl.tutor ? 'AI Tutor included' : 'AI Tutor not included', ok: !!pl.tutor },
-        { text: 'Your tests do not expire', ok: true },
-      ],
+      // The bullets come from legal/planFeatures.js, the one list Pricing and the landing page use too (validity and tutor are read from the plan).
+      features: planFeatures(pl, { olympiad }),
     };
   });
 
@@ -185,14 +183,7 @@ export default function Billing() {
             </div>
 
             {/* Features */}
-            <div style={{ flex: 1, marginBottom: 16 }}>
-              {p.features.map((f, i) => (
-                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}>
-                  <span aria-hidden="true" style={{ color: f.ok ? color : 'var(--bad)', fontWeight: 700, flexShrink: 0 }}>{f.ok ? '✓' : '✗'}</span>
-                  <span style={f.ok ? undefined : { color: 'var(--ink-3)' }}>{f.text}</span>
-                </div>
-              ))}
-            </div>
+            <div style={{ flex: 1, marginBottom: 16 }}><FeatureList items={p.features} /></div>
 
             {/* CTA */}
             {isCurrent ? (
