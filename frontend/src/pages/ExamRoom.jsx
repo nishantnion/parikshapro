@@ -6,7 +6,7 @@ import { Bookmark, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react
 import { setExamScreenGuard } from '../native';
 import MathText from '../components/MathText';
 import { plainText } from '../lib/mathSplit';
-import { CONF_LEVELS } from '../lib/confidence';
+import { CONF_LEVELS, pickAnswer } from '../lib/confidence';
 
 // An exam survives a reload. The paper, the deadline and the answers are kept
 // in localStorage and mirrored to the server, because the test credit is spent
@@ -268,8 +268,10 @@ export default function ExamRoom() {
   const getKey = (si, qi) => `${si}-${qi}`;
   const currentKey = getKey(currentSection, currentQ);
 
+  // A tag belongs to the answer it was given for: a different option starts untagged (pickAnswer). Both maps move together so autosave never sees them apart.
   const selectAnswer = (opt) => {
-    setAnswers(a => ({ ...a, [currentKey]: opt }));
+    const next = pickAnswer(answers, confidence, currentKey, opt);
+    setAnswers(next.answers); setConfidence(next.confidence);
   };
 
   const clearAnswer = () => {
