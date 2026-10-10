@@ -48,6 +48,7 @@ export const openExamState = (d) => ({
   duration: d.duration_minutes,
   answers: d.answers || {},
   marked: d.marked || {},
+  confidence: d.confidence || {},
   timeLeftSeconds: d.time_left_seconds ?? undefined,
 });
 
