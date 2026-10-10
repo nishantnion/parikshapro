@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap, Target } from 'lucide-react';
+import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap, Target, RotateCcw } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -10,7 +10,7 @@ import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE, MIN_RANK_COHORT } from '../config';
 import { freeExpiry, formatStamp } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
-import { excludeParam } from '../lib/mistakes';
+import { excludeParam, dueKeys } from '../lib/mistakes';
 import MathText from '../components/MathText';
 import '../styles/screens-home.css';
 
@@ -372,6 +372,7 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [toFix, setToFix] = useState(0);   // wrong answers not yet fixed on this device; the card shows only when > 0
+  const [dueN, setDueN] = useState(0);     // revisions due today (1-3-7-21) that the server still returns as mistakes; the card shows only when > 0
   const [starting, setStarting] = useState(null);
   const [active, setActive] = useState(readActiveExam);
   const [now, setNow] = useState(() => Date.now());
@@ -380,7 +381,12 @@ export default function Dashboard() {
   const load = useCallback(() => {
     // Optional extra: a failure just leaves the card out, it never blocks or flags Home.
     // The count costs the server up to 20 paper reads, and load() also runs on every tab-visible: ask at most once a minute.
-    if (Date.now() - lastMistakesAt > 60000) { lastMistakesAt = Date.now(); userAPI.mistakes({ limit: 1, exclude: excludeParam() }).then(r => setToFix(Number(r.data?.total_wrong) || 0)).catch(() => { lastMistakesAt = 0; }); }
+    if (Date.now() - lastMistakesAt > 60000) { lastMistakesAt = Date.now(); userAPI.mistakes({ limit: 1, exclude: excludeParam() }).then(r => {
+      setToFix(Number(r.data?.total_wrong) || 0);
+      // Due revisions: the server keeps only those keys (only=), so its count is exactly N. An older server that ignores it says nothing, and then no card.
+      if (!dueKeys().length) { setDueN(0); return undefined; }
+      return userAPI.mistakes({ limit: 1, only: dueKeys().join(',') }).then(d => setDueN(d.data?.only === true ? Number(d.data.total_wrong) || 0 : 0)).catch(() => setDueN(0));
+    }).catch(() => { lastMistakesAt = 0; }); }
     return userAPI.dashboard()
       .then(r => { setData(r.data); setFailed(false); })
       // Never swallowed: an offline student must not be shown "0 tests, 0%" as fact.
@@ -541,10 +547,11 @@ export default function Dashboard() {
             )}
 
             {/* Own wrong answers, untimed, no credit and no AI. Nothing at all when there are none to fix. */}
-            {!hasSession && toFix > 0 && (
+            {!hasSession && (toFix > 0 || dueN > 0) && (
               <section className="ui-card" aria-label="Practise your mistakes">
                 <ul className="hm-start">
-                  <li><LinkRow icon={Target} title={`Practise your mistakes · ${toFix}\u00a0to\u00a0fix`} sub="Untimed. Uses no test credit." onClick={() => navigate('/mistakes')} /></li>
+                  {dueN > 0 && <li><LinkRow icon={RotateCcw} title={`Aaj revise karne ke liye ${dueN}\u00a0sawal`} sub="Galtiyon ki revision. Progress is saved on this device." onClick={() => navigate('/mistakes')} /></li>}
+                  {toFix > 0 && <li><LinkRow icon={Target} title={`Practise your mistakes · ${toFix}\u00a0to\u00a0fix`} sub="Untimed. Uses no test credit." onClick={() => navigate('/mistakes')} /></li>}
                 </ul>
               </section>
             )}

@@ -136,6 +136,9 @@ userRouter.get('/mistakes', auth, mistakesLimiter, [
   query('limit').optional().isString().bail().isInt({ min: 1, max: 20 }).toInt(),
   query('topic').optional().isString().bail().isLength({ max: 80 }),
   query('exclude').optional({ values: 'falsy' }).isString().bail().isLength({ max: 6000 }).matches(/^[a-f0-9]{10}(,[a-f0-9]{10})*$/).withMessage('exclude must be a comma-separated list of keys'),
+  // Keep ONLY these keys (the device's revisions that are due). The count and the questions then describe exactly them, so the client never pages through
+  // the whole pool looking for them. The response carries `only: true` when this applied, so a client talking to an older server can tell it did not.
+  query('only').optional({ values: 'falsy' }).isString().bail().isLength({ max: 6000 }).matches(/^[a-f0-9]{10}(,[a-f0-9]{10})*$/).withMessage('only must be a comma-separated list of keys'),
 ], async (req, res) => {
   const bad = validationResult(req); if (!bad.isEmpty()) return res.status(400).json({ error: bad.array()[0].msg });
   try {
@@ -143,6 +146,7 @@ userRouter.get('/mistakes', auth, mistakesLimiter, [
     const limit = req.query.limit || 10;
     const want = typeof req.query.topic === 'string' ? req.query.topic.trim().toLowerCase() : '';
     const skip = new Set(typeof req.query.exclude === 'string' ? req.query.exclude.split(',') : []);
+    const only = typeof req.query.only === 'string' && req.query.only ? new Set(req.query.only.split(',')) : null;
     const json = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } }; // TiDB may hand JSON back as a string
     const attempts = await ExamAttempt.findAll({
       where: { user_id: req.user.id, status: 'submitted', class_level: null, paper_variant: null, [Op.or]: [{ exam_category_id: null }, { exam_category_id: { [Op.notIn]: Object.keys(SERIES) } }] },
@@ -161,7 +165,7 @@ userRouter.get('/mistakes', auth, mistakesLimiter, [
         if (!a?.answered || !q || q.bank_id || typeof q.question !== 'string' || !Array.isArray(q.options) || q.options.length < 2 || typeof q.correct !== 'string') return;
         const key = contentHash(q.question).slice(0, 10);
         if (seen.has(key)) return; seen.add(key);
-        if (a.isCorrect || skip.has(key)) return;
+        if (a.isCorrect || skip.has(key) || (only && !only.has(key))) return;
         pool.push({ key, question: q.question, options: q.options, topic: (typeof q.topic === 'string' && q.topic.trim() ? q.topic.trim() : 'General').slice(0, 80), correct: q.correct, solution: typeof q.solution === 'string' ? q.solution : '', chosen: a.userAnswer || null });
       });
     }
@@ -169,7 +173,7 @@ userRouter.get('/mistakes', auth, mistakesLimiter, [
     pool.forEach(m => { const k = m.topic.toLowerCase(); counts.set(k, { topic: counts.get(k)?.topic || m.topic, count: (counts.get(k)?.count || 0) + 1 }); });
     const topics = [...counts.values()].sort((x, y) => y.count - x.count || x.topic.localeCompare(y.topic)).slice(0, 30);
     const matching = want ? pool.filter(m => m.topic.toLowerCase() === want) : pool;
-    res.set('Cache-Control', 'no-store').json({ questions: matching.slice(0, limit), total_wrong: pool.length, matching: matching.length, topics, scanned: attempts.length });
+    res.set('Cache-Control', 'no-store').json({ questions: matching.slice(0, limit), total_wrong: pool.length, matching: matching.length, topics, scanned: attempts.length, ...(only ? { only: true } : {}) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
