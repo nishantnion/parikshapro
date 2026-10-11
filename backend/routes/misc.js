@@ -17,6 +17,7 @@ const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../util
 const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { tutorAllowed, reopenedDeadline, userView } = require('./payments');
+const { packExpired, testsLeft } = require('../utils/packTests');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -604,7 +605,8 @@ adminRouter.get('/users', adminAuth, [
       limit, offset: (page - 1) * limit,
       attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] },
     });
-    res.json({ users: users.rows, total: users.count });
+    // tests_remaining stays the STORED number (the edit form writes it back); tests_usable is what the student can actually spend (0 once a pack has ended).
+    res.json({ users: users.rows.map(u => ({ ...u.toJSON(), tests_usable: testsLeft(u), pack_expired: packExpired(u) })), total: users.count });
   } catch (err) { aFail(res)(err); }
 });
 

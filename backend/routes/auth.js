@@ -145,11 +145,15 @@ router.post('/verify-email', [
       const referral = await Referral.findOne({ where: { referee_id: user.id, status: 'pending' } });
       if (referral) {
         await referral.update({ status: 'completed', bonus_credited_at: new Date() });
-        await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } });
-        // A referrer whose own free window already closed would get a test they cannot use: reopen it for a fresh 30 days.
-        const reopen = reopenedDeadline(await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'free_tests_expire_at'] }));
-        if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
-        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
+        // The bonus must be a test the referrer can USE. An ended pack's tests are dead: nothing is added and the notice says so.
+        // A free window that already closed (payments live) is reopened for 30 days with ONLY this bonus test: the unused free tests ended with it, they are not revived.
+        const ref = await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'plan_expiry', 'free_tests_expire_at'] });
+        const reopen = reopenedDeadline(ref);
+        let bonus = 'added';
+        if (ref && packExpired(ref)) bonus = 'pack_ended';
+        else if (reopen && paymentsLive()) await User.update({ tests_remaining: 1, free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
+        else { await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } }); if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } }); }
+        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: bonus === 'pack_ended' ? `${maskName(user.name)} joined using your code. Your pack has ended, so the bonus test could not be added.` : `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
       }
     }
 
