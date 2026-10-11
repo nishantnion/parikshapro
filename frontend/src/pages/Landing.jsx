@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Sun, Moon, Menu, X, Target, Sparkles, Clock, BarChart3, ClipboardList, FileText, Milestone, GraduationCap, Check, Minus, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw, Gauge, Scale, Repeat2, ListChecks } from 'lucide-react';
 import useTheme from '../hooks/useTheme';
 import usePageMeta from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import usePlanTable, { inr } from '../legal/usePlanTable';
 import { useCatalogue, retryCatalogue } from '../lib/catalogue';
 import LegalLinks from '../legal/LegalLinks';
@@ -167,7 +168,7 @@ function Compare() {
 }
 
 export default function Landing() {
-  usePageMeta(`${B.brand} by ${B.legalName}: AI mock tests for Indian exams`, `AI-made mock tests for Indian exams with timer and negative marking. See where your marks went, tag your guesses and practise your mistakes. ${FREE_TESTS} free tests.`);
+  usePageMeta(PAGES['/'].title, PAGES['/'].description, '/');
   const { theme, toggleTheme } = useTheme();
   const [menu, setMenu] = useState(false);
   const plans = usePlanTable();
@@ -236,7 +237,7 @@ export default function Landing() {
             <div>
               <h1>{B.brand}<span className="ld-co">by {B.legalName}</span></h1>
               <p className="ld-tag">AI mock tests for Indian exams that show you where your marks went.</p>
-              <p className="ld-lead">Practise JEE, NEET, UPSC, SSC, banking and more in the exam’s pattern, with a timer and negative marking. Then tag your guesses, see the marks you lost, and practise your mistakes.</p>
+              <p className="ld-lead">With RankDesk AI you practise JEE, NEET, UPSC, SSC, banking and more in the exam’s pattern, with a timer and negative marking. Then tag your guesses, see the marks you lost, and practise your mistakes.</p>
               <div className="ld-cta">
                 <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>
                 <Link to="/login" className="ld-btn alt">Log in</Link>
