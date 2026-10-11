@@ -16,10 +16,11 @@ const MSG = 'Your pack has expired, so its remaining tests ended. Pick a pack to
 const ended = (extra = {}) => newUser({ plan_type: 'monthly', plan_expiry: past(), tests_remaining: 7, ...extra });
 let k = 0;
 const snap = (id) => { const p = payments.PLANS[id]; return { plan_id: id, plan_tests: p.tests, plan_validity_days: p.validity_days, plan_price: p.price, plan_name: p.name }; };
-const buy = async (u, plan_id) => {
+// createdAt: when the student started the purchase (the order's created_at); the activation itself lands "now"
+const buy = async (u, plan_id, createdAt) => {
   k++;
   const price = payments.PLANS[plan_id].price;
-  const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: `order_PX${k}`, amount: price, amount_with_gst: price, type: 'plan_purchase', status: 'success', metadata: snap(plan_id), invoice_number: `PP-PX${k}` });
+  const tx = await M.Transaction.create({ user_id: u.id, razorpay_order_id: `order_PX${k}`, amount: price, amount_with_gst: price, type: 'plan_purchase', status: 'success', metadata: snap(plan_id), invoice_number: `PP-PX${k}`, ...(createdAt ? { created_at: createdAt } : {}) });
   const mail = require('../utils/email'); const send = mail.sendMail; mail.sendMail = async () => ({ sent: false });
   try { return await payments.activatePlan({ user: await M.User.findByPk(u.id), transaction: tx, metadata: snap(plan_id), paymentId: 'pay_PX', isMock: true }); } finally { mail.sendMail = send; }
 };
@@ -66,23 +67,16 @@ test('boundary: the instant of plan_expiry is already expired (same as paidActiv
   assert.strictEqual(testsLeft({ plan_type: 'free', tests_remaining: -3 }), 0, 'never negative');
 });
 
-test('boundary in the database: an expiry that has just passed refuses /start', async () => {
-  const { u, token } = await newUser({ plan_type: 'plus', plan_expiry: new Date(), tests_remaining: 2 });
-  assert.strictEqual((await start(token, (await sched(u)).id)).status, 403);
-  assert.strictEqual(await left(u), 2);
-});
-
-test('the pack ending DURING generation: the conditional charge matches nothing, the attempt is withdrawn, 403, balance intact', async () => {
-  const { u, token } = await newUser({ plan_type: 'monthly', plan_expiry: new Date(Date.now() + day), tests_remaining: 3 });
-  const s = await sched(u);
-  let open; ctl.gate = new Promise(r => { open = r; });
-  const p = start(token, s.id);
-  await new Promise(r => setTimeout(r, 150));
-  await M.User.update({ plan_expiry: past() }, { where: { id: u.id } });
-  ctl.gate = null; open();
-  const r = await p;
-  assert.strictEqual(r.status, 403, JSON.stringify(r.json)); assert.strictEqual(r.json.reason, 'pack_expired');
-  assert.strictEqual(await left(u), 3); assert.strictEqual(await M.ExamAttempt.count({ where: { user_id: u.id } }), 0);
+test('boundary in the SQL predicate the charge uses: plan_expiry == now is refused, one millisecond later is allowed', async () => {
+  const { Op } = require('sequelize'); const { packLive } = require('../utils/packTests');
+  const T = new Date(Date.now() + 60000);
+  const { u } = await newUser({ plan_type: 'plus', plan_expiry: T, tests_remaining: 2 });
+  const charge = (now) => M.User.update({ tests_remaining: M.sequelize.literal('tests_remaining - 1') }, { where: { [Op.and]: [{ id: u.id, tests_remaining: { [Op.gt]: 0 } }, packLive(now)] } }).then(r => r[0]);
+  assert.strictEqual(await charge(T), 0, 'now == plan_expiry: expired');
+  assert.strictEqual(await charge(new Date(T.getTime() + 1)), 0, 'after: expired');
+  assert.strictEqual(await left(u), 2, 'nothing was spent');
+  assert.strictEqual(await charge(new Date(T.getTime() - 1)), 1, 'one ms before: live');
+  assert.strictEqual(await left(u), 1);
 });
 
 test('the race: two parallel /start on one credit of an ended pack (expiry flips while both generate) never both succeed, and never overspend', async () => {
@@ -141,6 +135,22 @@ test('stacking never shortens: buying a 30-day pack on top of a running annual k
   const row = await M.User.findByPk(u.id);
   assert.ok(near(row.plan_expiry, far)); assert.strictEqual(row.tests_remaining, 15); assert.strictEqual(row.plan_type, 'annual');
   assert.strictEqual(await M.Subscription.count({ where: { user_id: u.id, plan_type: 'starter' } }), 1, 'the purchase itself is still recorded');
+});
+
+test('a bigger pack that ENDS BEFORE the new one does not keep its plan: Starter on a nearly-ended Plus gives Starter (no tutor) for the new period', async () => {
+  const { u } = await newUser({ plan_type: 'plus', plan_expiry: new Date(Date.now() + 2 * day), tests_remaining: 4 });
+  await buy(u, 'starter');
+  const row = await M.User.findByPk(u.id);
+  assert.strictEqual(row.plan_type, 'starter'); assert.ok(near(row.plan_expiry, Date.now() + 30 * day)); assert.strictEqual(row.tests_remaining, 9);
+  const was = process.env.PAYMENTS_LIVE; process.env.PAYMENTS_LIVE = 'true';
+  try { assert.strictEqual(payments.tutorAllowed(row), false, 'Starter has no tutor'); } finally { if (was === undefined) delete process.env.PAYMENTS_LIVE; else process.env.PAYMENTS_LIVE = was; }
+});
+
+test('a bigger pack that lasts at least as long as the new one keeps its plan; one that ends earlier does not', async () => {
+  const a = await newUser({ plan_type: 'plus', plan_expiry: new Date(Date.now() + 30 * day + 5000), tests_remaining: 1 });
+  await buy(a.u, 'starter'); assert.strictEqual((await M.User.findByPk(a.u.id)).plan_type, 'plus');
+  const b = await newUser({ plan_type: 'plus', plan_expiry: new Date(Date.now() + 29 * day), tests_remaining: 1 });
+  await buy(b.u, 'starter'); assert.strictEqual((await M.User.findByPk(b.u.id)).plan_type, 'starter');
 });
 
 test('stacking: a smaller running pack is replaced by a bigger one, and a same-size pack extends it', async () => {
