@@ -222,7 +222,7 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, 
   if (packEnded) {
     return (
       <NoticeCard icon={ClipboardList} title="Your pack has expired" label="Pack expired">
-        {expiredCount > 0 ? `The ${expiredCount} test${expiredCount === 1 ? '' : 's'} left on it ended with it. ` : ''}{CAN_BUY ? 'Pick a pack from the plans page to continue.' : 'Its tests have ended.'}
+        {expiredCount > 0 ? `The ${expiredCount} test${expiredCount === 1 ? '' : 's'} left on it ended with it.` : 'Its tests have ended.'}{CAN_BUY ? ' Pick a pack from the plans page to continue.' : ''}
       </NoticeCard>
     );
   }
