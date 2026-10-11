@@ -98,12 +98,22 @@ Dono projects same repo se, bas branch aur env var alag:
 | `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
 | `VITE_SITE_URL` (optional) | public site URL, e.g. `https://www.rankdeskai.in` (no trailing slash). Khaali = `https://rankdeskai.in` | test site ka apna URL. Canonical link, share tags, `sitemap.xml`, `robots.txt` isse bante hain (build time, domain badalne par redeploy). Test site ko Google index na kare: Vercel test project par Deployment Protection rakho |
 | `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty | same, or empty |
+| `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Under construction" page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
 Root Directory = `frontend` → framework auto-detect (Vite) → env vars add → Deploy.
 Dusre project ke liye: Settings → Git → **Production Branch** = `staging`.
 
 > Vite env vars **build time** par bake hote hain. Badalne ke baad **redeploy** zaroori hai.
+
+### Under-construction page (domain set up hone tak)
+
+`VITE_MAINTENANCE=true` par web build app ki jagah ek static "Your desk is almost ready" page dikhata hai: koi router, login ya API call nahi chalti. Title `RankDesk: your desk is almost ready`; description, share tags aur no-JavaScript text bhi wahi; sab public routes (`/pricing`, `/privacy` ...) wahi page dete hain aur `sitemap.xml` mein sirf home hai.
+
+- **Chalu karna:** Vercel project → Settings → Environment Variables → `VITE_MAINTENANCE` = `true` → **Redeploy** (build time hai, bina redeploy kuch nahi badlega).
+- **Launch / band karna:** `VITE_MAINTENANCE` hata do (ya `false` karo) → **Redeploy**. Is project mein jo bhi aur vars hain (`VITE_API_URL` ...) wahi rehne do.
+- **Android app par asar nahi:** native app is flag ko ignore karta hai, even agar APK build mein set ho.
+- Static hosting par page `200` ke saath aata hai (`503` nahi), isliye Google ise normal page ki tarah padh sakta hai. Launch par redeploy karte hi asli page wapas aa jata hai.
 
 ## Step 6 — Dono taraf ke URL jodo
 
