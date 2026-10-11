@@ -43,8 +43,9 @@ let cancelSlide = null;
 function slideTo(top) {
   cancelSlide?.();   // a second click replaces the slide that is still running
   const from = window.scrollY, dist = top - from;
-  if (reducedMotion() || Math.abs(dist) < 4) { window.scrollTo({ top, behavior: 'instant' }); return; }
-  const dur = Math.min(700, 350 + Math.abs(dist) / 6), t0 = performance.now();
+  if (Math.abs(dist) < 4) { window.scrollTo({ top, behavior: 'instant' }); return; }
+  // Many PCs report "reduce motion" just because Windows animation effects are off, and then the jump looked broken: those readers get a short slide (0.25 s) instead of the full one.
+  const dur = reducedMotion() ? 250 : Math.min(700, 350 + Math.abs(dist) / 6), t0 = performance.now();
   const EVENTS = ['wheel', 'pointerdown', 'keydown'];
   let stopped = false;
   const stop = () => { stopped = true; EVENTS.forEach(ev => window.removeEventListener(ev, stop)); if (cancelSlide === stop) cancelSlide = null; };
