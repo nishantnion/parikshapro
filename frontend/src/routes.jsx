@@ -83,7 +83,7 @@ const ResetPassword  = lazy(() => import('./pages/Auth').then(m => ({ default: m
 function Splash() {
   return (
     <div className="route-splash">
-      <div className="route-splash-mark">Pariksha<span>Pro</span></div>
+      <div className="route-splash-mark">Rank<span>Desk</span></div>
       <div className="route-splash-spinner" />
     </div>
   );

@@ -164,7 +164,7 @@ export default function Analysis() {
           </section>
         )}
 
-        {/* Rank among ParikshaPro students only — never a real-exam rank. */}
+        {/* Rank among RankDesk students only — never a real-exam rank. */}
         {ranks && (() => {
           const ranked = ranks.filter(r => r.all);
           return (
@@ -172,14 +172,14 @@ export default function Analysis() {
               <Trophy size={20} className="an-link-icon" />
               <span className="an-link-text">
                 <span className="an-link-title">Rankings</span>
-                {ranked.length === 0 && <span className="an-link-sub">See where you stand among ParikshaPro students</span>}
+                {ranked.length === 0 && <span className="an-link-sub">See where you stand among RankDesk students</span>}
                 {ranked.map(r => (
                   <span key={r.exam} className="an-link-sub">
                     {r.exam_name || examLabel(r.exam)}: rank {r.all.rank} of {r.all.total}
                     {r.state ? `, rank ${r.state.rank} of ${r.state.total} in your state` : ''}
                   </span>
                 ))}
-                {ranked.length > 0 && <span className="an-link-sub">Among ParikshaPro students</span>}
+                {ranked.length > 0 && <span className="an-link-sub">Among RankDesk students</span>}
               </span>
               <ChevronRight size={18} className="an-link-chev" />
             </button>

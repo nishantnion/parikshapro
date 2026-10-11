@@ -255,7 +255,7 @@ export default function Profile() {
                   {states.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </div>
-              <div className="rk-hint">Used only for your state ranking among ParikshaPro students.</div>
+              <div className="rk-hint">Used only for your state ranking among RankDesk students.</div>
               <label className="rk-toggle">
                 <input type="checkbox" checked={rk.hidden} onChange={e => setRk(k => ({ ...k, hidden: e.target.checked }))} />
                 <span>Hide me from leaderboards</span>

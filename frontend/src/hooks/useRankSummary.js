@@ -3,7 +3,7 @@ import { rankingsAPI } from '../api';
 
 // The student's standing in each of their target exams, for the small rank widgets on Home
 // and Analysis. These are extras: a failure just means no widget, never an error state.
-// Every number is a rank among ParikshaPro students only.
+// Every number is a rank among RankDesk students only.
 export default function useRankSummary() {
   const [rows, setRows] = useState(null); // null = not loaded (or failed)
   useEffect(() => {
