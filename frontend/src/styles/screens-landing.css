@@ -33,6 +33,8 @@
 .ld-menu-btn { margin-right: calc(var(--s2) * -1); }
 .ld-nav a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); justify-content: center; color: var(--ink-2); text-decoration: none; font-size: var(--f-sub); font-weight: var(--w-med); }
 .ld-nav a:hover { color: var(--ink); }
+.ld-nav a[aria-current], .ld-menu a[aria-current] { color: var(--ink); box-shadow: inset 0 -3px 0 var(--blue); }
+.ld-menu a[aria-current] { box-shadow: inset 3px 0 0 var(--blue); padding-left: var(--s3); }
 .ld-head-act { margin-left: auto; display: flex; align-items: center; gap: var(--s1); }
 .ld-hide-s { display: none; }
 .ld-login { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--s2); font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink) !important; text-decoration: none; }

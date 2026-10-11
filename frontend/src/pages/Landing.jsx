@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Sun, Moon, Menu, X, Target, Sparkles, Clock, BarChart3, ClipboardList, FileText, Milestone, GraduationCap, Check, Minus, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw, Gauge, Scale, Repeat2, ListChecks } from 'lucide-react';
@@ -199,6 +199,25 @@ export default function Landing() {
   usePageMeta(PAGES['/'].title, PAGES['/'].description, '/');
   const { theme, toggleTheme } = useTheme();
   const [menu, setMenu] = useState(false);
+  const [active, setActive] = useState('');
+
+  // Scrollspy: the nav link of the section that crosses a line a third of the way down the screen is marked as the current one.
+  useEffect(() => {
+    let raf = 0;
+    const ids = ['features', ...(APK_URL ? ['app'] : []), 'pricing', 'faq'];
+    const update = () => {
+      raf = 0;
+      const line = window.innerHeight * 0.35;
+      const hit = ids.find(id => { const r = document.getElementById(id)?.getBoundingClientRect(); return r && r.top <= line && r.bottom > line; });
+      setActive(hit || '');
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  const cur = id => (active === id ? { 'aria-current': 'location' } : {});
   // In-page links slide to their section (the URL still gets the #section so it can be shared) and close the phone menu.
   const jump = (e, id) => {
     const el = document.getElementById(id);
@@ -245,9 +264,9 @@ export default function Landing() {
         <div className="ld-wrap ld-head-in">
           <Link to="/" className="ld-brand" aria-label={`${B.brand} home`}>{B.brand}</Link>
           <nav className="ld-nav" aria-label="Sections">
-            <a href="#features" onClick={e => jump(e, 'features')}>Features</a>
-            {APK_URL && <a href="#app" onClick={e => jump(e, 'app')}>App</a>}
-            <a href="#pricing" onClick={e => jump(e, 'pricing')}>Pricing</a><a href="#faq" onClick={e => jump(e, 'faq')}>FAQ</a>
+            <a href="#features" onClick={e => jump(e, 'features')} {...cur('features')}>Features</a>
+            {APK_URL && <a href="#app" onClick={e => jump(e, 'app')} {...cur('app')}>App</a>}
+            <a href="#pricing" onClick={e => jump(e, 'pricing')} {...cur('pricing')}>Pricing</a><a href="#faq" onClick={e => jump(e, 'faq')} {...cur('faq')}>FAQ</a>
           </nav>
           <div className="ld-head-act">
             <button type="button" className="ld-icon ld-hide-s" onClick={toggleTheme} aria-label={themeLabel}>
@@ -263,10 +282,10 @@ export default function Landing() {
         {menu && (
           <nav id="ld-menu" className="ld-menu" aria-label="Sections">
             <div className="ld-wrap">
-              <a href="#features" onClick={e => jump(e, 'features')}>Features</a>
-              {APK_URL && <a href="#app" onClick={e => jump(e, 'app')}>Get the app</a>}
-              <a href="#pricing" onClick={e => jump(e, 'pricing')}>Pricing</a>
-              <a href="#faq" onClick={e => jump(e, 'faq')}>FAQ</a>
+              <a href="#features" onClick={e => jump(e, 'features')} {...cur('features')}>Features</a>
+              {APK_URL && <a href="#app" onClick={e => jump(e, 'app')} {...cur('app')}>Get the app</a>}
+              <a href="#pricing" onClick={e => jump(e, 'pricing')} {...cur('pricing')}>Pricing</a>
+              <a href="#faq" onClick={e => jump(e, 'faq')} {...cur('faq')}>FAQ</a>
               <button type="button" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} {themeLabel}</button>
             </div>
           </nav>
