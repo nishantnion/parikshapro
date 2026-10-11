@@ -8,7 +8,7 @@ const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore } = require('../middleware/auth');
 const { maskName } = require('./rankings');
-const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline } = require('./payments');
+const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline, userView, testsLeft, packExpired } = require('./payments');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
 // per hash, which caps logins at under 2/sec per core. 10 is the OWASP floor
@@ -218,7 +218,7 @@ router.post('/login', [
       user: {
         id: user.id, name: user.name, email: user.email,
         plan_type: user.plan_type, plan_expiry: user.plan_expiry,
-        tests_remaining: user.tests_remaining, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
+        tests_remaining: testsLeft(user), pack_expired: packExpired(user), tests_expired: packExpired(user) ? user.tests_remaining : 0, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
         referral_code: user.referral_code, is_verified: user.is_verified,
         role: user.role, streak, target_exams: user.target_exams,
         preferred_language: user.preferred_language, total_tests: user.total_tests,
@@ -302,6 +302,6 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // ── GET ME ────────────────────────────────────────────────────────────────────
-router.get('/me', auth, (req, res) => res.json({ user: req.user }));
+router.get('/me', auth, (req, res) => res.json({ user: userView(req.user) }));
 
 module.exports = router;

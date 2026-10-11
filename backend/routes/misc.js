@@ -16,7 +16,7 @@ const { mailStatus } = require('../utils/email');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
-const { tutorAllowed, reopenedDeadline } = require('./payments');
+const { tutorAllowed, reopenedDeadline, userView } = require('./payments');
 const { canonicalRegion } = require('../utils/regions');
 const { clearRankingCache, maskName } = require('./rankings');
 
@@ -31,7 +31,7 @@ userRouter.get('/profile', auth, async (req, res) => {
     const badges = await UserBadge.findAll({ where: { user_id: user.id } });
     const referrals = await Referral.findAll({ where: { referrer_id: user.id } });
     const subscription = await Subscription.findOne({ where: { user_id: user.id, status: 'active' }, order: [['created_at', 'DESC']] });
-    res.json({ user, badges, referrals_count: referrals.length, subscription });
+    res.json({ user: userView(user), badges, referrals_count: referrals.length, subscription });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -62,7 +62,7 @@ userRouter.put('/profile', auth, async (req, res) => {
     await req.user.update(patch);
     // Leaving a list or switching state must show up now, not when the 60s cache expires.
     if ('state' in patch || 'rank_hidden' in patch) clearRankingCache();
-    res.json({ user: req.user });
+    res.json({ user: userView(req.user) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
@@ -120,7 +120,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
       }
     }
 
-    res.json({ user, recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
+    res.json({ user: userView(user), recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

@@ -20,10 +20,10 @@ test('free account: /schedule accepts Easy only; Medium, Hard, Adaptive and a mi
   assert.strictEqual(ok.status, 201, JSON.stringify(ok.json)); assert.strictEqual(ok.json.scheduled_exam.difficulty, 'Easy');
 });
 
-test('an active pack unlocks every level; a lapsed pack is a free account again; Starter counts as a pack', async () => {
+test('an active pack unlocks every level; a lapsed pack cannot schedule at all (its tests ended with it: 403 pack_expired, any level); Starter counts as a pack', async () => {
   for (const [extra, want] of [[{ plan_type: 'monthly', plan_expiry: new Date(Date.now() + day) }, 201], [{ plan_type: 'starter', plan_expiry: new Date(Date.now() + day) }, 201], [{ plan_type: 'monthly', plan_expiry: new Date(Date.now() - 1000) }, 403]]) {
     const { token } = await newUser(extra);
-    for (const difficulty of ['Easy', 'Medium', 'Hard', 'AI-Based']) assert.strictEqual((await schedule(token, { exam_category_id: 'jee', difficulty })).status, want === 201 || difficulty === 'Easy' ? 201 : 403, `${extra.plan_type} ${difficulty}`);
+    for (const difficulty of ['Easy', 'Medium', 'Hard', 'AI-Based']) assert.strictEqual((await schedule(token, { exam_category_id: 'jee', difficulty })).status, want, `${extra.plan_type} ${difficulty}`);
   }
 });
 

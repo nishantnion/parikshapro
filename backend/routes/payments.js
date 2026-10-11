@@ -7,6 +7,7 @@ const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { contestsEnabled } = require('../utils/settings');
 const { gstRate, amountWithTax, taxOf } = require('../utils/tax');
+const { packExpired, testsLeft, userView, packLive, PLAN_RANK } = require('../utils/packTests');
 
 const getRazorpay = () => {
   if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID === 'your_razorpay_key_id') {
@@ -39,8 +40,10 @@ const PLANS = {
 // A paid plan is active until its expiry; no expiry (an admin-set plan, or the retired elite) counts as active.
 const paidActive = (user) => !!user && user.plan_type && user.plan_type !== 'free' && (!user.plan_expiry || new Date(user.plan_expiry) > new Date());
 
+// Pack tests expire with the pack: packExpired / testsLeft / userView / packLive / PLAN_RANK live in utils/packTests.js (no route imports, so notifyJobs can use them).
+
 // Free tests last 30 days from registration (users.free_tests_expire_at). Once it is in the past, and no paid plan is
-// active, the balance is unusable. Buying any pack clears the column (activatePlan), so purchased tests never expire.
+// active, the balance is unusable. Buying any pack clears the column (activatePlan); from then on the whole balance (free leftovers included) lives and dies with the pack (packExpired).
 const FREE_TEST_DAYS = 30;
 // Mirrors the frontend's PAYMENTS_LIVE (frontend/src/config.js; set both together). Until purchases are open nobody can buy a pack, so an expiring
 // free balance would be a countdown to a dead end: while this is false the expiry is NOT enforced (free_tests_expire_at is still stamped at
@@ -196,24 +199,44 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   // relies on the SET always changing a live row: plan_expiry is a fresh timestamp and tests_remaining
   // grows by plan.tests. A plan with 0 tests bought twice within the same second could match and change
   // nothing, read as 0, and be mistaken for a deleted account. planSnapshot refuses 0 tests.
-  let credited;
+  //
+  // STACKING (pack tests expire with the pack, see packExpired). The row is read first and the new values are worked out in JS, NOT in one UPDATE
+  // full of CASE expressions: MySQL/TiDB evaluate SET assignments left to right on the already-updated columns, SQLite does not, so a plan_expiry
+  // expression that reads plan_type would behave differently per dialect. The write is a compare-and-swap on the two columns the decision read
+  // (plan_type, plan_expiry): if either changed meanwhile (a second purchase, an admin edit) nothing is written, the row is read again and the
+  // decision redone. The tests themselves are still added in SQL, so a concurrent /start charge is never lost.
+  //   - a pack still running: the expiry is the LATER of its own and this one (never shortened; no expiry = never expires, stays so), tests add up,
+  //     and a smaller pack bought on top of a bigger one does not take the bigger one's plan (tutor, levels) away;
+  //   - a pack that already ended: its leftover tests are dead, the balance restarts from this pack's tests (they are not revived by buying again);
+  //   - no pack (free): the free balance, free leftovers included, now rides on this pack's period.
+  let credited = 0, effective = expiresAt;
   try {
-    credited = await sequelize.transaction(async (t) => {
-      const [n] = await User.update({
-        plan_type: metadata.plan_id,
-        plan_expiry: expiresAt,
-        free_tests_expire_at: null, // any pack makes the whole balance permanent
-        tests_remaining: sequelize.literal(`COALESCE(tests_remaining, 0) + ${plan.tests}`),
-      }, { where: { id: user.id, ...LIVE }, transaction: t });
-      if (n !== 1) return n;
-      await Subscription.create({
-        user_id: user.id, plan_type: metadata.plan_id,
-        starts_at: new Date(), expires_at: expiresAt,
-        tests_included: plan.tests, tests_used: 0,
-        status: 'active', amount_paid: transaction.amount,
-      }, { transaction: t });
-      return n;
-    });
+    for (let attempt = 0; attempt < 3 && credited !== 1; attempt++) {
+      const cur = await User.findOne({ where: { id: user.id, ...LIVE }, attributes: ['id', 'plan_type', 'plan_expiry', 'tests_remaining'] });
+      if (!cur) { credited = 0; break; } // deleted
+      const running = paidActive(cur), ended = packExpired(cur);
+      const keepType = running && (PLAN_RANK[cur.plan_type] || 0) > (PLAN_RANK[metadata.plan_id] || 0);
+      const expiry = running && !cur.plan_expiry ? null : running && new Date(cur.plan_expiry) > expiresAt ? new Date(cur.plan_expiry) : expiresAt;
+      credited = await sequelize.transaction(async (t) => {
+        const [n] = await User.update({
+          plan_type: keepType ? cur.plan_type : metadata.plan_id,
+          plan_expiry: expiry,
+          free_tests_expire_at: null, // from here the whole balance lives and dies with the pack (packExpired), no longer with the free window
+          tests_remaining: ended ? plan.tests : sequelize.literal(`COALESCE(tests_remaining, 0) + ${plan.tests}`),
+        }, { where: { id: user.id, ...LIVE, plan_type: cur.plan_type, plan_expiry: cur.plan_expiry }, transaction: t });
+        if (n !== 1) return n;
+        effective = expiry || expiresAt;
+        await Subscription.create({
+          user_id: user.id, plan_type: metadata.plan_id,
+          starts_at: new Date(), expires_at: expiresAt,
+          tests_included: plan.tests, tests_used: 0,
+          status: 'active', amount_paid: transaction.amount,
+        }, { transaction: t });
+        return n;
+      });
+      // n === 0 here is either a deletion (the next read finds no live row and ends the loop) or a changed row (the next read sees it)
+    }
+    if (credited !== 1 && await User.count({ where: { id: user.id, ...LIVE } })) throw new Error('plan changed concurrently');
   } catch (err) {
     // e.g. 'plus' missing from the users.plan_type ENUM (docs/migrations/2026-10-plan-plus.sql not applied): the write is rolled back whole.
     console.error('[payments] activation write failed:', err.message);
@@ -225,7 +248,7 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
     await notify({
       user_id: user.id, type: 'system',
       title: `✅ ${plan.name} Activated!`,
-      body: `${plan.tests} tests added to your account. Valid till ${expiresAt.toLocaleDateString('en-IN')}`,
+      body: `${plan.tests} tests added to your account. Valid till ${effective.toLocaleDateString('en-IN')}. Tests left when it ends expire.`,
       metadata: { plan_id: metadata.plan_id },
     });
   } catch (err) { console.error('[payments] activation notice failed:', err.message); }
@@ -233,7 +256,7 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   // Create Razorpay invoice (skipped in mock mode)
   const razorpayInvoiceUrl = isMock
     ? null
-    : await createRazorpayInvoice({ user, transaction, plan, expiresAt, paymentId });
+    : await createRazorpayInvoice({ user, transaction, plan, expiresAt: effective, paymentId });
 
   // Persist the Razorpay invoice URL on the transaction for later retrieval
   if (razorpayInvoiceUrl) {
@@ -247,7 +270,7 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
     date: transaction.created_at,
     description: plan.name,
     testsAdded: plan.tests,
-    validTill: expiresAt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    validTill: effective.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     amount: transaction.amount,
     gst: taxOf(transaction),
     gstRate: Number(readMeta(transaction).gst_rate) || 0, // the rate charged on this order, not today's env
@@ -259,7 +282,7 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
   sendMail({ to: user.email, ...emailTemplates.invoice(user.name, invoiceData) })
     .catch(e => console.error('[Invoice email]', e.message));
 
-  return { plan, expiresAt, razorpayInvoiceUrl };
+  return { plan, expiresAt: effective, razorpayInvoiceUrl };
 };
 
 // ── CREATE ORDER ──────────────────────────────────────────────────────────────
@@ -529,13 +552,13 @@ router.post('/mock-complete', auth, async (req, res) => {
     const user = await User.findByPk(req.user.id);
     if (transaction.status === 'success') {
       const already = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
-      return res.json({ success: true, user: already });
+      return res.json({ success: true, user: userView(already) });
     }
 
     const paymentId = 'MOCK_' + Date.now();
     if (!await claimTransaction(transaction, paymentId)) {
       const already = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
-      return res.json({ success: true, user: already });
+      return res.json({ success: true, user: userView(already) });
     }
 
     const metadata = readMeta(transaction);
@@ -550,7 +573,7 @@ router.post('/mock-complete', auth, async (req, res) => {
     }
 
     const updatedUser = await User.findByPk(user.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token'] } });
-    res.json({ success: true, user: updatedUser, activated });
+    res.json({ success: true, user: userView(updatedUser), activated });
   } catch (err) {
     console.error('[payments/mock-complete]', err);
     res.status(500).json({ error: 'Mock payment failed' });
@@ -607,6 +630,10 @@ module.exports = router;
 module.exports.PLANS = PLANS;
 module.exports.tutorAllowed = tutorAllowed;
 module.exports.paidActive = paidActive;
+module.exports.packExpired = packExpired;
+module.exports.testsLeft = testsLeft;
+module.exports.userView = userView;
+module.exports.packLive = packLive;
 module.exports.freeTestsExpired = freeTestsExpired;
 module.exports.FREE_TEST_DAYS = FREE_TEST_DAYS;
 module.exports.paymentsLive = paymentsLive;

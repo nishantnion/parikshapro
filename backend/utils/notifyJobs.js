@@ -14,6 +14,7 @@ const { sendMail, emailTemplates } = require('./email');
 const { SERIES } = require('./olympiad');
 const { examName } = require('../config/examCatalogue');
 const { olympiadEnabled } = require('./settings');
+const { testsLeft } = require('./packTests');
 
 const MIN = 60000, HOUR = 60 * MIN;
 const MAX_PAPER_MS = 6 * HOUR;       // no paper runs longer; bounds every attempt query
@@ -188,7 +189,7 @@ const runUnfinishedNudge = () => serial(async () => {
 // run that skipped someone mid-exam still catches them the next day.
 const runPlanExpiry = () => serial(async () => {
   const now = new Date();
-  const users = await User.findAll({ where: { plan_type: { [Op.ne]: 'free' }, plan_expiry: { [Op.gt]: now, [Op.lte]: new Date(now.getTime() + PLAN_NOTICE_MS) } }, attributes: ['id', 'plan_type', 'plan_expiry'], limit: 5000 });
+  const users = await User.findAll({ where: { plan_type: { [Op.ne]: 'free' }, plan_expiry: { [Op.gt]: now, [Op.lte]: new Date(now.getTime() + PLAN_NOTICE_MS) } }, attributes: ['id', 'plan_type', 'plan_expiry', 'tests_remaining'], limit: 5000 });
   if (!users.length) return 0;
   const ids = users.map(u => u.id);
   const [live, prior] = await Promise.all([liveUserIds(ids), Notification.findAll({ where: { type: 'plan_expiry', user_id: ids }, attributes: ['user_id', 'metadata'] })]);
@@ -197,7 +198,8 @@ const runPlanExpiry = () => serial(async () => {
   await notifyMany(todo.map(u => {
     const days = Math.max(1, Math.ceil((new Date(u.plan_expiry).getTime() - now.getTime()) / (24 * HOUR)));
     const plan = u.plan_type.charAt(0).toUpperCase() + u.plan_type.slice(1);
-    return { user_id: u.id, type: 'plan_expiry', title: `Your ${plan} plan ends in ${days} day${days === 1 ? '' : 's'}`, body: `It expires on ${ist(u.plan_expiry, { day: 'numeric', month: 'short', year: 'numeric' })}. You can renew from the RankDesk website.`, metadata: { expires_at: new Date(u.plan_expiry).toISOString(), plan_type: u.plan_type } };
+    const left = testsLeft(u); // the effective balance: these are the tests that end with the pack (plan_expiry is still ahead here, so it is the stored number)
+    return { user_id: u.id, type: 'plan_expiry', title: `Your ${plan} plan ends in ${days} day${days === 1 ? '' : 's'}`, body: `It expires on ${ist(u.plan_expiry, { day: 'numeric', month: 'short', year: 'numeric' })}.${left > 0 ? ` The ${left} test${left === 1 ? '' : 's'} you have left expire with it. Renew before then to keep ${left === 1 ? 'it' : 'them'}.` : ''} You can renew from the RankDesk website.`, metadata: { expires_at: new Date(u.plan_expiry).toISOString(), plan_type: u.plan_type } };
   }));
   return todo.length;
 });
