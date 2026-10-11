@@ -97,7 +97,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | Production branch | `master` | `staging` |
 | `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
 | `VITE_SITE_URL` (optional) | public site URL, e.g. `https://www.rankdeskai.in` (no trailing slash). Khaali = `https://rankdeskai.in` | test site ka apna URL. Canonical link, share tags, `sitemap.xml`, `robots.txt` isse bante hain (build time, domain badalne par redeploy). Test site ko Google index na kare: Vercel test project par Deployment Protection rakho |
-| `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty | same, or empty |
+| `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty. When set, the landing page shows an "Android app" button in the hero and an App section, and an Android phone sees the app first | same, or empty |
 | `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Under construction" page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
