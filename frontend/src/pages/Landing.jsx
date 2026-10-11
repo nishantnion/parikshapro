@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Sun, Moon, Menu, X, Target, Sparkles, Clock, BarChart3, ClipboardList, FileText, Milestone, GraduationCap, Check, Minus, Info, ArrowRight, Smartphone, Download, ChevronDown, RefreshCw, Gauge, Scale, Repeat2, ListChecks } from 'lucide-react';
 import useTheme from '../hooks/useTheme';
@@ -30,6 +31,33 @@ import '../styles/screens-landing.css';
 
 // An optional direct-download link for the Android app (a build hosted by us). Unset: the button and every mention of an APK are absent.
 const APK_URL = /^https:\/\//.test(import.meta.env.VITE_APK_URL || '') ? import.meta.env.VITE_APK_URL : '';
+
+// A phone on Android gets the app first; everyone else (desktop, iPhone) still gets the website sign-up first.
+const IS_ANDROID_WEB = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+const APP_FIRST = !!APK_URL && IS_ANDROID_WEB;
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Slides the page to `top` over ~0.5 s. Our own animation rather than the browser's `behavior: 'smooth'`, which some
+// browsers and WebViews skip; a wheel, touch, click or key press stops it so it never fights the reader.
+let cancelSlide = null;
+function slideTo(top) {
+  cancelSlide?.();   // a second click replaces the slide that is still running
+  const from = window.scrollY, dist = top - from;
+  if (reducedMotion() || Math.abs(dist) < 4) { window.scrollTo({ top, behavior: 'instant' }); return; }
+  const dur = Math.min(700, 350 + Math.abs(dist) / 6), t0 = performance.now();
+  const EVENTS = ['wheel', 'pointerdown', 'keydown'];
+  let stopped = false;
+  const stop = () => { stopped = true; EVENTS.forEach(ev => window.removeEventListener(ev, stop)); if (cancelSlide === stop) cancelSlide = null; };
+  cancelSlide = stop;
+  EVENTS.forEach(ev => window.addEventListener(ev, stop, { passive: true }));
+  const step = (now) => {
+    if (stopped) return;
+    const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    window.scrollTo({ top: from + dist * e, behavior: 'instant' });
+    if (k < 1) requestAnimationFrame(step); else stop();
+  };
+  requestAnimationFrame(step);
+}
 
 const CAPTION = 'Sample screen from a practice paper. The numbers are demo data.';
 const CTA = <>Take {FREE_TESTS} free mock tests</>;
@@ -171,6 +199,17 @@ export default function Landing() {
   usePageMeta(PAGES['/'].title, PAGES['/'].description, '/');
   const { theme, toggleTheme } = useTheme();
   const [menu, setMenu] = useState(false);
+  // In-page links slide to their section (the URL still gets the #section so it can be shared) and close the phone menu.
+  const jump = (e, id) => {
+    const el = document.getElementById(id);
+    flushSync(() => setMenu(false));   // close the phone menu first: while open it pushes the page down and would skew the target
+    if (!el) return;
+    e.preventDefault();
+    // The gap under the sticky header is the section's own scroll-margin-top (measured, not the header, so the phone menu cannot skew it).
+    slideTo(Math.max(0, el.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0)));
+    el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true });   // the next Tab continues from the section, as a native #link would
+    try { window.history.replaceState(window.history.state, '', `#${id}`); } catch { /* the slide still happened */ }
+  };
   const plans = usePlanTable();
   const cat = useCatalogue();
   const tutorPlan = firstTutorPlan(plans.data?.plans);
@@ -187,7 +226,7 @@ export default function Landing() {
     { q: 'How does Meri galtiyan revision work?', a: <>Questions you got wrong are collected for untimed practice that uses no test. A question you then get right is marked fixed and comes back after 1, 3, 7 and 21 days. A wrong answer starts it again from day 1. The revision dates are saved on your device only.</> },
     { q: 'What does the AI Tutor do?', a: <>You can ask it doubts any time. It is open to a free account {FREE_TUTOR_PHRASE}. {tutorPlan ? `It is included in ${tutorPlan.name} and above.` : 'It is included in some paid packs.'} Like all AI, it can be wrong.</> },
     { q: 'Is my data safe? Can I delete my account?', a: <>We keep only what the app needs, as set out in the <Link to="/privacy">Privacy Policy</Link>. You can delete your account any time from Profile, or ask us to.</> },
-    { q: 'Does it work on my phone?', a: <>Yes. It works in any phone browser, nothing to install.{APK_URL ? ' There is also an Android app.' : ''}</> },
+    { q: 'Does it work on my phone?', a: <>{APK_URL ? 'Yes. The Android app is the best way to practise on a phone, and the website also works in any phone browser.' : 'Yes. It works in any phone browser, nothing to install.'}</> },
     ...(oly.length ? [{ q: 'Is there anything for school students?', a: <>Yes: Olympiad practice papers for {olyRange}, for parents and teachers to try with students. Each paper uses one test. We are not affiliated with any olympiad body.</> }] : []),
     { q: 'How do I contact you?', a: <>{B.supportEmail ? <>Write to <Mail />. We reply within {REPLY_TIME}.</> : <>Use the details on our <Link to="/contact">Contact Us page</Link>.</>}</> },
   ];
@@ -206,7 +245,9 @@ export default function Landing() {
         <div className="ld-wrap ld-head-in">
           <Link to="/" className="ld-brand" aria-label={`${B.brand} home`}>{B.brand}</Link>
           <nav className="ld-nav" aria-label="Sections">
-            <a href="#features">Features</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a>
+            <a href="#features" onClick={e => jump(e, 'features')}>Features</a>
+            {APK_URL && <a href="#app" onClick={e => jump(e, 'app')}>App</a>}
+            <a href="#pricing" onClick={e => jump(e, 'pricing')}>Pricing</a><a href="#faq" onClick={e => jump(e, 'faq')}>FAQ</a>
           </nav>
           <div className="ld-head-act">
             <button type="button" className="ld-icon ld-hide-s" onClick={toggleTheme} aria-label={themeLabel}>
@@ -222,9 +263,10 @@ export default function Landing() {
         {menu && (
           <nav id="ld-menu" className="ld-menu" aria-label="Sections">
             <div className="ld-wrap">
-              <a href="#features" onClick={() => setMenu(false)}>Features</a>
-              <a href="#pricing" onClick={() => setMenu(false)}>Pricing</a>
-              <a href="#faq" onClick={() => setMenu(false)}>FAQ</a>
+              <a href="#features" onClick={e => jump(e, 'features')}>Features</a>
+              {APK_URL && <a href="#app" onClick={e => jump(e, 'app')}>Get the app</a>}
+              <a href="#pricing" onClick={e => jump(e, 'pricing')}>Pricing</a>
+              <a href="#faq" onClick={e => jump(e, 'faq')}>FAQ</a>
               <button type="button" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} {themeLabel}</button>
             </div>
           </nav>
@@ -239,10 +281,15 @@ export default function Landing() {
               <p className="ld-tag">AI mock tests for Indian exams that show you where your marks went.</p>
               <p className="ld-lead">With RankDesk AI you practise JEE, NEET, UPSC, SSC, banking and more in the exam’s pattern, with a timer and negative marking. Then tag your guesses, see the marks you lost, and practise your mistakes.</p>
               <div className="ld-cta">
-                <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>
-                <Link to="/login" className="ld-btn alt">Log in</Link>
+                {APP_FIRST ? <>
+                  <a href={APK_URL} className="ld-btn" rel="noopener"><Download size={18} aria-hidden="true" /> Get the Android app</a>
+                  <Link to="/register" className="ld-btn alt">{FREE_TESTS} free tests on the web</Link>
+                </> : <>
+                  <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>
+                  {APK_URL ? <a href={APK_URL} className="ld-btn alt" rel="noopener"><Download size={18} aria-hidden="true" /> Android app</a> : <Link to="/login" className="ld-btn alt">Log in</Link>}
+                </>}
               </div>
-              <p className="ld-hint">{FREE_TESTS} free tests · Easy level · works in your phone browser</p>
+              <p className="ld-hint">{FREE_TESTS} free tests · Easy level · {APK_URL ? 'best on the Android app, also works in your phone browser' : 'works in your phone browser'}</p>
             </div>
             <figure className="ld-shot ld-hero-shot">
               <img src={imgExam} width="390" height="844" alt="The exam screen on a phone: a question with four options, a timer, and Pakka, 50-50 and Tukka buttons under the answer." decoding="async" loading="lazy" />
@@ -342,9 +389,15 @@ export default function Landing() {
           <div className="ld-wrap ld-app">
             <span className="ld-ico"><Smartphone size={22} aria-hidden="true" /></span>
             <div>
-              <h2 id="app-h">Works on your phone</h2>
-              <p>Open this site in any phone browser, log in, and practise. Nothing to install.</p>
-              {APK_URL && <a href={APK_URL} className="ld-btn alt" rel="noopener"><Download size={18} aria-hidden="true" /> Android app</a>}
+              {APK_URL ? <>
+                <h2 id="app-h">Practise in the Android app</h2>
+                <p>Built for the phone: no browser bars, your tests fill the screen. Same account and same tests as the website.</p>
+                <a href={APK_URL} className="ld-btn" rel="noopener"><Download size={18} aria-hidden="true" /> Get the Android app</a>
+                <p className="ld-hint">Direct download of the app file. Android may ask you to allow installs from your browser. No phone to hand? <Link to="/register">Use the website</Link>.</p>
+              </> : <>
+                <h2 id="app-h">Works on your phone</h2>
+                <p>Open this site in any phone browser, log in, and practise. Nothing to install.</p>
+              </>}
             </div>
           </div>
         </section>
@@ -367,7 +420,7 @@ export default function Landing() {
           <div className="ld-end">
             <h2 id="end-h">Try a practice paper</h2>
             <p>{FREE_TESTS} free mock tests at Easy level.</p>
-            <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>
+            {APP_FIRST ? <a href={APK_URL} className="ld-btn" rel="noopener"><Download size={18} aria-hidden="true" /> Get the Android app</a> : <Link to="/register" className="ld-btn">{CTA} <ArrowRight size={18} aria-hidden="true" /></Link>}
           </div>
         </section>
       </main>
