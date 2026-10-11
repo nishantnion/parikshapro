@@ -100,7 +100,7 @@ export default function AdminUsers() {
                       <div className="text-muted text-xs">{u.email}</div>
                     </td>
                     <td>{planBadge(u)}</td>
-                    <td className="font-mono">{u.tests_remaining}</td>
+                    <td className="font-mono">{u.tests_remaining}{u.pack_expired && <div className="text-muted text-xs">0 usable, pack ended</div>}</td>
                     <td>{roleBadge(u)}</td>
                     <td><span className={`badge ${u.is_verified ? 'badge-green' : 'badge-red'}`}>{u.is_verified ? '✓' : '✗'}</span></td>
                     <td className="text-xs text-muted">{joined(u)}</td>
@@ -118,7 +118,7 @@ export default function AdminUsers() {
                   <div className="bold text-sm">{u.name}</div>
                   <div className="text-muted text-xs">{u.email}</div>
                   <div className="usr-card-badges">{planBadge(u)}{roleBadge(u)}<span className={`badge ${u.is_verified ? 'badge-green' : 'badge-red'}`}>{u.is_verified ? 'verified' : 'not verified'}</span></div>
-                  <div className="text-muted text-xs">{u.tests_remaining} tests left • joined {joined(u)}</div>
+                  <div className="text-muted text-xs">{u.tests_remaining} tests left{u.pack_expired ? ' (0 usable, pack ended)' : ''} • joined {joined(u)}</div>
                 </div>
                 <button className="btn btn-secondary btn-sm" onClick={() => openEdit(u)} aria-label={`Edit ${u.name}`}>Edit</button>
               </li>
@@ -146,7 +146,7 @@ export default function AdminUsers() {
               {!isSuper && <div className="text-muted text-xs mt-4">Only a superadmin can change the plan.</div>}
             </div>
             <div className="form-group">
-              <label className="label">Tests Remaining</label>
+              <label className="label">Tests Remaining{editing?.pack_expired ? ' (stored; 0 usable, pack ended)' : ''}</label>
               <input className="input" type="number" min={0} max={cap} step={1} value={editForm.tests_remaining} disabled={creditsLocked} onChange={e => setEditForm(f => ({ ...f, tests_remaining: e.target.value }))} />
               {creditsLocked ? <div className="text-muted text-xs mt-4">You cannot change your own credits.</div> : !isSuper && <div className="text-muted text-xs mt-4">An admin can set up to 500 credits.</div>}
             </div>

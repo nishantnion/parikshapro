@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
 import { BILLING_VISIBLE } from '../config';
-import { PLAN_NAMES, tutorAllowed } from '../legal/facts';
+import { PLAN_NAMES, tutorAllowed, packExpired, testsLeft } from '../legal/facts';
 import usePlans from '../hooks/usePlans';
 import useContestsEnabled from '../hooks/useContestsEnabled';
 
@@ -79,7 +79,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
           </div>
           <div style={{ overflow: 'hidden', flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</div>
-            <div className="text-xs text-muted">{(PLAN_NAMES[user.plan_type] || user.plan_type)?.toUpperCase()} • {user.tests_remaining} tests</div>
+            <div className="text-xs text-muted">{(packExpired(user) ? 'Free' : (PLAN_NAMES[user.plan_type] || user.plan_type))?.toUpperCase()} • {testsLeft(user)} tests</div>
           </div>
         </div>
       )}

@@ -31,7 +31,7 @@ const finish = (head, tutor, opts) => [...head, ...COMMON.map(c => ({ ...c, ok: 
 export function planFeatures(plan, opts) {
   if (!plan || !Number.isFinite(plan.tests) || !Number.isFinite(plan.validity_days)) return [];
   const head = [
-    { id: 'tests', text: `${plan.tests} AI-generated mock tests that do not expire`, ok: true },
+    { id: 'tests', text: `${plan.tests} AI-generated mock tests, valid for ${validityText(plan.validity_days)}`, ok: true },
     { id: 'levels', text: `Easy, Medium, Hard and Adaptive papers for ${validityText(plan.validity_days)}`, ok: true },
   ];
   return finish(head, tutorLine(plan.tutor, plan.tutor ? 'AI Tutor included' : 'AI Tutor not included'), opts);

@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { userAPI } from '../api';
 import { useAuth } from '../hooks/useAuth';
+import { testsLeft } from '../legal/facts';
 import { unregisterPush } from '../native';
 import '../styles/delete-account.css';
 
@@ -67,7 +68,7 @@ export default function DeleteAccount() {
     toast.success('Your account has been deleted.');
   };
 
-  const credits = user?.tests_remaining ?? 0;
+  const credits = testsLeft(user);
 
   // The API refuses admin accounts (403 not_student); offering them a button that cannot work is worse.
   if (user?.role !== 'student') return null;

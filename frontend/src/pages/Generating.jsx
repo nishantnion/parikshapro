@@ -90,6 +90,9 @@ function classify(err) {
   if (res?.status === 403 && reason === 'free_tests_expired') {
     return { kind: 'plan', tone: 'warn', title: 'Your free tests expired', message: !BILLING_VISIBLE ? 'Your free tests have expired.' : (server || 'Your free tests expired. Pick a pack to continue.'), ...(!BILLING_VISIBLE ? {} : { action: { label: 'See plans', to: '/billing' } }) };
   }
+  if (res?.status === 403 && reason === 'pack_expired') {
+    return { kind: 'plan', tone: 'warn', title: 'Your pack has expired', message: !BILLING_VISIBLE ? 'Your pack has expired, so its remaining tests ended.' : (server || 'Your pack has expired, so its remaining tests ended. Pick a pack to continue.'), ...(!BILLING_VISIBLE ? {} : { action: { label: 'See plans', to: '/billing' } }) };
+  }
   if (res?.status === 403 && reason === 'plan_required') {
     // A free account asked for Medium / Hard / Adaptive (an old scheduled paper, or a hand-made request). Nothing was charged.
     return { kind: 'plan', tone: 'warn', title: 'This level needs a package', message: !BILLING_VISIBLE ? 'Free accounts can take Easy papers. Schedule an Easy paper to continue.' : (server || 'Free accounts can take Easy papers. Pick a pack to unlock Medium, Hard and Adaptive.'), ...(!BILLING_VISIBLE ? { action: { label: 'Choose another paper', to: '/schedule' } } : { action: { label: 'See plans', to: '/billing' } }) };

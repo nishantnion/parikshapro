@@ -5,7 +5,7 @@ import {
   ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy, UsersRound,
   ShieldCheck, FileText, Undo2, Tag, Mail, Info,
 } from 'lucide-react';
-import { LEGAL_LINKS, PLAN_NAMES as PLAN_LABEL } from '../legal/facts';
+import { LEGAL_LINKS, PLAN_NAMES as PLAN_LABEL, packExpired, testsLeft } from '../legal/facts';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
@@ -164,7 +164,7 @@ export default function Profile() {
         <div className="me-avatar" aria-hidden="true">{(user?.name || '?').trim()[0]?.toUpperCase()}</div>
         <div className="me-who">
           <div className="me-name">{user?.name || 'Your account'}</div>
-          <div className="me-sub">{examLabel} · {PLAN_LABEL[user?.plan_type] || 'Free'} plan</div>
+          <div className="me-sub">{examLabel} · {(packExpired(user) ? 'Free' : PLAN_LABEL[user?.plan_type]) || 'Free'} plan</div>
         </div>
         <button type="button" className="me-gear" aria-label="Account settings" onClick={() => toggle('account')}>
           <Settings size={22} strokeWidth={1.8} />
@@ -279,7 +279,7 @@ export default function Profile() {
                 <input id="me-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
               </div>
               <div className="me-kv"><span>Email</span><b>{user?.email}</b></div>
-              <div className="me-kv"><span>Tests left</span><b>{user?.tests_remaining ?? 0}</b></div>
+              <div className="me-kv"><span>Tests left</span><b>{testsLeft(user)}</b></div>
               {user?.referral_code && (
                 <div className="me-kv">
                   <span>Referral code</span>

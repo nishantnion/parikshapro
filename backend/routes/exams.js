@@ -13,6 +13,7 @@ const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
 const { startLimiter } = require('../middleware/limiters');
 const { paidActive, freeTestsExpired, paymentsLive } = require('./payments');
+const { packExpired, packLive } = require('../utils/packTests');
 
 // Paper size: one size for everyone. PAPER_QUESTIONS_CAP caps every non-olympiad paper at that many questions; UNSET (or empty, or not a number) means
 // 15, the test-paper size, because a real-size paper costs several times as much (see DEPLOYMENT.md): real size has to be asked for with an explicit
@@ -41,6 +42,9 @@ const GENERATION_TIMEOUT_MAX_MS = 8 * 60 * 1000;
 const generationTimeoutMs = (calls) => Math.min(GENERATION_TIMEOUT_MAX_MS, Math.max(150 * 1000, 45 * 1000 + Math.ceil(calls / MAX_PARALLEL_CHUNKS) * 75 * 1000));
 
 const FREE_EXPIRED_MSG = 'Your free tests expired. Pick a pack to continue.';
+// A pack's tests are valid for the pack's period only (payments.js packExpired). 403 + reason, like the free expiry, so the client can tell it from 402 "none left".
+const PACK_EXPIRED_MSG = 'Your pack has expired, so its remaining tests ended. Pick a pack to continue.';
+const packExpiredBody = { error: PACK_EXPIRED_MSG, reason: 'pack_expired' };
 // Free accounts (no active paid plan) take Easy papers only; Medium, Hard and Adaptive need a pack. Olympiad bank papers are exempt: their
 // difficulty is a property of the series, not a choice. 403 so the client can tell it from "no tests left" (402).
 const EASY_ONLY_MSG = 'Free accounts can take Easy papers. Pick a pack to unlock Medium, Hard and Adaptive.';
@@ -170,6 +174,7 @@ router.post('/schedule', auth, [
     if (user.tests_remaining <= 0) {
       return res.status(402).json({ error: 'No tests remaining. Please upgrade your plan.' });
     }
+    if (packExpired(user)) return res.status(403).json(packExpiredBody);
     if (freeTestsExpired(user)) return res.status(403).json({ error: FREE_EXPIRED_MSG, reason: 'free_tests_expired' });
 
     // With olympiad_enabled off, an olympiad series is indistinguishable from a category that does not exist.
@@ -295,6 +300,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     }
     if (!paidFor && user.tests_remaining <= 0) return res.status(402).json({ error: 'No tests remaining' });
     // Checked before anything is generated, so an expired free account costs no AI call. A paper already in progress (paidFor) still resumes.
+    if (!paidFor && packExpired(user)) return res.status(403).json(packExpiredBody);
     if (!paidFor && freeTestsExpired(user)) return res.status(403).json({ error: FREE_EXPIRED_MSG, reason: 'free_tests_expired' });
 
     // Quota applies to GENERATION only. Resuming an exam already paid for, or
@@ -522,11 +528,15 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
         // Same conditional UPDATE, one more predicate: an unpaid account whose free window closed during generation is not charged either.
         // (A purchase NULLs free_tests_expire_at, so paying mid-start still passes.)
         const live = !paymentsLive() || paidActive(user) ? {} : { [Op.or]: [{ free_tests_expire_at: null }, { free_tests_expire_at: { [Op.gt]: new Date() } }] };
-        [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { id: user.id, tests_remaining: { [Op.gt]: 0 }, ...live } });
+        // And one more, for a pack: its tests end with plan_expiry (payments.js packExpired). Folded into the SAME statement as the decrement, from the
+        // row's own columns (not from `user`, loaded before generation), so a pack that ends mid-generation, or two starts racing on the last credit
+        // of an ended pack, cannot spend a dead test: the WHERE matches nothing, `charged` is 0, and the attempt is withdrawn below.
+        [charged] = await User.update({ tests_remaining: sequelize.literal('tests_remaining - 1'), total_tests: sequelize.literal('COALESCE(total_tests, 0) + 1') }, { where: { [Op.and]: [{ id: user.id, tests_remaining: { [Op.gt]: 0 } }, live, packLive()] } });
       } catch (e) { await attempt.destroy().catch(() => {}); throw e; }
       if (!charged) {
         await attempt.destroy();
         const fresh = await User.findByPk(user.id, { attributes: ['id', 'plan_type', 'plan_expiry', 'tests_remaining', 'free_tests_expire_at'] });
+        if (fresh && fresh.tests_remaining > 0 && packExpired(fresh)) return res.status(403).json(packExpiredBody);
         return fresh && fresh.tests_remaining > 0 && freeTestsExpired(fresh) ? res.status(403).json({ error: FREE_EXPIRED_MSG, reason: 'free_tests_expired' }) : res.status(402).json({ error: 'No tests remaining' });
       }
     }

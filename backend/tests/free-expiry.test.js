@@ -72,17 +72,24 @@ test('an active paid plan is never blocked by a stale free expiry (admin set the
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
 });
 
-test('buying any pack clears the expiry and adds to the balance; tests then outlive both the 30 days and the pack validity', async () => {
+test('buying a pack after the free window CLOSED: the unused free tests are dead (not revived), only the pack tests count, and the free deadline is cleared', async () => {
   const { u, token } = await newUser({ free_tests_expire_at: past() });
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 403);
   await buy(u, 'starter');
   const row = await M.User.findByPk(u.id);
-  assert.strictEqual(row.free_tests_expire_at, null); assert.strictEqual(row.tests_remaining, 5 + payments.PLANS.starter.tests); assert.strictEqual(row.plan_type, 'starter');
+  assert.strictEqual(row.free_tests_expire_at, null); assert.strictEqual(row.tests_remaining, payments.PLANS.starter.tests, 'the 5 unused free tests ended with the free period: 5, not 5 + 5'); assert.strictEqual(row.plan_type, 'starter');
   assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
-  // The pack's validity lapses later: the plan is no longer active, but there is no free expiry to hit, so the balance is still usable.
+  // The pack's validity lapses later: its tests end with it (pack-expiry.test.js covers the rule); there is still no FREE expiry to hit, so the answer is the pack one.
   await M.User.update({ plan_expiry: past() }, { where: { id: u.id } });
   assert.strictEqual(payments.paidActive(await M.User.findByPk(u.id)), false);
-  assert.strictEqual((await start(token, (await sched(u)).id)).status, 200);
+  { const r = await start(token, (await sched(u)).id); assert.strictEqual(r.status, 403); assert.strictEqual(r.json.reason, 'pack_expired'); }
+});
+
+test('buying a pack while the free window is still OPEN: the free tests ride on the pack period (added to the pack tests)', async () => {
+  const { u } = await newUser({ tests_remaining: 3, free_tests_expire_at: new Date(Date.now() + 5 * day) });
+  await buy(u, 'starter');
+  const row = await M.User.findByPk(u.id);
+  assert.strictEqual(row.free_tests_expire_at, null); assert.strictEqual(row.tests_remaining, 3 + payments.PLANS.starter.tests); assert.strictEqual(row.plan_type, 'starter');
 });
 
 test('Monthly Plus: buying it adds 21 tests, sets plan_type plus for 30 days and clears the free expiry', async () => {

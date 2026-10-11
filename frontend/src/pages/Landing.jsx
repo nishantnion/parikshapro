@@ -12,7 +12,7 @@ import { planFeatures, freeFeatures } from '../legal/planFeatures';
 import { Mail } from '../legal/parts';
 import { BUSINESS as B } from '../legal/business';
 import { PAYMENTS_LIVE } from '../config';
-import { FREE_TESTS, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, REPLY_TIME, orderedPlans, firstTutorPlan, formatStamp } from '../legal/facts';
+import { FREE_TESTS, PACK_TESTS_NOTE, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, REPLY_TIME, orderedPlans, firstTutorPlan, formatStamp } from '../legal/facts';
 import imgExam from '../assets/landing/exam-player.webp';
 import imgMarks from '../assets/landing/result-marks.webp';
 import imgSections from '../assets/landing/result-sections.webp';
@@ -181,7 +181,7 @@ export default function Landing() {
 
   const faq = [
     { q: 'Is it free?', a: <>Yes, to start. Sign up and get {FREE_TESTS} free mock tests at Easy level. {PAYMENTS_LIVE ? 'Paid packs are optional.' : 'Paid packs open soon.'}</> },
-    { q: 'How do the free tests and levels work?', a: <>Sign up, verify your email, then start a test. You get {FREE_TESTS} tests and free tests are Easy level. A paid pack adds more tests and unlocks Medium, Hard and Adaptive papers while it is active. {FREE_EXPIRY_SENTENCE}</> },
+    { q: 'How do the free tests and levels work?', a: <>Sign up, verify your email, then start a test. You get {FREE_TESTS} tests and free tests are Easy level. A paid pack adds more tests and unlocks Medium, Hard and Adaptive papers while it is active. {FREE_EXPIRY_SENTENCE} {PACK_TESTS_NOTE}</> },
     { q: 'Are the questions real past papers?', a: <>No. The AI writes fresh questions in each exam’s pattern for practice. They can contain mistakes, so check important points with official sources. We are not affiliated with NTA, UPSC, SSC or any exam body.</> },
     { q: 'What is the Tukka Meter?', a: <>While you take a test you can tag an answer Pakka (sure), 50-50 or Tukka (a guess). After the test you see, for that paper, how each kind of answer did in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking. It never changes your score and it is not a prediction.</> },
     { q: 'How does Meri galtiyan revision work?', a: <>Questions you got wrong are collected for untimed practice that uses no test. A question you then get right is marked fixed and comes back after 1, 3, 7 and 21 days. A wrong answer starts it again from day 1. The revision dates are saved on your device only.</> },

@@ -8,7 +8,7 @@ const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore } = require('../middleware/auth');
 const { maskName } = require('./rankings');
-const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline } = require('./payments');
+const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline, userView, testsLeft, packExpired } = require('./payments');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
 // per hash, which caps logins at under 2/sec per core. 10 is the OWASP floor
@@ -145,11 +145,15 @@ router.post('/verify-email', [
       const referral = await Referral.findOne({ where: { referee_id: user.id, status: 'pending' } });
       if (referral) {
         await referral.update({ status: 'completed', bonus_credited_at: new Date() });
-        await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } });
-        // A referrer whose own free window already closed would get a test they cannot use: reopen it for a fresh 30 days.
-        const reopen = reopenedDeadline(await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'free_tests_expire_at'] }));
-        if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
-        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
+        // The bonus must be a test the referrer can USE. An ended pack's tests are dead: nothing is added and the notice says so.
+        // A free window that already closed (payments live) is reopened for 30 days with ONLY this bonus test: the unused free tests ended with it, they are not revived.
+        const ref = await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'plan_expiry', 'free_tests_expire_at'] });
+        const reopen = reopenedDeadline(ref);
+        let bonus = 'added';
+        if (ref && packExpired(ref)) bonus = 'pack_ended';
+        else if (reopen && paymentsLive()) await User.update({ tests_remaining: 1, free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
+        else { await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } }); if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } }); }
+        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: bonus === 'pack_ended' ? `${maskName(user.name)} joined using your code. Your pack has ended, so the bonus test could not be added.` : `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
       }
     }
 
@@ -218,7 +222,7 @@ router.post('/login', [
       user: {
         id: user.id, name: user.name, email: user.email,
         plan_type: user.plan_type, plan_expiry: user.plan_expiry,
-        tests_remaining: user.tests_remaining, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
+        tests_remaining: testsLeft(user), pack_expired: packExpired(user), tests_expired: packExpired(user) ? user.tests_remaining : 0, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
         referral_code: user.referral_code, is_verified: user.is_verified,
         role: user.role, streak, target_exams: user.target_exams,
         preferred_language: user.preferred_language, total_tests: user.total_tests,
@@ -302,6 +306,6 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // ── GET ME ────────────────────────────────────────────────────────────────────
-router.get('/me', auth, (req, res) => res.json({ user: req.user }));
+router.get('/me', auth, (req, res) => res.json({ user: userView(req.user) }));
 
 module.exports = router;
