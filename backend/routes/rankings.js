@@ -6,8 +6,8 @@ const { REGIONS } = require('../utils/regions');
 const { SERIES } = require('../utils/olympiad');
 
 // ── RANKINGS ──────────────────────────────────────────────────────────────────
-// A rank here is ONLY a rank among ParikshaPro students. There is no peer data for a real
-// exam rank and none is computed or implied anywhere. "all" means everyone on ParikshaPro.
+// A rank here is ONLY a rank among RankDesk students. There is no peer data for a real
+// exam rank and none is computed or implied anywhere. "all" means everyone on RankDesk.
 //
 // A student's score in an exam = AVG(percentage) over their submitted attempts in it,
 // rounded to 1dp (so the number on screen is the number that was ranked). Order: higher
@@ -119,7 +119,7 @@ function maskName(name) {
 }
 
 const noteFor = (total, state) => {
-  const who = state ? `ParikshaPro students in ${state}` : 'ParikshaPro students';
+  const who = state ? `RankDesk students in ${state}` : 'RankDesk students';
   let n = `This is a rank among ${who} only. It is not a real exam rank.`;
   if (total > 0 && total < PERCENTILE_MIN_N) n += ` Only ${total} student${total === 1 ? ' is' : 's are'} ranked so far.`;
   return n;

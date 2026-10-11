@@ -197,7 +197,7 @@ const runPlanExpiry = () => serial(async () => {
   await notifyMany(todo.map(u => {
     const days = Math.max(1, Math.ceil((new Date(u.plan_expiry).getTime() - now.getTime()) / (24 * HOUR)));
     const plan = u.plan_type.charAt(0).toUpperCase() + u.plan_type.slice(1);
-    return { user_id: u.id, type: 'plan_expiry', title: `Your ${plan} plan ends in ${days} day${days === 1 ? '' : 's'}`, body: `It expires on ${ist(u.plan_expiry, { day: 'numeric', month: 'short', year: 'numeric' })}. You can renew from the ParikshaPro website.`, metadata: { expires_at: new Date(u.plan_expiry).toISOString(), plan_type: u.plan_type } };
+    return { user_id: u.id, type: 'plan_expiry', title: `Your ${plan} plan ends in ${days} day${days === 1 ? '' : 's'}`, body: `It expires on ${ist(u.plan_expiry, { day: 'numeric', month: 'short', year: 'numeric' })}. You can renew from the RankDesk website.`, metadata: { expires_at: new Date(u.plan_expiry).toISOString(), plan_type: u.plan_type } };
   }));
   return todo.length;
 });

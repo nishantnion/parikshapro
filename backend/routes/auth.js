@@ -98,7 +98,7 @@ router.post('/register', [
     ]);
 
     // Notification
-    await notify({ user_id: user.id, type: 'system', title: 'Welcome to ParikshaPro! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
+    await notify({ user_id: user.id, type: 'system', title: 'Welcome to RankDesk! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
 
     const { access, refresh } = generateTokens(user);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
@@ -272,8 +272,8 @@ router.post('/forgot-password', [body('email').isString().isEmail().normalizeEma
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${token}`;
     await sendMail({
       to: email,
-      subject: 'ParikshaPro — Reset Your Password',
-      html: `<div style="font-family:sans-serif;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;"><h1 style="color:#f7b731;">ParikshaPro</h1><h2>Reset your password</h2><p>Click below to reset your password. Link valid for 1 hour.</p><a href="${resetUrl}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">Reset Password →</a></div>`
+      subject: 'RankDesk — Reset Your Password',
+      html: `<div style="font-family:sans-serif;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;"><h1 style="color:#f7b731;">RankDesk</h1><h2>Reset your password</h2><p>Click below to reset your password. Link valid for 1 hour.</p><a href="${resetUrl}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">Reset Password →</a></div>`
     });
     // Byte-identical to the unknown-email branch: a different wording is a
     // free "does this person have an account?" oracle.

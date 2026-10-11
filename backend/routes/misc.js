@@ -815,7 +815,7 @@ adminRouter.post('/push/test', diagnosticLimiter, adminAuth, async (req, res) =>
 
     const result = await sendPush({
       tokens: devices.map(d => d.token),
-      title: 'ParikshaPro test',
+      title: 'RankDesk test',
       body: 'Push is working. 🎉',
       data: { type: 'system' },
     });
