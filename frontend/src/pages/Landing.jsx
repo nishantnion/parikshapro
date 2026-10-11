@@ -265,8 +265,9 @@ export default function Landing() {
           <Link to="/" className="ld-brand" aria-label={`${B.brand} home`}>{B.brand}</Link>
           <nav className="ld-nav" aria-label="Sections">
             <a href="#features" onClick={e => jump(e, 'features')} {...cur('features')}>Features</a>
+            <a href="#pricing" onClick={e => jump(e, 'pricing')} {...cur('pricing')}>Pricing</a>
             {APK_URL && <a href="#app" onClick={e => jump(e, 'app')} {...cur('app')}>App</a>}
-            <a href="#pricing" onClick={e => jump(e, 'pricing')} {...cur('pricing')}>Pricing</a><a href="#faq" onClick={e => jump(e, 'faq')} {...cur('faq')}>FAQ</a>
+            <a href="#faq" onClick={e => jump(e, 'faq')} {...cur('faq')}>FAQ</a>
           </nav>
           <div className="ld-head-act">
             <button type="button" className="ld-icon ld-hide-s" onClick={toggleTheme} aria-label={themeLabel}>
@@ -283,8 +284,8 @@ export default function Landing() {
           <nav id="ld-menu" className="ld-menu" aria-label="Sections">
             <div className="ld-wrap">
               <a href="#features" onClick={e => jump(e, 'features')} {...cur('features')}>Features</a>
-              {APK_URL && <a href="#app" onClick={e => jump(e, 'app')} {...cur('app')}>Get the app</a>}
               <a href="#pricing" onClick={e => jump(e, 'pricing')} {...cur('pricing')}>Pricing</a>
+              {APK_URL && <a href="#app" onClick={e => jump(e, 'app')} {...cur('app')}>Get the app</a>}
               <a href="#faq" onClick={e => jump(e, 'faq')} {...cur('faq')}>FAQ</a>
               <button type="button" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />} {themeLabel}</button>
             </div>
