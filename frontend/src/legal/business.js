@@ -10,12 +10,12 @@
 export const BUSINESS = {
   legalName: 'Nion Group',
   brand: 'RankDesk',
-  constitution: 'Sole proprietorship',
-  proprietorName: 'Satish Kumar Sisodiya',
+  constitution: null,
+  proprietorName: null,
   supportEmail: 'nion.solution@gmail.com',
-  supportPhone: '7900238869',
-  address: 'House no. 595, Mohalla Lalua, Achnera, Agra 283101',
-  jurisdictionCity: 'Agra',
-  grievanceOfficer: { name: 'Pavan Kumar Sisodiya', email: 'nion.solution@gmail.com' },
+  supportPhone: null,
+  address: null,
+  jurisdictionCity: null,
+  grievanceOfficer: { name: 'Grievance Officer, Nion Group', email: 'nion.solution@gmail.com' },
   effectiveDate: '2026-10-05',
 };
