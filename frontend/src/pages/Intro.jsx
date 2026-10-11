@@ -17,7 +17,7 @@ import '../styles/screens-intro.css';
 // Every claim is something the code does:
 //   exam    — timed paper, the exam's own marking, answers saved on every tap
 //   result  — score, per-section breakdown, a stored AI analysis (/results, /analyze)
-//   rank    — a rank among ParikshaPro students, labelled that way (routes/rankings.js)
+//   rank    — a rank among RankDesk students, labelled that way (routes/rankings.js)
 //   roadmap — a per-exam topic checklist (data/roadmaps.js)
 // The rank slide only holds once the rankings backend and its migration are live;
 // until then the screen it advertises will not load. Do not add a slide for
@@ -38,9 +38,9 @@ const SLIDES = [
   },
   {
     shot: rankShot, bar: '#f5f7fa',
-    alt: 'A leaderboard showing the student ranked 2 of 6 among ParikshaPro students',
+    alt: 'A leaderboard showing the student ranked 2 of 6 among RankDesk students',
     title: 'Know where you stand',
-    body: 'See your rank among other ParikshaPro students — across everyone, or in your state.',
+    body: 'See your rank among other RankDesk students — across everyone, or in your state.',
   },
   {
     shot: roadmapShot, bar: '#ffffff',

@@ -501,12 +501,12 @@ export default function Dashboard() {
             </button>
           </div>
         )}
-        {/* Only with a real cohort to be ranked in, and labelled as ParikshaPro students.
+        {/* Only with a real cohort to be ranked in, and labelled as RankDesk students.
             "Rank 1 of 1" is true and means nothing. */}
         {rankRow && (
           <div className="hm-chip-row">
-            <button type="button" className="hm-chip" aria-label={'Rank ' + rankRow.all.rank + ' of ' + rankRow.all.total + ' ParikshaPro students. Open rankings.'} onClick={() => navigate('/rankings')}>
-              <Trophy size={16} aria-hidden="true" /> Rank {rankRow.all.rank} of {rankRow.all.total} on ParikshaPro · {examLabel(rankRow.exam)}
+            <button type="button" className="hm-chip" aria-label={'Rank ' + rankRow.all.rank + ' of ' + rankRow.all.total + ' RankDesk students. Open rankings.'} onClick={() => navigate('/rankings')}>
+              <Trophy size={16} aria-hidden="true" /> Rank {rankRow.all.rank} of {rankRow.all.total} on RankDesk · {examLabel(rankRow.exam)}
             </button>
           </div>
         )}

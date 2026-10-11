@@ -9,7 +9,7 @@
 // whenever the wording of a policy changes, not on every deploy.
 export const BUSINESS = {
   legalName: 'Nion Group',
-  brand: 'ParikshaPro',
+  brand: 'RankDesk',
   constitution: null,
   proprietorName: null,
   supportEmail: 'nion.solution@gmail.com',

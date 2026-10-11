@@ -72,7 +72,7 @@ export function Login() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 420 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>RANK<span style={{ color: 'var(--text)' }}>DESK</span></div>
           <div style={{ color: 'var(--muted)', fontSize: 14 }}>India's AI-Powered Exam Prep Platform</div>
         </div>
 
@@ -189,7 +189,7 @@ export function Register() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 480 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>RANK<span style={{ color: 'var(--text)' }}>DESK</span></div>
           <div style={{ color: 'var(--muted)', fontSize: 14 }}>Start your free exam prep today</div>
         </div>
 
@@ -399,7 +399,7 @@ export function ResetPassword() {
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
       <div style={{ width: '100%', maxWidth: 400 }}>
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
-          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>PARIKSHA<span style={{ color: 'var(--text)' }}>PRO</span></div>
+          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>RANK<span style={{ color: 'var(--text)' }}>DESK</span></div>
         </div>
         <div className="card" style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>🔐</div>

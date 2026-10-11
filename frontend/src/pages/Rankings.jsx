@@ -8,9 +8,9 @@ import ExamSelect from '../components/ExamSelect';
 import '../styles/screens-home.css';
 import '../styles/screens-rankings.css';
 
-// Rankings. A rank here is ONLY a rank among ParikshaPro students — there is no real-exam
+// Rankings. A rank here is ONLY a rank among RankDesk students — there is no real-exam
 // rank and no peer data for one, so nothing on this screen may read like one. "Everyone"
-// means everyone on ParikshaPro. The honest note from the server ("Only 41 students are
+// means everyone on RankDesk. The honest note from the server ("Only 41 students are
 // ranked so far") is always on screen, and a percentile appears only when the server sends
 // one (N >= 20).
 
@@ -65,7 +65,7 @@ function StatePicker() {
   return (
     <section className="ui-card rk-picker" aria-label="Choose your state">
       <div className="ui-card-title">Which state are you in?</div>
-      <div className="ui-sub">We use it only to rank you among ParikshaPro students in the same state. You can change it any time in Me.</div>
+      <div className="ui-sub">We use it only to rank you among RankDesk students in the same state. You can change it any time in Me.</div>
       {loadFailed ? (
         <div className="rk-inline-err">Couldn&apos;t load the list. <button type="button" onClick={loadStates}>Retry</button></div>
       ) : (
@@ -86,7 +86,7 @@ function StatePicker() {
 
 function YouCard({ data, onTest }) {
   const { you, total, scope, state, exam_name: name } = data;
-  const where = scope === 'state' ? `ParikshaPro students in ${state}` : 'ParikshaPro students';
+  const where = scope === 'state' ? `RankDesk students in ${state}` : 'RankDesk students';
   if (!you) {
     const need = data.min_attempts > 1 ? `Finish ${data.min_attempts} ${name} tests to get ranked` : `Finish a ${name} test to get ranked`;
     return (
@@ -174,7 +174,7 @@ export default function Rankings() {
           </button>
           <div>
             <h1 className="rk-title">Rankings</h1>
-            <div className="ui-sub">Among ParikshaPro students</div>
+            <div className="ui-sub">Among RankDesk students</div>
           </div>
         </header>
 
@@ -189,7 +189,7 @@ export default function Rankings() {
             </button>
           </div>
           <div className="rk-scope-note">
-            {scope === 'all' ? 'Everyone = all ParikshaPro students. Not a real exam rank.' : stateName ? `Students on ParikshaPro in ${stateName}.` : 'Ranked against students in your state.'}
+            {scope === 'all' ? 'Everyone = all RankDesk students. Not a real exam rank.' : stateName ? `Students on RankDesk in ${stateName}.` : 'Ranked against students in your state.'}
           </div>
         </div>
 
@@ -218,7 +218,7 @@ export default function Rankings() {
             <p className="rk-note" role="note">{data.note}</p>
 
             <section className="ui-card rk-list-card" aria-label="Top students">
-              <div className="ui-card-title">Top {Math.min(20, Math.max(data.top.length, 1))} on ParikshaPro</div>
+              <div className="ui-card-title">Top {Math.min(20, Math.max(data.top.length, 1))} on RankDesk</div>
               {data.top.length === 0 ? (
                 <div className="rk-empty">
                   <Trophy size={24} strokeWidth={1.8} aria-hidden="true" />

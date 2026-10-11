@@ -43,7 +43,7 @@ export default function Contests() {
           key: orderRes.data.key_id,
           amount: orderRes.data.amount,
           currency: 'INR',
-          name: 'ParikshaPro',
+          name: 'RankDesk',
           description: contest.title,
           order_id: orderRes.data.order_id,
           handler: async (response) => {
@@ -83,7 +83,7 @@ export default function Contests() {
       <div className="card mb-24" style={{ background: 'var(--blue-soft)', borderColor: 'rgba(37,99,235,0.3)' }}>
         <div className="flex gap-24 wrap">
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent)' }}>PARIKSHAPRO GRAND CONTEST</div>
+            <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent)' }}>RANKDESK GRAND CONTEST</div>
             <div className="text-muted">Every Sunday 10:00 AM IST • All India Competition</div>
             <div className="flex gap-12 mt-16 wrap">
               {[['🥇 Top 3', '1 Month Pro'], ['🏅 Top 10', '5 Free Tests'], ['⏱ Live Rank', 'Every 60s']].map(([label, val]) => (

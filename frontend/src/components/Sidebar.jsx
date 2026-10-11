@@ -68,7 +68,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
   return (
     <div className={`sidebar${open ? ' sidebar-open' : ''}`}>
       <div className="sidebar-logo" onClick={() => go('/dashboard')}>
-        Pariksha<span>Pro</span>
+        Rank<span>Desk</span>
       </div>
 
       {/* User mini-card */}

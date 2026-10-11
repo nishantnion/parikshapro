@@ -26,7 +26,7 @@ before(async () => {
       DB_SYNC: 'none',
       ENABLE_CRON: 'false',
       FRONTEND_URL: ALLOWED,
-      CORS_EXTRA_ORIGINS: 'https://parikshapro.in, https://www.parikshapro.in',
+      CORS_EXTRA_ORIGINS: 'https://parikshapro.in, https://www.parikshapro.in, https://rankdeskai.in, https://www.rankdeskai.in',
       ALLOW_VERCEL_PREVIEWS: 'false',
       ALLOW_LAN_ORIGINS: 'true',
     },
@@ -71,6 +71,13 @@ test('extra origins from CORS_EXTRA_ORIGINS are allowed', async () => {
   const origin = 'https://www.parikshapro.in';
   const res = await fetch(`${BASE}/api/health`, { headers: { Origin: origin } });
   assert.strictEqual(res.headers.get('access-control-allow-origin'), origin);
+});
+
+test('the rankdeskai.in origins are allowed next to the old parikshapro.in ones', async () => {
+  for (const origin of ['https://rankdeskai.in', 'https://www.rankdeskai.in']) {
+    const res = await fetch(`${BASE}/api/health`, { headers: { Origin: origin } });
+    assert.strictEqual(res.headers.get('access-control-allow-origin'), origin);
+  }
 });
 
 test('local-network origin is allowed when ALLOW_LAN_ORIGINS is on', async () => {

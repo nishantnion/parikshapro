@@ -58,7 +58,7 @@ export default function AITutor() {
       <div className="tutor">
         <div className="tutor-head">
           <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🤖</div>
-          <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by ParikshaPro AI</div></div>
+          <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by RankDesk</div></div>
         </div>
         <div className="card" style={{ margin: 24 }} role="status">
           <div className="bold mb-8">The AI Tutor is not part of your current plan</div>
@@ -73,7 +73,7 @@ export default function AITutor() {
     <div className="tutor">
       <div className="tutor-head">
         <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,var(--accent),var(--accent2))', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🤖</div>
-        <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by ParikshaPro AI</div></div>
+        <div><div className="bold">AI Tutor</div><div className="text-muted text-xs">Powered by RankDesk</div></div>
         <span className={`badge ${status[0]}`} style={{ marginLeft: 'auto' }} role="status">● {status[1]}</span>
       </div>
 

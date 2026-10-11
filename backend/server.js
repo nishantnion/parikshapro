@@ -68,7 +68,7 @@ app.use(helmet({
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in'],
+          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in', 'https://api.rankdeskai.in', 'https://api-test.rankdeskai.in'],
           frameSrc: ['https://*.razorpay.com'],
           workerSrc: ["'self'", 'blob:'],
         },
@@ -343,7 +343,7 @@ const startServer = async () => {
 
     // 0.0.0.0 — container platforms route to the published port, not localhost
     const server = app.listen(PORT, '0.0.0.0', () => {
-      console.log(`\n🚀 ParikshaPro backend running on port ${PORT}`);
+      console.log(`\n🚀 RankDesk backend running on port ${PORT}`);
       console.log(`📡 Health: http://localhost:${PORT}/api/health`);
       console.log(`🌍 Mode: ${process.env.NODE_ENV} / ${process.env.APP_ENV || 'local'}`);
     });

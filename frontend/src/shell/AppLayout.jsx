@@ -21,7 +21,7 @@ export default function AppLayout({ children }) {
         <button className="menu-btn" onClick={() => setMenuOpen(o => !o)} aria-label="Menu" aria-expanded={menuOpen}>
           {menuOpen ? '✕' : '☰'}
         </button>
-        <div className="mobile-logo">Pariksha<span>Pro</span></div>
+        <div className="mobile-logo">Rank<span>Desk</span></div>
       </div>
 
       {menuOpen && <div className="sidebar-overlay" onClick={() => setMenuOpen(false)} />}

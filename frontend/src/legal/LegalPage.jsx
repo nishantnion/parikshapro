@@ -46,7 +46,7 @@ export default function LegalPage({ title, updated = true, wide = false, lead, s
         <button type="button" className="lg-back" onClick={back} aria-label="Back">
           <ChevronLeft size={24} strokeWidth={2} aria-hidden="true" />
         </button>
-        <Link to="/" className="lg-brand" aria-label={`${B.brand} home`}>Pariksha<span>Pro</span></Link>
+        <Link to="/" className="lg-brand" aria-label={`${B.brand} home`}>Rank<span>Desk</span></Link>
       </header>
 
       <main className="lg-main">

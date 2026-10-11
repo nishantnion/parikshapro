@@ -292,7 +292,7 @@ export default function Results({ attemptId }) {
         )}
 
         {/* There is still no real-exam rank and this does not pretend there is one:
-            the pill leads to the ranking among ParikshaPro students, and says so,
+            the pill leads to the ranking among RankDesk students, and says so,
             which is a different and honest number. It replaces a pill that read
             "Rank estimate unavailable" once rankings existed to link to. */}
         {/* Olympiad papers are not ranked (the server has no board for them), so no rank pill: it would open a screen with nothing for this paper. */}
@@ -302,7 +302,7 @@ export default function Results({ attemptId }) {
               <Users size={16} aria-hidden="true" />
               See your rank
             </button>
-            <div className="rs-rank-note">Among ParikshaPro students. Not a real exam rank.</div>
+            <div className="rs-rank-note">Among RankDesk students. Not a real exam rank.</div>
           </>
         )}
         {fromBank && <div className="rs-rank-note">Practice paper. It is not ranked and is not an official olympiad score.</div>}

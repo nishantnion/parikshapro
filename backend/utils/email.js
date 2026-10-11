@@ -64,10 +64,10 @@ const mailStatus = async () => {
 
 const emailTemplates = {
   otp: (name, otp) => ({
-    subject: 'ParikshaPro — Verify Your Email',
+    subject: 'RankDesk — Verify Your Email',
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;font-size:28px;margin-bottom:8px;">ParikshaPro</h1>
+      <h1 style="color:#f7b731;font-size:28px;margin-bottom:8px;">RankDesk</h1>
       <p style="color:#7070a0;margin-bottom:24px;">हर परीक्षा। हर बार। AI से तैयार।</p>
       <h2 style="margin-bottom:16px;">Verify your email, ${name}!</h2>
       <div style="background:#1a1a26;border:1px solid #2a2a3d;border-radius:8px;padding:24px;text-align:center;margin:24px 0;">
@@ -82,7 +82,7 @@ const emailTemplates = {
     subject: `⏰ Reminder: ${examName} starts in 30 minutes!`,
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;">ParikshaPro</h1>
+      <h1 style="color:#f7b731;">RankDesk</h1>
       <h2>Your exam starts soon, ${name}!</h2>
       <div style="background:#1a1a26;border:1px solid #f7b731;border-radius:8px;padding:20px;margin:20px 0;">
         <p style="font-size:18px;font-weight:700;color:#f7b731;">${examName}</p>
@@ -93,10 +93,10 @@ const emailTemplates = {
   }),
 
   welcome: (name, referralCode) => ({
-    subject: '🎉 Welcome to ParikshaPro — Your AI Exam Partner!',
+    subject: '🎉 Welcome to RankDesk — Your AI Exam Partner!',
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;font-size:32px;">ParikshaPro</h1>
+      <h1 style="color:#f7b731;font-size:32px;">RankDesk</h1>
       <h2>Welcome aboard, ${name}! 🚀</h2>
       <p style="color:#7070a0;">You've joined India's #1 AI-powered exam preparation platform.</p>
       <div style="background:#1a1a26;border-radius:8px;padding:20px;margin:20px 0;">
@@ -116,7 +116,7 @@ const emailTemplates = {
     subject: `📊 Your ${examName} Results are Ready!`,
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;">ParikshaPro</h1>
+      <h1 style="color:#f7b731;">RankDesk</h1>
       <h2>${name}, your results are ready!</h2>
       <div style="background:#1a1a26;border-radius:8px;padding:24px;text-align:center;margin:20px 0;">
         <div style="font-size:56px;font-weight:800;color:${percentage >= 60 ? '#00d4aa' : percentage >= 40 ? '#f7b731' : '#ff4757'};">${percentage}%</div>
@@ -133,10 +133,10 @@ const emailTemplates = {
     // it is exactly that (rate = the one stored on the order); otherwise show the amount alone rather than claim a rate.
     const pct = taxed && invoice.gstRate > 0 && Math.abs(invoice.amount * invoice.gstRate - invoice.gst) < 0.005 ? Math.round(invoice.gstRate * 10000) / 100 : 0;
     const doc = taxed ? 'Invoice' : 'Receipt'; return ({
-    subject: `🧾 Payment Confirmed — ${doc} ${invoice.number} | ParikshaPro`,
+    subject: `🧾 Payment Confirmed — ${doc} ${invoice.number} | RankDesk`,
     html: `
     <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;font-size:28px;margin-bottom:4px;">ParikshaPro</h1>
+      <h1 style="color:#f7b731;font-size:28px;margin-bottom:4px;">RankDesk</h1>
       <p style="color:#7070a0;margin-bottom:24px;font-size:13px;">हर परीक्षा। हर बार। AI से तैयार।</p>
       <h2 style="margin-bottom:4px;">Payment Confirmed! ✅</h2>
       <p style="color:#7070a0;margin-bottom:24px;">Hi ${name}, your payment was successful. Here's your ${doc.toLowerCase()}.</p>
@@ -176,7 +176,7 @@ const emailTemplates = {
     subject: `🏆 ${contestName} — You ranked #${rank}!`,
     html: `
     <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;">ParikshaPro</h1>
+      <h1 style="color:#f7b731;">RankDesk</h1>
       <h2>Contest Results, ${name}!</h2>
       <div style="background:#1a1a26;border:1px solid #f7b731;border-radius:8px;padding:24px;text-align:center;margin:20px 0;">
         <div style="font-size:48px;">${rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '🏅'}</div>

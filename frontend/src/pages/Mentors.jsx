@@ -148,7 +148,7 @@ function MentorSheet({ mentor, mine, pendingCount, online, onClose, onSent }) {
                 <button type="button" className="ui-btn" disabled={!canSend} onClick={send}>
                   {sending ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Sending…</> : 'Send request'}
                 </button>
-                <div className="mn-note">This goes to the ParikshaPro team. Nothing is booked or charged. You&apos;ll get a notification here when it&apos;s answered.</div>
+                <div className="mn-note">This goes to the RankDesk team. Nothing is booked or charged. You&apos;ll get a notification here when it&apos;s answered.</div>
               </>
             )}
           </div>

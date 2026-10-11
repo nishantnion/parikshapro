@@ -52,7 +52,7 @@ export default function DeleteAccount() {
       else if (r?.status === 429) setError(r.data?.error || 'Too many attempts. Please wait a while and try again.');
       else if (r?.data?.error) setError(r.data.error);
       // No response: the delete may or may not have happened. Trying again is safe either way.
-      else setError("We couldn't reach ParikshaPro. Check your connection and try again.");
+      else setError("We couldn't reach RankDesk. Check your connection and try again.");
       setBusy(false);
       return;
     }

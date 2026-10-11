@@ -1,4 +1,4 @@
-# ParikshaPro — Deployment Guide (Test + Production)
+# RankDesk (formerly ParikshaPro) — Deployment Guide (Test + Production)
 
 Do alag-alag environments, dono permanently free tiers par. Sab kuch **Singapore region**
 mein rakho — India se sabse kam latency.
@@ -168,16 +168,22 @@ Webhook secret ko dono jagah `RAZORPAY_WEBHOOK_SECRET` mein daalo.
 
 ## Step 10 — Custom domain (jab kharido)
 
-`.in` ya `.com` ~₹700–900/year (Cloudflare Registrar, Namecheap, GoDaddy).
+Brand **RankDesk**, planned domain **rankdeskai.in** (abhi kharida nahi hai). `.in` ya `.com` ~₹700–900/year (Cloudflare Registrar, Namecheap, GoDaddy). Bare `rankdesk` wale domains aur YouTube handle `@rankdesk` dusron ke paas hain, isliye app ka naam "RankDesk" aur domain `rankdeskai.in`.
 
 | Record | Name | Value | Kya milega |
 |---|---|---|---|
-| CNAME | `@` / `www` | Vercel ka target | `parikshapro.in` |
-| CNAME | `test` | Vercel ka target | `test.parikshapro.in` |
-| CNAME | `api` | Northflank prod service ka target | `api.parikshapro.in` |
-| CNAME | `api-test` | Northflank test service ka target | `api-test.parikshapro.in` |
+| A / ALIAS | `@` | Vercel ka target | `rankdeskai.in` (Vercel mein `www` par redirect) |
+| CNAME | `www` | Vercel ka target | `www.rankdeskai.in` — **primary** |
+| CNAME | `test` | Vercel ka target | `test.rankdeskai.in` |
+| CNAME | `api` | Northflank prod service ka target | `api.rankdeskai.in` |
+| CNAME | `api-test` | Northflank test service ka target | `api-test.rankdeskai.in` |
 
-Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke redeploy karo.
+Domain add karne ke baad (prod):
+
+- Vercel: `VITE_API_URL=https://api.rankdeskai.in/api`, redeploy.
+- Northflank: `FRONTEND_URL=https://www.rankdeskai.in`, `CORS_EXTRA_ORIGINS=https://rankdeskai.in,https://parikshapro.vercel.app` (purane `*.vercel.app` / `parikshapro.in` origin tab tak rakho jab tak purane links chalte hain).
+- Purana API URL (`*.code.run`, `api.parikshapro.in`) chalta rehta hai: purane Android APK usi par bane hain. Use band mat karo.
+- Frontend ke CSP (`vercel.json`) aur backend ke CSP mein `rankdeskai.in` entries pehle se hain, purani entries ke saath.
 
 ---
 
@@ -191,7 +197,7 @@ Domain add karne ke baad `FRONTEND_URL` aur `VITE_API_URL` dono update karke red
 | `FRONTEND_URL` | test frontend URL | prod frontend URL |
 | `ALLOW_VERCEL_PREVIEWS` | `true` | `false` |
 | `ALLOW_LAN_ORIGINS` | `true` (mobile dev) | `false` |
-| `CORS_EXTRA_ORIGINS` | khaali | khaali |
+| `CORS_EXTRA_ORIGINS` | khaali | khaali, ya domain ke baad `https://rankdeskai.in` (comma-separated) |
 | `SERVE_FRONTEND` | `false` | `false` |
 | `ENABLE_CRON` | `false` | `true` |
 | `DB_HOST` / `DB_PORT` | TiDB test | TiDB prod |

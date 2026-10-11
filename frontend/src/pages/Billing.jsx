@@ -61,7 +61,7 @@ export default function Billing() {
         }
         const options = {
           key: orderRes.data.key_id, amount: orderRes.data.amount, currency: 'INR',
-          name: 'ParikshaPro', description: plan.name, order_id: orderRes.data.order_id,
+          name: 'RankDesk', description: plan.name, order_id: orderRes.data.order_id,
           handler: async (response) => {
             showLoader('Verifying payment...');
             try {
@@ -219,7 +219,7 @@ export default function Billing() {
         <ul className="text-sm" style={{ margin: 0, paddingLeft: 18 }}>
           <li>AI-generated mock tests with scoring</li>
           <li>AI analysis of each test you finish</li>
-          <li>Rankings among ParikshaPro students</li>
+          <li>Rankings among RankDesk students</li>
           <li>AI analysis and worked solutions for every test, study material and the student forum</li>
         </ul>
         {tutorPlan && <div className="text-sm text-muted mt-8">The AI Tutor is included in {tutorPlan.name} and above, and open to a free account {FREE_TUTOR_PHRASE}.</div>}
