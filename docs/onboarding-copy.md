@@ -90,7 +90,7 @@ total_tests, google_id, refresh_token, reset_token, reset_token_expires`
 
 **The differentiator is thin right now, and it is not the AI.** Every competitor generates or
 licenses questions; to an aspirant, "AI-generated" reads as *possibly wrong*, and we have no
-content review to argue otherwise. What ParikshaPro does better than the free-mock sites today is
+content review to argue otherwise. What RankDesk does better than the free-mock sites today is
 narrower and more boring: **a test that does not punish you for having a cheap phone and bad
 network.** Answers save to the device immediately and to the server every 15 seconds, the clock
 is saved with them, and reopening a dead session puts you back on the same question — most free

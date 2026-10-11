@@ -1,4 +1,4 @@
-# ParikshaPro — bug report
+# RankDesk — bug report
 
 **Date:** 2026-09-26 · **Commit:** `4af7f62` · **Build tested:** production code, run locally
 against a throwaway SQLite database, plus read-only checks against live production.

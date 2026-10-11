@@ -1,4 +1,4 @@
-# ParikshaPro — Growth Plan
+# RankDesk — Growth Plan
 
 Written 2026-09-26. Pre-launch, solo founder, zero ad budget, Razorpay on TEST keys.
 
@@ -148,10 +148,10 @@ whatever you see today is not what a student pays next week.
 
 ## 2. Positioning
 
-ParikshaPro is not a test series; it is a practice partner that never runs out and never repeats.
+RankDesk is not a test series; it is a practice partner that never runs out and never repeats.
 Every incumbent sells a **fixed library written months ago** — Testbook's 150,000 mocks, Adda247's
 40,000 — and the aspirant's actual experience eight weeks before the exam is "I've done all the
-relevant ones and I'm re-attempting papers whose answers I remember." ParikshaPro's user-facing
+relevant ones and I'm re-attempting papers whose answers I remember." RankDesk's user-facing
 promise is one sentence: *"Every paper is built from the questions you got wrong last week, and you
 will never see the same paper twice."* AI is how that is delivered cheaply, but the student should
 never be sold "AI-generated questions" — to an aspirant that phrase reads as *machine-written,

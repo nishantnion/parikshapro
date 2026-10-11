@@ -1,9 +1,9 @@
-# ParikshaPro — Product Brief
+# RankDesk — Product Brief
 
 **Date:** 2026-09-26 · **Author:** PM · **For:** Founder (solo dev)
 **Question answered:** "Is startup ke liye kya add-on hona chahiye?"
 
-Read before you act: the honest answer is that ParikshaPro does not have an add-on problem.
+Read before you act: the honest answer is that RankDesk does not have an add-on problem.
 It has a **can't-take-money-safely, can't-survive-a-page-refresh, can't-be-found** problem.
 Section 2 and the first three items of Section 3 are the whole answer. Everything below rank 5
 is next quarter.

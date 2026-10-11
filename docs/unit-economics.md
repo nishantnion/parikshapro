@@ -1,4 +1,4 @@
-# ParikshaPro — Unit Economics
+# RankDesk — Unit Economics
 
 **Prepared:** 2026-09-26 · **FX used:** ₹96 = $1 ([Federal Reserve H.10, 25 Sep 2026](https://www.federalreserve.gov/releases/h10/hist/dat00_in.htm) — 95.886; rounded to 96)
 

@@ -470,7 +470,7 @@ exam_category_id, created_at` (no `content` — `backend/routes/misc.js:349`).
   `safe-area-inset-bottom`.
 - Bubbles max-width 85%, 15px / 1.6. Assistant on `--surface2`, student on `--accent` with black
   text (as today, `:1046`). **One avatar per assistant run**, not per message (`:1045`).
-- **Cut** the "● Online · Always online" badge and the "Powered by ParikshaPro AI" sub-line
+- **Cut** the "● Online · Always online" badge and the "Powered by RankDesk AI" sub-line
   (`:1031-1032`). A status indicator for a system that has no status is a web dashboard tell.
 - Persist `messages` to `localStorage` (`docs/app-scope-mobile.md` §2 item D) — Android kills
   backgrounded WebViews routinely and losing the thread is the default outcome today.
@@ -500,7 +500,7 @@ completed }`, `useAuth().user`.
    pattern there is:
    - Edit profile → sheet (name, target exams)
    - Notifications → `/notifications`
-   - Your plan → static line pointing at parikshapro.in. **No pricing UI**
+   - Your plan → static line pointing at rankdeskai.in. **No pricing UI**
      (`docs/app-scope-mobile.md` §1.2, §5.3)
    - Community → `/forum`
    - About — app version string. Pairs with the version-check hygiene item in

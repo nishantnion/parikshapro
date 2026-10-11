@@ -1,4 +1,4 @@
-# Design prompt — ParikshaPro Android app
+# Design prompt — RankDesk Android app
 
 Paste everything below the line into whichever AI you want (v0, Lovable, Figma AI, Claude,
 ChatGPT). It is written to be self-contained: real data fields, real constraints, and the
@@ -11,7 +11,7 @@ spacing, colour, states. Be opinionated. Do not hedge or give me three options f
 
 ## The product
 
-**ParikshaPro** — AI-generated mock tests for Indian competitive exams: JEE, NEET, UPSC, SSC,
+**RankDesk** — AI-generated mock tests for Indian competitive exams: JEE, NEET, UPSC, SSC,
 IBPS, GATE, CAT, CUET, NDA, RRB.
 
 A student picks an exam and a difficulty, the server generates a fresh paper with AI in about

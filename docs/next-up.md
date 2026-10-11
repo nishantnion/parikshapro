@@ -73,7 +73,7 @@ release, no stable link. Two options, and I have a strong preference:
 
 - **Preferred: serve the mobile shell on the mobile web.** `frontend/src/routes.jsx:11,26` picks
   `MobileShell` only when `Capacitor.isNativePlatform()` is true — and the dev override is
-  stripped by `import.meta.env.PROD` (`:18`). So **parikshapro on a phone browser today shows the
+  stripped by `import.meta.env.PROD` (`:18`). So **RankDesk on a phone browser today shows the
   old sidebar drawer** (`frontend/src/shell/AppLayout.jsx`), i.e. none of this week's work.
   `MobileShell.jsx` imports no Capacitor API — it is pure React — so choosing it on
   `matchMedia('(max-width: 768px)')` as well as on native is roughly ten lines. What it buys:
