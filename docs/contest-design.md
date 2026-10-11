@@ -786,7 +786,7 @@ money, defending those costs more than they cost.
 He must do steps 1–5; I cannot.
 
 1. **Create a Firebase project.** console.firebase.google.com → Add project → name it
-   `ParikshaPro`. Google Analytics: not needed, skip it.
+   `RankDesk`. Google Analytics: not needed, skip it.
 2. **Add an Android app to it.** Package name must be **exactly `in.parikshapro.app`** — it
    has to match `appId` in `frontend/capacitor.config.json` character for character or FCM
    silently never delivers. App nickname and debug SHA-1 can be left blank for now.

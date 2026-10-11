@@ -75,7 +75,7 @@ in an APK, not after a takedown. Separately, the plan cards currently advertise 
 that do not exist (`index.jsx:1236`, `:1261`, `:1275`, `:1276` — leaderboard, contest entries,
 1-on-1 doubt support), already catalogued in `docs/onboarding-copy.md` §5.7.
 **Recommendation:** no pricing and no purchase UI in the APK for v1. When keys land, sell on
-the website. Profile shows plan status and "Manage your plan on parikshapro.in" and nothing
+the website. Profile shows plan status and "Manage your plan on rankdeskai.in" and nothing
 else.
 
 ### 1.3 `/schedule` should not be a screen

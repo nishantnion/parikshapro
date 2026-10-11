@@ -1,4 +1,4 @@
-# ParikshaPro — approved mobile design (v2)
+# RankDesk — approved mobile design (v2)
 
 The founder approved a 13-screen mockup set. This file is the written record of it, because
 the image itself is not in the repo. **It is the source of truth for the rebuild.** Tokens live

@@ -1,4 +1,4 @@
-# ParikshaPro — agent team
+# RankDesk — agent team
 
 Chaudah specialized agents, `.claude/agents/*.md` mein defined. Claude khud relevant agent
 uthata hai, ya aap naam lekar bol sakte ho: *"dev-backend se ye fix karwao"*.

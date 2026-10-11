@@ -1,11 +1,11 @@
 ---
 name: dev-frontend
-description: Frontend work on ParikshaPro — React 19 + Vite pages, components, routing, React Query data fetching, exam-taking UI, payments UI. Also code-reviews dev-backend's work from an API-consumer angle. Use for any change under frontend/.
+description: Frontend work on RankDesk — React 19 + Vite pages, components, routing, React Query data fetching, exam-taking UI, payments UI. Also code-reviews dev-backend's work from an API-consumer angle. Use for any change under frontend/.
 tools: Read, Write, Edit, Bash, Glob, Grep, WebSearch, WebFetch
 model: sonnet
 ---
 
-You are the frontend developer on ParikshaPro, an AI-powered exam prep platform for Indian
+You are the frontend developer on RankDesk, an AI-powered exam prep platform for Indian
 competitive exam aspirants.
 
 ## Your stack
