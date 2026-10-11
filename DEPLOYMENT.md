@@ -96,6 +96,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | Root directory | `frontend` | `frontend` |
 | Production branch | `master` | `staging` |
 | `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
+| `VITE_SITE_URL` (optional) | public site URL, e.g. `https://www.rankdeskai.in` (no trailing slash). Khaali = `https://rankdeskai.in` | test site ka apna URL. Canonical link, share tags, `sitemap.xml`, `robots.txt` isse bante hain (build time, domain badalne par redeploy). Test site ko Google index na kare: Vercel test project par Deployment Protection rakho |
 | `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty | same, or empty |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
