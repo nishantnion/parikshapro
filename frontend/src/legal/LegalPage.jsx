@@ -4,6 +4,8 @@ import { ChevronLeft } from 'lucide-react';
 import { BUSINESS as B } from './business';
 import { formatDate } from './facts';
 import LegalLinks from './LegalLinks';
+import usePageMeta from '../hooks/usePageMeta';
+import { PAGES } from '../seo/pages';
 import '../styles/screens-legal.css';
 
 // The shared frame for the six public pages. It sits OUTSIDE the app shell and the auth guard
@@ -14,19 +16,19 @@ import '../styles/screens-legal.css';
 // when there are enough sections to need one.
 export default function LegalPage({ title, updated = true, wide = false, lead, sections = [], children }) {
   const navigate = useNavigate();
-  const { key, hash } = useLocation();
+  const { key, hash, pathname } = useLocation();
+  const meta = PAGES[pathname];
+  // Title, description and canonical for search and link previews live in seo/pages.js (the build writes the same into this route's own HTML).
+  usePageMeta(meta ? meta.title : `${title} | ${B.brand}`, meta ? meta.description : `${title} | ${B.brand}`, meta ? pathname : undefined);
 
   useEffect(() => {
-    const prev = document.title;
-    document.title = `${title} | ${B.brand}`;
     // A link to /privacy#ai opens at that section. LegalPage renders its sections itself, so they
     // are in the DOM by the time this effect runs, even though the route is lazy-loaded.
     let id = '';
     try { id = decodeURIComponent(hash.slice(1)); } catch { /* malformed hash: top of page */ }
     const target = id ? document.getElementById(id) : null;
     if (target) target.scrollIntoView(); else window.scrollTo(0, 0);
-    return () => { document.title = prev; };
-  }, [title, hash]);
+  }, [hash]);
 
   // A table-of-contents tap scrolls without touching history, so Back still leaves the page
   // instead of stepping through every section the reader jumped to.
