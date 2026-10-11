@@ -1,6 +1,6 @@
 {
   "appId": "in.parikshapro.app",
-  "appName": "ParikshaPro",
+  "appName": "RankDesk",
   "webDir": "dist",
   "android": {
     "allowMixedContent": false

@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ParikshaPro</string>
-    <string name="title_activity_main">ParikshaPro</string>
+    <string name="app_name">RankDesk</string>
+    <string name="title_activity_main">RankDesk</string>
     <string name="package_name">in.parikshapro.app</string>
     <string name="custom_url_scheme">in.parikshapro.app</string>
 </resources>
