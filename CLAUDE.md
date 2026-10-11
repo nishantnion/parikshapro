@@ -1,4 +1,4 @@
-# ParikshaPro
+# RankDesk (formerly ParikshaPro)
 
 AI-powered mock test platform for Indian competitive exams (JEE, NEET, UPSC, SSC, IBPS,
 GATE, CAT, CUET, NDA, RRB). Solo-founder project, free-tier infrastructure.

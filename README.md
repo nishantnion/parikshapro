@@ -1,6 +1,6 @@
-# 🎯 ParikshaPro — India's AI-Powered Exam Prep Platform
+# 🎯 RankDesk — India's AI-Powered Exam Prep Platform
 
-**parikshapro.in** | JEE • NEET • UPSC • IBPS • SSC • GATE • NDA • RRB
+**rankdeskai.in** (RankDesk, formerly ParikshaPro; the domain is planned, see DEPLOYMENT.md Step 10) | JEE • NEET • UPSC • IBPS • SSC • GATE • NDA • RRB
 
 ---
 
@@ -187,8 +187,8 @@ JWT_SECRET=your_production_secret
 ANTHROPIC_API_KEY=sk-ant-...
 RAZORPAY_KEY_ID=rzp_live_...
 RAZORPAY_KEY_SECRET=...
-FRONTEND_URL=https://parikshapro.in
-EMAIL_USER=noreply@parikshapro.in
+FRONTEND_URL=https://www.rankdeskai.in
+EMAIL_USER=noreply@rankdeskai.in
 EMAIL_PASS=your_app_password
 ```
 
@@ -213,7 +213,7 @@ npm install --legacy-peer-deps && npm run build
 dist
 
 # Environment variables
-VITE_API_URL=https://api.parikshapro.in/api
+VITE_API_URL=https://api.rankdeskai.in/api
 VITE_RAZORPAY_KEY=rzp_live_...
 ```
 
