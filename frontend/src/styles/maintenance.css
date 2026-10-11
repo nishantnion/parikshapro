@@ -1,0 +1,50 @@
+/* The "under construction" screen (src/Maintenance.jsx). Ported from the founder's design file; every class is mt- prefixed so nothing leaks into or out of the app. */
+.mt{--paper:#f6f0e3;--ink:#16213e;--mut:#55607a;--line:#d9cfb8;--blue:#2c4bd6;--hi:#ffd84d;--red:#d6432c;--ok:#1f9d63;position:relative;min-height:100vh;min-height:100dvh;overflow-x:hidden;background-color:var(--paper);color:var(--ink);
+  font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;-webkit-font-smoothing:antialiased;line-height:normal;text-align:left;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:34px 34px;background-position:-1px -1px}
+.mt *,.mt *::before,.mt *::after{box-sizing:border-box}
+:where(.mt) :where(h1,h2,p,b,small){margin:0;padding:0}
+.mt-veil{position:fixed;inset:0;background:radial-gradient(ellipse at 30% 20%,rgba(246,240,227,.55),rgba(246,240,227,.92));pointer-events:none;z-index:0}
+.mt-wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:28px 22px 40px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.mt-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mt-logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.01em}
+.mt-mark{width:34px;height:34px;border-radius:9px;background:var(--ink);color:var(--hi);display:grid;place-items:center;font-family:Georgia,serif;font-size:20px;font-weight:700;box-shadow:3px 3px 0 var(--hi)}
+.mt-logo small{display:block;font-weight:600;font-size:11px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase;margin-top:1px}
+.mt-chip{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border:1.5px dashed var(--line);padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.5)}
+.mt-main{flex:1;display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding:34px 0}
+.mt-stamp{display:inline-block;transform:rotate(-3deg);border:3px solid var(--red);color:var(--red);font-weight:900;letter-spacing:.14em;text-transform:uppercase;font-size:14px;padding:7px 14px;border-radius:6px;opacity:.9;animation:mt-wob 5s ease-in-out infinite}
+@keyframes mt-wob{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(-1.5deg)}}
+.mt-h1{margin-top:22px;font-family:Georgia,'Iowan Old Style','Times New Roman',serif;font-size:clamp(38px,6vw,64px);line-height:1.04;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
+.mt-h1 em{font-style:normal;background:linear-gradient(transparent 62%,var(--hi) 62%,var(--hi) 92%,transparent 92%);padding:0 4px}
+.mt-lead{margin-top:20px;font-size:clamp(16px,2.2vw,19px);line-height:1.6;color:var(--mut);max-width:520px}
+.mt-board{margin-top:30px;background:rgba(255,255,255,.72);border:2px solid var(--ink);border-radius:14px;padding:18px 20px;box-shadow:6px 6px 0 var(--ink);max-width:520px}
+.mt-board h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);font-weight:800;margin-bottom:12px}
+.mt-row{display:grid;grid-template-columns:1fr;gap:6px;margin:12px 0}
+.mt-row b{font-size:15px;font-weight:700}
+.mt-bar{height:9px;border-radius:99px;background:#e6dcc3;overflow:hidden;position:relative}
+.mt-bar i{position:absolute;inset:0 auto 0 0;width:40%;border-radius:99px;background:repeating-linear-gradient(135deg,var(--blue) 0 10px,#4a66e8 10px 20px);animation:mt-load 2.8s ease-in-out infinite}
+.mt-row:nth-of-type(2) .mt-bar i{animation-delay:-.9s}.mt-row:nth-of-type(3) .mt-bar i{animation-delay:-1.8s}
+@keyframes mt-load{0%{width:12%}50%{width:78%}100%{width:12%}}
+.mt-foot{margin-top:22px;font-size:13px;color:var(--mut)}
+.mt-paper{position:relative;background:#fff;border:2px solid var(--ink);border-radius:16px;padding:22px 22px 20px;box-shadow:10px 10px 0 var(--hi),10px 10px 0 2px var(--ink);transform:rotate(1.4deg);max-width:440px;margin-left:auto}
+.mt-paper:before{content:"";position:absolute;left:-14px;top:30px;bottom:30px;width:8px;background:radial-gradient(circle,var(--ink) 3px,transparent 4px) 0 0/8px 24px repeat-y;opacity:.55}
+.mt-ph{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.mt-timer{font-variant-numeric:tabular-nums;background:var(--ink);color:var(--hi);padding:5px 10px;border-radius:7px;letter-spacing:.04em}
+.mt-q{margin:18px 0 14px;font-family:Georgia,serif;font-size:21px;line-height:1.35;color:var(--ink)}
+.mt-opt{display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:11px;padding:11px 13px;margin-top:9px;font-size:16px;font-weight:600;position:relative;background:#fff}
+.mt-bub{width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.mt-pick{animation:mt-pick 6s infinite}
+@keyframes mt-pick{0%,20%{border-color:var(--line);background:#fff}30%,60%{border-color:var(--blue);background:#eef1ff}70%,100%{border-color:var(--line);background:#fff}}
+.mt-tag{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:99px;background:var(--ok);color:#fff;opacity:0;animation:mt-tag 6s infinite}
+@keyframes mt-tag{0%,42%{opacity:0;transform:scale(.7)}50%,85%{opacity:1;transform:scale(1)}95%,100%{opacity:0}}
+.mt-conf{margin-top:16px;display:flex;gap:8px;font-size:12px;font-weight:700;color:var(--mut);align-items:center}
+.mt-conf span{border:1.5px solid var(--line);border-radius:99px;padding:5px 10px;background:#fff}
+.mt-conf .on{border-color:var(--ok);color:var(--ok);background:#e9f8f0}
+.mt-soon{position:absolute;right:-12px;bottom:-16px;transform:rotate(-6deg);background:var(--hi);border:2px solid var(--ink);padding:6px 12px;font-weight:900;font-size:13px;letter-spacing:.08em;text-transform:uppercase;border-radius:6px;color:var(--ink)}
+.mt-foot-note{font-size:12px;color:var(--mut);line-height:1.6;border-top:1.5px dashed var(--line);padding-top:16px}
+@media (max-width:860px){
+  .mt-main{grid-template-columns:1fr;gap:38px;padding-top:26px}
+  .mt-paper{margin:0 auto;transform:rotate(.8deg)}
+  .mt-chip{display:none}
+}
+@media (prefers-reduced-motion:reduce){.mt-stamp,.mt-bar i,.mt-pick,.mt-tag{animation:none}.mt-bar i{width:55%}.mt-tag{opacity:1}}
