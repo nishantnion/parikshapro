@@ -287,7 +287,7 @@ chalao.** Pehla statement `users.free_tests_expire_at` column banata hai; iske b
 authenticated route 500** dega (login bhi — model har user load par ye column select karta hai).
 Doosra statement (data) maujooda free users ko `NOW() + 30 DAY` deta hai taaki beta users deploy
 hote hi kat na jaayein; `NULL` ka matlab "expiry nahi". Free tests registration ke 30 din baad
-expire hote hain, kharide hue tests kabhi nahi. Naya env var koi nahi.
+expire hote hain. Pack ke tests pack ki validity (plan_expiry: 30/90/365 din) tak valid hain, uske baad bache hue tests expire (`utils/packTests.js`, schema change nahi, naya env var nahi).
 
 **`2026-10-plan-plus.sql` — bhi deploy se PEHLE.** `users.plan_type` ENUM mein `'plus'` (Monthly Plus) jodta hai, ek `ALTER`. Iske bina Monthly Plus kharidna payment ke baad plan write par fail hoga. Naya env var koi nahi.
 

@@ -6,7 +6,7 @@ import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
 import { PAYMENTS_LIVE, CAN_BUY } from '../config';
-import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
+import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, testsLeft, PACK_TESTS_NOTE, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
 import { planFeatures } from '../legal/planFeatures';
 import FeatureList from '../legal/FeatureList';
 import { useCatalogue } from '../lib/catalogue';
@@ -137,9 +137,9 @@ export default function Billing() {
         <div className="flex-between">
           <div>
             <div className="bold text-lg">Current Plan: <span style={{ color: PLAN_COLORS[activePlan] || 'var(--accent)' }}>{planName(activePlan)}</span></div>
-            <div className="text-muted text-sm mt-4">{user?.tests_remaining} tests remaining{activePlan !== 'free' && user?.plan_expiry ? ` • Medium, Hard and Adaptive papers until ${when(user.plan_expiry)}` : ''}</div>
+            <div className="text-muted text-sm mt-4">{testsLeft(user)} tests remaining{activePlan !== 'free' && user?.plan_expiry ? ` • tests and Medium, Hard and Adaptive papers until ${when(user.plan_expiry)}` : ''}</div>
             {fx && <div className="text-muted text-sm mt-4">{fx.expired ? `Your free tests expired on ${formatStamp(fx.ms)}. Buy a package to continue.` : `Free tests expire on ${formatStamp(fx.ms)}. ${FREE_EXPIRY_NOTE}`}</div>}
-            {planExpired && <div className="text-muted text-sm mt-4">Your {planName(paidType)} package ended on {when(user.plan_expiry)}. Your remaining tests stay on your account, and you can buy a package again below.</div>}
+            {planExpired && <div className="text-muted text-sm mt-4">Your {planName(paidType)} package ended on {when(user.plan_expiry)}. {Number(user.tests_expired) > 0 ? `The ${user.tests_expired} test${Number(user.tests_expired) === 1 ? '' : 's'} left on it ended with it. ` : 'Tests left when a package ends expire. '}You can buy a package again below.</div>}
           </div>
           {planExpired ? <span className="badge badge-gold">Expired</span> : <span className="badge badge-green">● Active</span>}
         </div>
@@ -209,6 +209,7 @@ export default function Billing() {
 
       {PLAN_DISPLAY.length > 0 && (
         <div className="text-muted text-sm mb-24">
+          {PACK_TESTS_NOTE}{' '}
           AI-generated practice papers can contain mistakes; see our <Link to="/refund" style={{ color: 'var(--accent)' }}>Refund policy</Link> and <Link to="/terms" style={{ color: 'var(--accent)' }}>Terms</Link>.
         </div>
       )}

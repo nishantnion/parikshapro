@@ -8,7 +8,7 @@ import { examAPI, userAPI } from '../api';
 import { examLabel, difficultyText, openExamState } from './shared';
 import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE, MIN_RANK_COHORT } from '../config';
-import { freeExpiry, formatStamp } from '../legal/facts';
+import { freeExpiry, formatStamp, packExpired, paidActive, testsLeft as effectiveTests } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
 import { excludeParam, dueKeys } from '../lib/mistakes';
 import MathText from '../components/MathText';
@@ -199,7 +199,7 @@ function NoticeCard({ icon: Icon, title, children, label }) {
 // The next test is the action the whole screen exists for, so it sits near the top
 // rather than below the fold. Out of tests with payments not live is plain text,
 // not a link to a page that cannot sell anything.
-function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, freeEnds, paperQuestions }) {
+function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, freeEnds, paperQuestions, packEnded, expiredCount, onPack }) {
   // Generation needs a verified email, and the server refuses (403) without one. Offer the
   // step that unblocks it rather than a start button that ends in an error.
   if (verified === false) {
@@ -216,6 +216,13 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, 
       <NoticeCard icon={Lock} title="Mock tests aren't open on your account yet" label="Tests not open yet">
         We&apos;re switching on test generation account by account while we get the question quality
         right. Until then, the tutor and study notes below are open.
+      </NoticeCard>
+    );
+  }
+  if (packEnded) {
+    return (
+      <NoticeCard icon={ClipboardList} title="Your pack has expired" label="Pack expired">
+        {expiredCount > 0 ? `The ${expiredCount} test${expiredCount === 1 ? '' : 's'} left on it ended with it. ` : ''}{CAN_BUY ? 'Pick a pack from the plans page to continue.' : 'Its tests have ended.'}
       </NoticeCard>
     );
   }
@@ -241,7 +248,7 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, 
       <button type="button" className="ui-btn" onClick={onStart}>
         <Plus size={20} aria-hidden="true" /> {first ? 'Start a test' : 'Start another test'}
       </button>
-      <div className="hm-first-foot">{testsLeft} free test{testsLeft === 1 ? '' : 's'} left</div>
+      <div className="hm-first-foot">{testsLeft} {onPack ? '' : 'free '}test{testsLeft === 1 ? '' : 's'} left</div>
       {freeEnds && formatStamp(freeEnds.ms) && <div className="hm-first-foot">Free tests expire on {formatStamp(freeEnds.ms)}</div>}
     </section>
   );
@@ -446,7 +453,7 @@ export default function Dashboard() {
   const attempts = data?.recent_attempts || [];
   const pending = (data?.scheduled_exams || []).filter(s => s.status === 'pending' || s.status === 'active');
   const target = Array.isArray(me?.target_exams) ? me.target_exams[0] : null;
-  const testsLeft = me?.tests_remaining ?? 0;
+  const testsLeft = effectiveTests(me);
   const unread = data?.unread_notifications || 0;
   const week = weekStats(attempts);
   const rows = perExam(attempts).slice(0, 5);
@@ -560,7 +567,7 @@ export default function Dashboard() {
                 overwrites the saved copy of the first, which loses the Resume card and
                 every local answer, with the credit already spent. */}
             {!hasSession && (
-              <StartCard first={!last} exam={target} testsLeft={testsLeft} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions}   /* undefined until the live response: the card then names no count */ open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
+              <StartCard first={!last} exam={target} testsLeft={testsLeft} packEnded={packExpired(me)} expiredCount={Number(me?.tests_expired) || 0} onPack={paidActive(me)} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions}   /* undefined until the live response: the card then names no count */ open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
             )}
 
             {/* Hidden while a test is in progress. A start-now test stays 'active' until it

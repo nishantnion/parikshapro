@@ -6,7 +6,7 @@ import { examAPI } from '../api';
 import toast from 'react-hot-toast';
 import { MULTI_LANGUAGE, BILLING_VISIBLE } from '../config';
 import { examBadgeStyle, examInitials, num2 } from './shared';
-import { paidActive, EASY_ONLY_NOTE } from '../legal/facts';
+import { paidActive, packExpired, testsLeft as effectiveTests, EASY_ONLY_NOTE } from '../legal/facts';
 import { useCatalogue, retryCatalogue, loadCatalogue, markingLine } from '../lib/catalogue';
 import ExamSheet from '../components/ExamSheet';
 import { classStatus, readiness } from '../lib/olympiadClasses';
@@ -162,7 +162,7 @@ function ScheduleForm() {
   const statusOf = (c) => classStatus(exam, variant, c, (c === classLevel && specState === 'ok' ? spec?.availability?.status : specs[`${exam?.id}|${c}|${variant}`]?.data?.availability?.status) || null);
   const { noneReady, availableNow } = readiness(classes, statusOf);
 
-  const testsLeft = user?.tests_remaining ?? 0;
+  const testsLeft = effectiveTests(user);
   const blocked = !online || loading || !exam || testsLeft <= 0 || (isOly && !ready);
 
   const toggleLater = () => {
@@ -265,7 +265,7 @@ function ScheduleForm() {
           <div className="cs-banner warn" role="status">
             <TriangleAlert size={18} />
             <div className="cs-banner-body">
-              No tests left on your plan.
+              {packExpired(user) ? 'Your pack has expired, so its remaining tests ended.' : 'No tests left on your plan.'}
               {BILLING_VISIBLE && <button type="button" className="cs-banner-retry" onClick={() => navigate('/billing')}>See plans</button>}
             </div>
           </div>

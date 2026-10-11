@@ -158,7 +158,7 @@ parikshapro/
 | 3 Month Pack | ₹299 | 45 | 90 days |
 | Annual | ₹699 | 120 | 1 year |
 
-Prices are before GST. Purchased tests never expire; the validity is how long the plan's extras stay on (Medium, Hard and Adaptive papers; the AI Tutor on Monthly Plus and above). Free accounts take Easy papers; the AI Tutor is open to them for their first 30 days.
+Prices are before GST. The tests in a pack are valid for the pack's validity period (30 days for Starter, Monthly and Plus, 90 for the 3 Month pack, 365 for Annual), counted from purchase; tests left when it ends expire. The same period is how long the plan's extras stay on (Medium, Hard and Adaptive papers; the AI Tutor on Monthly Plus and above). Buying another pack before the end adds the tests and keeps the later end date. Free accounts take Easy papers; the AI Tutor is open to them for their first 30 days.
 
 ### Admin Panel (/admin)
 - 📊 Dashboard stats
