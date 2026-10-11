@@ -12,7 +12,7 @@ export const REPLY_TIME = '2 working days';
 // If any changes there, change it here.
 export const FREE_TESTS = 5;
 export const FREE_TEST_DAYS = 30;
-export const FREE_EXPIRY_NOTE = 'Buy any package and the free tests you still have then last for the validity period of the package instead.';
+export const FREE_EXPIRY_NOTE = 'Unused free tests end with the free period. Buy a package before then and the free tests you still have last for the validity period of the package instead.';
 // The tests a package comes with are valid only for its validity period, counted from the day it is bought (backend: utils/packTests.js packExpired,
 // users.plan_expiry). The days differ per package and come from GET /payments/plans, so none is typed here. One sentence for every page that says so.
 export const PACK_TESTS_NOTE = `Tests in a package are valid for the package's validity period, counted from the day you buy it. Tests left when the period ends expire. If you buy another package before then, its tests are added and the later end date applies.`;
@@ -23,8 +23,8 @@ export const FREE_VALIDITY_SHORT = PAYMENTS_LIVE ? `${FREE_TEST_DAYS} days from 
 // every account until then (nothing can be bought yet, so nothing is taken away).
 export const FREE_TUTOR_PHRASE = PAYMENTS_LIVE ? `during its first ${FREE_TEST_DAYS} days` : 'for now';
 export const FREE_EXPIRY_SENTENCE = PAYMENTS_LIVE
-  ? `Free tests, and any referral bonus tests, expire ${FREE_TEST_DAYS} days after you sign up. When you buy any package, the free tests you still have last for the package's validity period instead.`
-  : `Free tests have no end date for now. Once purchases open, free tests (referral bonus tests included) will last ${FREE_TEST_DAYS} days, and if you buy a package, the free tests you still have will last for the package's validity period instead.`;
+  ? `Free tests, and any referral bonus tests, expire ${FREE_TEST_DAYS} days after you sign up, and unused free tests end with that period. If you buy a package before then, the free tests you still have last for the package's validity period instead.`
+  : `Free tests have no end date for now. Once purchases open, free tests (referral bonus tests included) will last ${FREE_TEST_DAYS} days, and unused free tests will end with that period. If you buy a package before then, the free tests you still have will last for the package's validity period instead.`;
 
 // Short names for the plan badge (Profile, Sidebar), keyed by users.plan_type. `elite` is not sold any more but an old row can carry it;
 // `semester` is the 3 Month Pack (the id is kept so old rows stay valid).
@@ -33,6 +33,11 @@ export const PLAN_NAMES = { free: 'Free', starter: 'Starter', monthly: 'Monthly'
 // Which plans the pricing screens show, and in what order. GET /payments/plans is the source of
 // every number and every feature flag (tutor); this list only decides which ids are displayed (an id
 // the UI has no copy for is skipped) so Pricing and Billing can never disagree about the line-up.
+// Bigger number = bigger pack (mirrors backend utils/packTests.js PLAN_RANK; free = 0). `elite` is no longer sold but an old row can carry it, so it ranks above every pack.
+export const PLAN_RANK = { free: 0, starter: 1, monthly: 2, plus: 3, semester: 4, annual: 5, elite: 6 };
+// What a plan card's button does. While a pack is running every pack can be bought (the same one renews it, another adds its tests: backend activatePlan);
+// an ended pack is a free account again. Without CAN_BUY (purchases closed, or the Play Store build) nothing is buyable: the running plan shows 'current'.
+export const planCta = (activePlan, planId, canBuy) => (!canBuy ? (activePlan === planId ? 'current' : 'soon') : activePlan === planId && activePlan !== 'free' ? 'renew' : activePlan !== 'free' ? 'add' : 'buy');
 export const PLAN_ORDER = ['starter', 'monthly', 'plus', 'semester', 'annual'];
 const validPlan = (p) => p && typeof p.name === 'string' && Number.isFinite(p.price) && Number.isFinite(p.tests) && Number.isFinite(p.validity_days);
 export const orderedPlans = (plans) => PLAN_ORDER.filter(id => validPlan(plans && plans[id])).map(id => [id, plans[id]]);

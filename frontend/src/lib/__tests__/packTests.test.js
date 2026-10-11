@@ -38,3 +38,24 @@ test('no copy still promises tests that never expire', () => {
   assert.match(PACK_TESTS_NOTE, /Tests left when the period ends expire/);
   assert.match(planFeatures(plan)[0].text, /^20 AI-generated mock tests, valid for 30 days$/);
 });
+
+import { planCta, PLAN_RANK, PLAN_ORDER } from '../../legal/facts.js';
+
+test('plan buttons: while a pack runs every pack is buyable (same = renew, other = add); free = buy; closed purchases = nothing buyable', () => {
+  for (const id of PLAN_ORDER) {
+    assert.equal(planCta('free', id, true), 'buy');
+    assert.equal(planCta('annual', id, true), id === 'annual' ? 'renew' : 'add', id);
+    assert.equal(planCta('starter', id, true), id === 'starter' ? 'renew' : 'add', id);
+    assert.equal(planCta('monthly', id, false), id === 'monthly' ? 'current' : 'soon', id);
+    assert.equal(planCta('free', id, false), 'soon');
+  }
+});
+
+test('PLAN_RANK follows the order the pricing screens use and puts free below and elite above every pack', () => {
+  const ranks = PLAN_ORDER.map(id => PLAN_RANK[id]);
+  assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b)); assert.ok(PLAN_RANK.free < ranks[0]); assert.ok(PLAN_RANK.elite > ranks[ranks.length - 1]);
+});
+
+test('free-test copy: unused free tests end with the free period, and nothing says buying revives them', () => {
+  for (const t of [FREE_EXPIRY_NOTE, FREE_EXPIRY_SENTENCE]) { assert.match(t, /[Uu]nused free tests (will )?end with (the free|that) period/, t); assert.doesNotMatch(t, /stops? expiring|no longer expires|permanent/i, t); }
+});

@@ -6,7 +6,7 @@ import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
 import { PAYMENTS_LIVE, CAN_BUY } from '../config';
-import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, testsLeft, PACK_TESTS_NOTE, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
+import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, testsLeft, packExpired, PLAN_RANK, planCta, PACK_TESTS_NOTE, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
 import { planFeatures } from '../legal/planFeatures';
 import FeatureList from '../legal/FeatureList';
 import { useCatalogue } from '../lib/catalogue';
@@ -109,9 +109,8 @@ export default function Billing() {
   // A plan counts only while its expiry is in the future (the backend does the same: an expired
   // plan falls back to free: Easy papers only, no tutor unless the free window is open). Past that the student ranks as free,
   // so every plan is open to buy again.
-  const PLAN_RANK = { free: 0, starter: 1, monthly: 2, plus: 3, semester: 4, annual: 5, elite: 6 }; // elite is no longer sold; kept so a user who still has it ranks above every pack
   const paidType = user?.plan_type && user.plan_type !== 'free' ? user.plan_type : null;
-  const planExpired = !!(paidType && user.plan_expiry && new Date(user.plan_expiry) <= new Date());
+  const planExpired = packExpired(user);
   const activePlan = paidType && !planExpired ? paidType : 'free';
   const currentRank = PLAN_RANK[activePlan] ?? 0;
   const gstPct = Math.round(gstRate * 100);
@@ -120,12 +119,8 @@ export default function Billing() {
   const fx = freeExpiry(user);
   const tutorPlan = firstTutorPlan(plans);
 
-  const getPlanAction = (p) => {
-    const rank = PLAN_RANK[p.id] ?? 0;
-    if (activePlan === p.id) return 'current';
-    if (rank < currentRank) return 'downgrade';
-    return 'upgrade';
-  };
+  // While a pack is running, every pack can be bought: the same one renews it, any other adds its tests (the later end date applies, backend activatePlan).
+  const getPlanAction = (p) => (activePlan === p.id ? 'current' : 'upgrade');
 
   return (
     <div className="page-container">
@@ -159,6 +154,7 @@ export default function Billing() {
           const action = getPlanAction(p);
           const color = PLAN_COLORS[p.id] || 'var(--accent)';
           const isCurrent = action === 'current';
+          const cta = planCta(activePlan, p.id, CAN_BUY);
           return (
           <div key={p.id} className="card" style={{
             borderColor: isCurrent ? color : 'var(--border)',
@@ -186,11 +182,9 @@ export default function Billing() {
             <div style={{ flex: 1, marginBottom: 16 }}><FeatureList items={p.features} /></div>
 
             {/* CTA */}
-            {isCurrent ? (
+            {cta === 'current' ? (
               <button className="btn btn-secondary btn-sm btn-full" disabled>✅ Current Plan</button>
-            ) : action === 'downgrade' ? (
-              <button className="btn btn-secondary btn-sm btn-full" disabled style={{ opacity: 0.4, cursor: 'not-allowed' }}>Not Available</button>
-            ) : !CAN_BUY ? (
+            ) : cta === 'soon' ? (
               <button className="btn btn-secondary btn-sm btn-full" disabled>Purchases open soon</button>
             ) : (
               <button
@@ -199,7 +193,7 @@ export default function Billing() {
                 onClick={() => buy(p.id, plans[p.id])}
                 disabled={buying === p.id}
               >
-                {buying === p.id ? '⏳ Processing...' : `Buy Now — ₹${finalPrice}`}
+                {buying === p.id ? '⏳ Processing...' : `${{ renew: 'Renew', add: 'Add this pack', buy: 'Buy Now' }[cta]} — ₹${finalPrice}`}
               </button>
             )}
           </div>
