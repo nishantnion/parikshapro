@@ -38,15 +38,18 @@ const APP_FIRST = !!APK_URL && IS_ANDROID_WEB;
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Slides the page to `top` over ~0.5 s. Our own animation rather than the browser's `behavior: 'smooth'`, which some
-// browsers and WebViews skip; a touch or wheel gesture stops it so it never fights the reader.
+// browsers and WebViews skip; a wheel, touch, click or key press stops it so it never fights the reader.
+let cancelSlide = null;
 function slideTo(top) {
+  cancelSlide?.();   // a second click replaces the slide that is still running
   const from = window.scrollY, dist = top - from;
   if (reducedMotion() || Math.abs(dist) < 4) { window.scrollTo({ top, behavior: 'instant' }); return; }
   const dur = Math.min(700, 350 + Math.abs(dist) / 6), t0 = performance.now();
+  const EVENTS = ['wheel', 'pointerdown', 'keydown'];
   let stopped = false;
-  const stop = () => { stopped = true; window.removeEventListener('wheel', stop); window.removeEventListener('touchstart', stop); };
-  window.addEventListener('wheel', stop, { passive: true });
-  window.addEventListener('touchstart', stop, { passive: true });
+  const stop = () => { stopped = true; EVENTS.forEach(ev => window.removeEventListener(ev, stop)); if (cancelSlide === stop) cancelSlide = null; };
+  cancelSlide = stop;
+  EVENTS.forEach(ev => window.addEventListener(ev, stop, { passive: true }));
   const step = (now) => {
     if (stopped) return;
     const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -204,7 +207,8 @@ export default function Landing() {
     e.preventDefault();
     // The gap under the sticky header is the section's own scroll-margin-top (measured, not the header, so the phone menu cannot skew it).
     slideTo(Math.max(0, el.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0)));
-    try { window.history.replaceState(null, '', `#${id}`); } catch { /* the slide still happened */ }
+    el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true });   // the next Tab continues from the section, as a native #link would
+    try { window.history.replaceState(window.history.state, '', `#${id}`); } catch { /* the slide still happened */ }
   };
   const plans = usePlanTable();
   const cat = useCatalogue();
@@ -387,7 +391,7 @@ export default function Landing() {
             <div>
               {APK_URL ? <>
                 <h2 id="app-h">Practise in the Android app</h2>
-                <p>Built for the phone: your tests open full-screen, with the timer and question palette in easy reach. Same account and same tests as the website.</p>
+                <p>Built for the phone: no browser bars, your tests fill the screen. Same account and same tests as the website.</p>
                 <a href={APK_URL} className="ld-btn" rel="noopener"><Download size={18} aria-hidden="true" /> Get the Android app</a>
                 <p className="ld-hint">Direct download of the app file. Android may ask you to allow installs from your browser. No phone to hand? <Link to="/register">Use the website</Link>.</p>
               </> : <>
