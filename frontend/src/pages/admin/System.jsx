@@ -64,7 +64,7 @@ function PushCard() {
 
 // Label per emailTemplates key (backend/routes/misc.js TEST_MAILS). The mail goes to the admin's own address only; the server takes no recipient.
 const TEST_MAILS = [['otp', 'Verify email (OTP)'], ['welcome', 'Welcome'], ['results', 'Result ready'], ['examReminder', 'Exam reminder'], ['invoice', 'Payment receipt / invoice'], ['resetPassword', 'Reset password'], ['accountDeleted', 'Account deleted']];
-const TEST_MAIL_WHY = { not_configured: 'mail is not configured on the server (EMAIL_USER / EMAIL_PASS)', send_failed: 'the mail server refused it, use Check mail to see why', rate_limited: 'limit reached, try again in an hour' };
+const TEST_MAIL_WHY = { not_configured: 'mail is not configured on the server (EMAIL_USER / EMAIL_PASS)', send_failed: 'the mail server refused it or did not answer within 10 s, use Check mail to see why', rate_limited: 'limit reached, try again in an hour' };
 
 function MailCard() {
   const [st, setSt] = useState(null); const [busy, setBusy] = useState(false);
