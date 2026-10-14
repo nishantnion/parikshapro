@@ -10,12 +10,12 @@ const LIMIT = 20;
 const ACTIONS = {
   'user.role': 'Changed a user role', 'user.plan': 'Changed a user plan', 'user.update': 'Edited a user',
   'contest.create': 'Created a contest', 'contest.update': 'Edited a contest',
-  'broadcast.send': 'Sent a broadcast', 'forum.moderate': 'Moderated a forum post',
+  'broadcast.send': 'Sent a broadcast', 'mail.test': 'Sent a test mail', 'forum.moderate': 'Moderated a forum post',
   'mentor.create': 'Added a mentor', 'mentor.update': 'Edited a mentor', 'mentor_request.update': 'Updated a mentor request',
   'bank.build': 'Built bank questions', 'bank.review': 'Reviewed a bank question', 'bank.edit': 'Edited a bank question', 'flag.resolve': 'Resolved a question flag',
 };
 const TARGETS = {
-  user: 'User', contest: 'Contest', forum_post: 'Forum post', broadcast: 'Broadcast', mentor: 'Mentor', mentor_request: 'Mentor request',
+  user: 'User', contest: 'Contest', forum_post: 'Forum post', broadcast: 'Broadcast', test_mail: 'Test mail', mentor: 'Mentor', mentor_request: 'Mentor request',
   bank_question: 'Bank question', bank_build: 'Bank build', flag: 'Question flag',
 };
 const FIELDS = {

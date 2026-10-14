@@ -200,6 +200,7 @@ export const adminAPI = {
   pushStatus: () => api.get('/admin/push/status'),
   pushTest: () => api.post('/admin/push/test'),
   mailStatus: () => api.get('/admin/mail/status'),
+  testMail: (template) => api.post('/admin/test-mail', { template }),
   analytics: () => api.get('/admin/analytics'),
   forumPosts: () => api.get('/admin/forum/posts'),
   updateForumPost: (id, d) => api.put(`/admin/forum/posts/${id}`, d),
