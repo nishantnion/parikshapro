@@ -20,7 +20,7 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' https://*.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.razorpay.com https://*.code.run https://api.parikshapro.in https://api-test.parikshapro.in https://api.rankdeskai.in https://api-test.rankdeskai.in; frame-src https://*.razorpay.com; worker-src 'self' blob:"
+          "value": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' https://*.razorpay.com https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.razorpay.com https://*.code.run https://api.parikshapro.in https://api-test.parikshapro.in https://api.rankdeskai.in https://api-test.rankdeskai.in https://accounts.google.com/gsi/; frame-src https://*.razorpay.com https://accounts.google.com/gsi/; worker-src 'self' blob:"
         }
       ]
     }

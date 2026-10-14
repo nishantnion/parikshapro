@@ -64,12 +64,12 @@ app.use(helmet({
           baseUri: ["'self'"],
           formAction: ["'self'"],
           frameAncestors: ["'none'"],
-          scriptSrc: ["'self'", 'https://*.razorpay.com'],
-          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          scriptSrc: ["'self'", 'https://*.razorpay.com', 'https://accounts.google.com/gsi/client'], // + Google Identity Services (Continue with Google)
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com/gsi/style'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in', 'https://api.rankdeskai.in', 'https://api-test.rankdeskai.in'],
-          frameSrc: ['https://*.razorpay.com'],
+          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in', 'https://api.rankdeskai.in', 'https://api-test.rankdeskai.in', 'https://accounts.google.com/gsi/'],
+          frameSrc: ['https://*.razorpay.com', 'https://accounts.google.com/gsi/'],
           workerSrc: ["'self'", 'blob:'],
         },
       }
