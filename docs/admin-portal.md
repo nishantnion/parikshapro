@@ -152,6 +152,7 @@ Empty: "No user matches." Error: server text.
 |---|---|---|---|
 | GET | `/api/health/deep` | public | exists |
 | GET | `/admin/mail/status`, `/admin/push/status`; POST `/admin/push/test` | admin, `diagnosticLimiter` | exist; behind a "Check" button, never on load |
+| POST | `/admin/test-mail` | admin, `testMailLimiter` (10/hour/admin) | `template` isString isIn the `emailTemplates` keys. **No recipient**: always `req.user.email`, subject `[TEST] ...`, invented sample data. `{ sent, reason? }`, 502 `send_failed` on an SMTP error. Audit `mail.test` |
 | GET | `/admin/system/usage?days=7` | admin | **new**. `days` 1-30. Reads `usage_counters` scope `global` for `ai_requests`, `fallback_paise`, `bank_builds` + SUM of per-user `papers` per day; returns caps from env as numbers. ≤ 4×30 rows |
 | GET | `/admin/settings` | admin | **new**, read-only: `contests_enabled`, `mentorship_enabled`, `olympiad_enabled` (missing row = off) |
 
