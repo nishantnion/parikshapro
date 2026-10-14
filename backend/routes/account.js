@@ -36,7 +36,7 @@ const { body, validationResult } = require('express-validator');
 const M = require('../models');
 const { authAllowDeleted, isDeleted, deletedEmailFor } = require('../middleware/auth');
 const { deleteAccountUserLimiter, deleteAccountIpLimiter } = require('../middleware/limiters');
-const { sendMail } = require('../utils/email');
+const { sendMail, emailTemplates } = require('../utils/email');
 const { clearRankingCache } = require('./rankings');
 const { settleFlags } = require('./olympiad');
 
@@ -160,11 +160,7 @@ router.delete('/account', deleteAccountIpLimiter, deleteAccountUserLimiter, auth
     if (!already) for (const id of new Set(flaggedBank)) await settleFlags(id).catch(() => console.error(`[account] flag recount failed for question ${id}`));
     if (!already) {
       console.log(`[account] deleted user ${uid}`);
-      sendMail({
-        to: oldEmail,
-        subject: 'RankDesk — your account has been deleted',
-        html: '<div style="font-family:sans-serif;padding:24px;"><h2>Your RankDesk account has been deleted</h2><p>Your profile, tests, answers, notes and forum posts have been removed. In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment.</p><p>If you did not do this, reply to this email.</p></div>',
-      }).catch(() => console.error(`[account] deletion email failed for user ${uid}`));
+      sendMail({ to: oldEmail, ...emailTemplates.accountDeleted() }).catch(() => console.error(`[account] deletion email failed for user ${uid}`));
     }
     res.json({ deleted: true, ...(already ? { already: true } : {}), ...RETAINED });
   } catch (err) {
