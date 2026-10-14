@@ -62,16 +62,16 @@ function PushCard() {
   );
 }
 
-// Label per emailTemplates key (backend/routes/misc.js TEST_MAILS). The mail goes to the admin's own address only; the server takes no recipient.
+// Label per emailTemplates key (backend/routes/misc.js TEST_MAILS). The mail goes to TEST_MAIL_TO if set, else the actor's own email; never from the request.
 const TEST_MAILS = [['otp', 'Verify email (OTP)'], ['welcome', 'Welcome'], ['results', 'Result ready'], ['examReminder', 'Exam reminder'], ['invoice', 'Payment receipt / invoice'], ['resetPassword', 'Reset password'], ['accountDeleted', 'Account deleted']];
-const TEST_MAIL_WHY = { not_configured: 'mail is not configured on the server (EMAIL_USER / EMAIL_PASS)', send_failed: 'the mail server refused it or did not answer within 10 s, use Check mail to see why', rate_limited: 'limit reached, try again in an hour' };
+const TEST_MAIL_WHY = { not_configured: 'mail is not configured on the server (EMAIL_USER / EMAIL_PASS)', send_failed: 'the mail server refused it or did not answer within 10 s, use Check mail to see why', rate_limited: 'limit reached, try again in an hour', bad_test_mail_to: 'TEST_MAIL_TO is set on the server but is not a single valid email address, so nothing was sent' };
 
 function MailCard() {
   const [st, setSt] = useState(null); const [busy, setBusy] = useState(false);
   const [tpl, setTpl] = useState(TEST_MAILS[0][0]); const [sending, setSending] = useState(false); const [msg, setMsg] = useState('');
   const sendTest = async () => {
     setSending(true); setMsg('');
-    try { const r = (await adminAPI.testMail(tpl)).data; setMsg(r.sent ? 'Sent to your admin email' : `Not sent: ${TEST_MAIL_WHY[r.reason] || r.reason || 'unknown reason'}`); }
+    try { const r = (await adminAPI.testMail(tpl)).data; setMsg(r.sent ? `Sent to ${r.to || 'your admin email'}` : `Not sent: ${TEST_MAIL_WHY[r.reason] || r.reason || 'unknown reason'}`); }
     catch (e) { const d = e.response?.data; setMsg(`Not sent: ${TEST_MAIL_WHY[d?.reason] || errMsg(e)}`); }
     setSending(false);
   };

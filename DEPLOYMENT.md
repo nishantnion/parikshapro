@@ -240,6 +240,7 @@ Domain add karne ke baad (prod):
 | `GST_RATE` | `0` | `0` — decimal (`0.18` = 18%), 0 to 0.28, anything else falls back to 0. Keep `0` until the business is GST-registered: at 0 customers pay the listed price (₹19/59/89/299/699) and receipts carry no GST line. Set it only after registration; orders already created keep their amount. **Before setting it above 0, switch tax to paise rounding (see `backend/utils/tax.js`)** — totals are whole-rupee rounded today (₹59 at 18% charges ₹70, an ₹11 tax line), so the receipt prints the GST amount without a percentage. A bad value logs an ERROR at boot and charges no GST |
 | `EMAIL_*` | Gmail app password | Gmail app password |
 | `SUPPORT_EMAIL` | `support@rankdeskai.in` (default, optional) | `support@rankdeskai.in` — har email ke footer mein "help ke liye likho" address. Ek real, padhi jaane wali mailbox honi chahiye |
+| `TEST_MAIL_TO` | (optional) a mailbox you read | same — Admin > System > "Send test mail" yahan bhejta hai. Ek hi address (comma/space nahi); khaali = admin ka apna email. Galat value par kuch nahi bhejta (`bad_test_mail_to`) |
 | `FCM_PROJECT_ID` | Firebase project id (not secret) | same |
 | `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
 | `FCM_PRIVATE_KEY` | service-account private key — **secret**, from the Firebase service-account JSON (Project settings → Service accounts → Generate new private key), **not** `google-services.json`; newlines as literal `\n`, unescaped on read | same — any of these three unset means push silently no-ops, nothing else breaks |
