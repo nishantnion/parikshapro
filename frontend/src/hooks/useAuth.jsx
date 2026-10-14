@@ -47,6 +47,17 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  // Same session set-up as login(): /auth/google answers with the very same body.
+  const googleLogin = async (credential, referral_code) => {
+    const { data } = await authAPI.google(credential, referral_code);
+    localStorage.setItem('pp_access_token', data.tokens.access);
+    localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+    setSignedOut(false);
+    setUser(normalize(data.user));
+    initPush().catch(() => {});
+    return data;
+  };
+
   const register = async (formData) => {
     const { data } = await authAPI.register(formData);
     localStorage.setItem('pp_access_token', data.tokens.access);
@@ -79,7 +90,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, setUser, login, register, logout, refreshUser, loading, signedOut }}>
+    <AuthContext.Provider value={{ user, setUser, login, googleLogin, register, logout, refreshUser, loading, signedOut }}>
       {children}
     </AuthContext.Provider>
   );

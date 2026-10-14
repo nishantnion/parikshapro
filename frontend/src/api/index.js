@@ -81,6 +81,7 @@ api.interceptors.response.use(
 export const authAPI = {
   register: d => api.post('/auth/register', d),
   login: d => api.post('/auth/login', d),
+  google: (credential, referral_code) => api.post('/auth/google', referral_code ? { credential, referral_code } : { credential }),
   verifyEmail: d => api.post('/auth/verify-email', d),
   resendOTP: d => api.post('/auth/resend-otp', d),
   logout: () => api.post('/auth/logout'),
