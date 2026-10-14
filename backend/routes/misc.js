@@ -12,7 +12,8 @@ const { sanitizeTutorMessages } = require('../utils/tutorContext');
 const { examName: catalogueName } = require('../config/examCatalogue');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
-const { mailStatus, sendMail, emailTemplates } = require('../utils/email');
+const { mailStatus, sendMail, emailTemplates, redactSecrets } = require('../utils/email');
+const { withTimeout } = require('../utils/withTimeout');
 const { gstRate, amountWithTax } = require('../utils/tax');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
 const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter } = require('../middleware/limiters');
@@ -793,7 +794,7 @@ adminRouter.get('/mail/status', diagnosticLimiter, adminAuth, async (req, res) =
   catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-// Sample data for POST /admin/test-mail. Everything except the admin's own first name is invented and obviously a sample. The OTP and the
+// Sample data for POST /admin/test-mail. Everything except the admin's own name is invented and obviously a sample. The OTP and the
 // reset token are dummies that no flow will accept: nothing is written to any user row, and no real code or token is ever built here.
 // Built per call, so the invoice follows the current GST_RATE and the reminder time is always "soon".
 const TEST_MAILS = {
@@ -812,15 +813,17 @@ adminRouter.post('/test-mail', adminAuth, testMailLimiter, [
 ], async (req, res) => {
   if (aInvalid(req, res)) return;
   const { template } = req.body;
+  let out;
   try {
-    const mail = TEST_MAILS[template](String(req.user.name || '').trim().split(/\s+/)[0]);
-    await audit(req, { action: 'mail.test', target_type: 'test_mail', before: {}, after: { template } });
-    const r = await sendMail({ to: req.user.email, ...mail, subject: `[TEST] ${mail.subject}` });
-    res.json(r && r.sent ? { sent: true } : { sent: false, reason: (r && r.reason) || 'not_sent' });
-  } catch (err) { console.error('[test-mail]', template, String(err && err.message).slice(0, 200)); res.status(502).json({ sent: false, reason: 'send_failed' }); }
+    const mail = TEST_MAILS[template](req.user.name);
+    const r = await withTimeout(sendMail({ to: req.user.email, ...mail, subject: `[TEST] ${mail.subject}` }), 10000, 'timed out after 10s');   // an SMTP host that never answers must not hang the admin
+    out = r && r.sent ? { sent: true } : { sent: false, reason: (r && r.reason) || 'not_sent' };
+  } catch (err) { console.error('[test-mail]', template, redactSecrets(String(err && err.message)).slice(0, 200)); out = { sent: false, reason: 'send_failed' }; }
+  await audit(req, { action: 'mail.test', target_type: 'test_mail', before: {}, after: { template, outcome: out.sent ? 'sent' : out.reason } });   // after the send, so the row records what happened; best effort, never throws
+  res.status(out.reason === 'send_failed' ? 502 : 200).json(out);
 });
 
-adminRouter.get('/push/status',diagnosticLimiter, adminAuth, async (req, res) => {
+adminRouter.get('/push/status', diagnosticLimiter, adminAuth, async (req, res) => {
   try {
     const [diag, total, mine] = await Promise.all([
       pushDiagnostics(),

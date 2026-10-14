@@ -33,6 +33,9 @@ const sendMail = async ({ to, subject, html, text }) => {
   return { sent: true };
 };
 
+// Blanks the mail account and its password out of an SMTP error text, which can quote them. Also used before logging a failed test mail.
+const redactSecrets = (msg) => [process.env.EMAIL_USER, process.env.EMAIL_PASS].filter(Boolean).sort((a, b) => b.length - a.length).reduce((m, v) => m.split(v).join('***'), String(msg));
+
 // Admin diagnostic: can this server actually log in to its mail account? SMTP auth
 // failures (a revoked Gmail app password, 2FA turned off) are silent in every other
 // path — the send is fire-and-forget — so without this the only symptom is "no code
@@ -58,7 +61,7 @@ const mailStatus = async () => {
     out.smtp_login = 'failed';
     const msg = String(err.message || err);
     // Never echo the account or the password back, even if a server reply quotes them.
-    out.error = [process.env.EMAIL_USER, process.env.EMAIL_PASS].filter(Boolean).sort((a, b) => b.length - a.length).reduce((m, v) => m.split(v).join('***'), msg).slice(0, 300);
+    out.error = redactSecrets(msg).slice(0, 300);
   }
   return out;
 };
@@ -237,4 +240,4 @@ const emailTemplates = {
   }); },
 };
 
-module.exports = { sendMail, mailStatus, emailTemplates, render }; // render: exported for tests
+module.exports = { sendMail, mailStatus, redactSecrets, emailTemplates, render }; // render: exported for tests

@@ -16,8 +16,8 @@ require('./llm-stub.js');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 // Routes destructure sendMail at require time, so it is replaced before the router loads.
-const mailed = []; let outcome = { sent: true };
-require('../utils/email').sendMail = async (m) => { mailed.push(m); if (outcome instanceof Error) throw outcome; return outcome; };
+const mailed = []; let outcome = { sent: true }, hang = false;
+require('../utils/email').sendMail = async (m) => { mailed.push(m); if (hang) return new Promise(() => {}); if (outcome instanceof Error) throw outcome; return outcome; };
 const M = require('../models');
 const { adminRouter } = require('../routes/misc');
 
@@ -74,11 +74,16 @@ test('a recipient in the body is ignored: the mail still goes only to the admin'
 });
 
 test('missing, non-string, array and unknown template -> 400 and nothing is sent', async () => {
-  reset(); const a = await mk('admin');
-  for (const body of [{}, { template: 5 }, { template: ['otp'] }, { template: { $ne: 1 } }, { template: 'nope' }, { template: '' }, { template: '__proto__' }, { template: 'constructor' }, { template: 'toString' }]) {
-    const r = await call(a.token, body);
-    assert.strictEqual(r.status, 400, JSON.stringify(body));
-    assert.ok(r.json.error);
+  reset();
+  // One fresh admin per batch: the limiter counts rejected requests too, so a long list on one admin would hit the 10/hour cap.
+  const batches = [[{}, { template: 5 }, { template: ['otp'] }, { template: { $ne: 1 } }, { template: 'nope' }], [{ template: '' }, { template: '__proto__' }, { template: 'constructor' }, { template: 'toString' }]];
+  for (const batch of batches) {
+    const a = await mk('admin');
+    for (const body of batch) {
+      const r = await call(a.token, body);
+      assert.strictEqual(r.status, 400, JSON.stringify(body));
+      assert.ok(r.json.error);
+    }
   }
   assert.strictEqual(mailed.length, 0);
 });
@@ -117,7 +122,7 @@ test('each send leaves an audit row naming the template and nothing about the re
   const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id } });
   assert.strictEqual(rows.length, 1);
   assert.strictEqual(rows[0].action, 'mail.test'); assert.strictEqual(rows[0].target_type, 'test_mail');
-  assert.deepStrictEqual(rows[0].changes, { template: [null, 'invoice'] });
+  assert.deepStrictEqual(rows[0].changes, { template: [null, 'invoice'], outcome: [null, 'sent'] });
   assert.ok(!JSON.stringify(rows[0].toJSON()).includes(a.email));
 });
 
@@ -128,4 +133,63 @@ test('rate limit: 10 per hour per admin, the 11th is 429 and sends nothing; anot
   assert.strictEqual(r.status, 429); assert.strictEqual(r.json.reason, 'rate_limited');
   assert.strictEqual(mailed.length, 10);
   assert.strictEqual((await call(b.token, { template: 'otp' })).status, 200);
+});
+
+test('the audit row is written after the send and records what happened, not just the request', async () => {
+  reset(); const a = await mk('admin');
+  outcome = { sent: false, reason: 'not_configured' }; await call(a.token, { template: 'otp' });
+  outcome = new Error('boom'); await call(a.token, { template: 'welcome' });
+  const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id }, order: [['created_at', 'ASC']] });
+  assert.deepStrictEqual(rows.map(r => r.changes), [{ template: [null, 'otp'], outcome: [null, 'not_configured'] }, { template: [null, 'welcome'], outcome: [null, 'send_failed'] }]);
+});
+
+test('the admin full name is passed to the template, like the real mails', async () => {
+  reset(); const a = await mk('admin', { name: 'Priya Kumari Sharma' });
+  await call(a.token, { template: 'results' });
+  assert.ok(mailed[0].text.includes('Hi Priya Kumari Sharma,'), mailed[0].text.slice(0, 80));
+});
+
+test('invoice sample follows GST_RATE: 0.18 -> Invoice with a GST (18%) line, unset -> Receipt with no GST line', async () => {
+  const a = await mk('admin'); const prev = process.env.GST_RATE;
+  try {
+    reset(); delete process.env.GST_RATE;
+    await call(a.token, { template: 'invoice' });
+    const plain = mailed[0];
+    assert.ok(plain.html.includes('Receipt no.') && plain.text.includes('Receipt no.'));
+    assert.ok(!/GST|Invoice no\./.test(plain.html + plain.text), 'no GST line on an untaxed receipt');
+    reset(); process.env.GST_RATE = '0.18';
+    await call(a.token, { template: 'invoice' });
+    const taxed = mailed[0];
+    assert.ok(taxed.html.includes('Invoice no.') && taxed.text.includes('Invoice no.'));
+    assert.ok(taxed.html.includes('GST (18%)') && taxed.text.includes('GST (18%)'));
+    assert.ok(taxed.text.includes('Total paid: ₹118'), taxed.text);
+  } finally { if (prev === undefined) delete process.env.GST_RATE; else process.env.GST_RATE = prev; }
+});
+
+test('an SMTP error that quotes the mail account and password is redacted before it is logged', async () => {
+  reset(); const a = await mk('admin'); const prev = [process.env.EMAIL_USER, process.env.EMAIL_PASS], log = console.error, lines = [];
+  process.env.EMAIL_USER = 'founder-mail@example.test'; process.env.EMAIL_PASS = 'hunter2-app-password';
+  console.error = (...x) => lines.push(x.join(' '));
+  try {
+    outcome = new Error('535 Username and Password not accepted for founder-mail@example.test with hunter2-app-password');
+    const r = await call(a.token, { template: 'otp' });
+    assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed' });
+  } finally { console.error = log; for (const [k, v] of [['EMAIL_USER', prev[0]], ['EMAIL_PASS', prev[1]]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+  const logged = lines.join('|');
+  assert.ok(logged.includes('[test-mail] otp') && logged.includes('***'), logged);
+  assert.ok(!logged.includes('founder-mail@example.test') && !logged.includes('hunter2-app-password'), logged);
+});
+
+test('an SMTP host that never answers: 502 send_failed after about 10 s, audited as send_failed', async () => {
+  reset(); const a = await mk('admin'); const log = console.error; console.error = () => {};
+  hang = true;
+  const t0 = Date.now();
+  try {
+    const r = await call(a.token, { template: 'otp' });
+    assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed' });
+  } finally { hang = false; console.error = log; }
+  const ms = Date.now() - t0;
+  assert.ok(ms >= 9500 && ms < 15000, `took ${ms} ms`);
+  const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id } });
+  assert.deepStrictEqual(rows.map(r => r.changes), [{ template: [null, 'otp'], outcome: [null, 'send_failed'] }]);
 });

@@ -24,7 +24,7 @@ const FIELDS = {
   bank_build: { allow: ['series_id', 'class_level', 'variant', 'section_name', 'count', 'verify'], mark: ['topic'] },
   broadcast: { allow: ['type', 'plan', 'title_len', 'body_len', 'recipients'] },       // lengths and the audience, never the text
   mentor: { allow: ['is_active', 'exams', 'languages'], mark: ['name', 'headline', 'bio', 'experience', 'photo_url'] },
-  test_mail: { allow: ['template'] },                                                  // which sample was sent; the recipient is always the actor
+  test_mail: { allow: ['template', 'outcome'] },                                         // which sample, and sent / not_configured / send_failed / not_sent; the recipient is always the actor
   mentor_request: { allow: ['status'], mark: ['admin_note'] },                          // message_to_student is not recorded at all
 };
 const REDACTED = '[redacted]';
