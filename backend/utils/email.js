@@ -64,15 +64,22 @@ const mailStatus = async () => {
 };
 
 // ── Shared layout ─────────────────────────────────────────────────────────────
-// One email-client-safe shell for every mail: tables + inline CSS (no <style>, remote fonts or images),
-// light colours only (dark backgrounds get mangled by Gmail/Outlook dark modes), 560px max.
+// One email-client-safe shell for every mail: tables + inline CSS, no images or remote fonts, 560px max. Colours are the
+// app's light tokens (frontend/src/styles/tokens.css) as hex. The one <style> block only carries a dark-mode override and
+// a small-screen tweak; every colour is also inline, so a client that strips <style> still gets the light design.
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@rankdeskai.in';
-const FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const INK = '#1a1a2e', MUTED = '#5a6072', LINE = '#e3e5ea';
+const FONT = "'DM Sans',-apple-system,'Segoe UI',Roboto,Arial,sans-serif"; // the app's font; clients without it fall back
+const MONO = "'SF Mono',Menlo,Consolas,'Courier New',monospace";
+const BLUE = '#2563EB', SOFT = '#EFF4FF', PAGE = '#F5F7FA', CARD2 = '#F8FAFC', LINE = '#E5E9F0', INK = '#0F172A', INK2 = '#475569', INK3 = '#64748B';
+// Classes exist only so the dark block can override the inline colours (!important beats inline).
+const CSS = '@media (prefers-color-scheme:dark){.pg{background:#0E1522!important}.cd{background:#16203A!important;border-color:#28344F!important}.hd,.pn{background:#1B2742!important;border-color:#28344F!important}'
+  + '.sf{background:#1E2D52!important;border-color:#3A5088!important}.i1{color:#E8EDF5!important}.i2{color:#AAB6C9!important}.i3{color:#9AA8C2!important}.bl{color:#93C5FD!important}.ln{border-color:#28344F!important}'
+  + '.bt,.mk{background:#3B82F6!important}.ba,.mk{color:#0B1220!important}}'
+  + '@media (max-width:480px){.pd{padding:24px 20px!important}.bt-t{width:100%!important}.ba{display:block!important}}';
 // Mirrors routes/auth.js: a referred sign-up starts with 7 free tests instead of 5; the referrer gets +1 when that friend verifies
 // their email (not added if the referrer's paid pack has ended).
 const REFERRAL = 'Friends who sign up with your code get 2 extra free tests. You get 1 free test for each friend who verifies their email (not added if your paid pack has ended).';
-const NOTE ='Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
+const NOTE = 'Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
 
 // Every value interpolated into HTML goes through `h`, which escapes it unless it is already Safe markup
 // (another `h` result or raw()). Escaping is therefore the default; forgetting it is not possible by accident.
@@ -89,29 +96,35 @@ const base = () => String(process.env.FRONTEND_URL || '').replace(/\/+$/, '');
 // (javascript:, relative, 'undefined/..') gets no link.
 const okUrl = (u, httpsOnly) => (httpsOnly ? /^https:\/\/[^\s"'<>]+$/i : /^https?:\/\/[^\s"'<>]+$/i).test(String(u || ''));
 
-const para = (x) => h`<p style="margin:0 0 16px;font:400 16px/24px ${raw(FONT)};color:${raw(INK)};">${x}</p>`;
-const small = (x) => h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};color:${raw(MUTED)};">${x}</p>`;
-const box = (inner) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td align="center" bgcolor="#f4f5f7" style="background:#f4f5f7;border:1px solid ${raw(LINE)};border-radius:10px;padding:20px 12px;">${inner}</td></tr></table>`;
-const row = (k, v, big) => h`<tr><td style="padding:${raw(big ? '14px 0 0' : '7px 0')};${raw(big ? `border-top:1px solid ${LINE};` : '')}font:${raw(big ? '700 16px/22px' : '400 15px/22px')} ${raw(FONT)};color:${raw(big ? INK : MUTED)};">${k}</td><td align="right" style="padding:${raw(big ? '14px 0 0' : '7px 0')};${raw(big ? `border-top:1px solid ${LINE};` : '')}font:${raw(big ? '800 20px/22px' : '600 15px/22px')} ${raw(FONT)};color:${raw(INK)};">${v}</td></tr>`;
-const rows = (rs) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">${raw(rs.map(sx).join(''))}</table>`;
-// Bulletproof button: a filled table cell (Outlook ignores padding on <a>) with the link filling it.
-const button = (label, url) => !okUrl(url) ? '' : h`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" bgcolor="#f7b731" style="background:#f7b731;border-radius:8px;"><a href="${url}" target="_blank" style="display:inline-block;padding:14px 28px;font:700 16px/20px ${raw(FONT)};color:${raw(INK)};text-decoration:none;border-radius:8px;">${label}</a></td></tr></table>`;
-const textLink = (label, url) => !okUrl(url, true) ? '' : h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};"><a href="${url}" target="_blank" style="color:${raw(INK)};text-decoration:underline;">${label}</a></p>`;
+const para = (x) => h`<p class="i2" style="margin:0 0 16px;font:400 16px/26px ${raw(FONT)};color:${raw(INK2)};">${x}</p>`;
+const small = (x) => h`<p class="i3" style="margin:0 0 16px;font:400 14px/22px ${raw(FONT)};color:${raw(INK3)};">${x}</p>`;
+// Blue-soft box with a dashed border: the OTP and the referral code.
+const box = (inner) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td class="sf" align="center" bgcolor="${raw(SOFT)}" style="background:${raw(SOFT)};border:1px dashed #BFD3FF;border-radius:12px;padding:20px 12px;">${inner}</td></tr></table>`;
+// Neutral summary card (card-2 + hairline border) for result / reminder / receipt details.
+const panel = (inner) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr><td class="pn" bgcolor="${raw(CARD2)}" style="background:${raw(CARD2)};border:1px solid ${raw(LINE)};border-radius:12px;padding:4px 16px;">${inner}</td></tr></table>`;
+// Two-column detail rows with hairline dividers. [label, value, emphasised]; `lead` also puts a divider above the first row.
+const rows = (rs, lead) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${raw(rs.map(([k, v, big], i) => { const b = i || lead ? `border-top:1px solid ${LINE};` : '';
+  return sx(h`<tr><td class="ln i2" style="padding:12px 12px 12px 0;${raw(b)}font:${raw(big ? '700 16px/22px' : '400 15px/22px')} ${raw(FONT)};color:${raw(big ? INK : INK2)};">${k}</td><td class="ln i1" align="right" style="padding:12px 0;${raw(b)}font:${raw(big ? '800 20px/22px' : '600 15px/22px')} ${raw(FONT)};color:${raw(INK)};">${v}</td></tr>`); }).join(''))}</table>`;
+// Bulletproof button: a filled table cell (Outlook ignores padding on <a>) with the link filling it. 48px tall, full width on phones.
+const button = (label, url) => !okUrl(url) ? '' : h`<table role="presentation" class="bt-t" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td class="bt" align="center" bgcolor="${raw(BLUE)}" style="background:${raw(BLUE)};border-radius:12px;"><a class="ba" href="${url}" target="_blank" style="display:inline-block;padding:14px 28px;font:700 16px/20px ${raw(FONT)};color:#FFFFFF;text-decoration:none;border-radius:12px;">${label}</a></td></tr></table>`;
+const textLink = (label, url) => !okUrl(url, true) ? '' : h`<p style="margin:0 0 16px;font:400 14px/22px ${raw(FONT)};"><a class="bl" href="${url}" target="_blank" style="color:${raw(BLUE)};text-decoration:underline;">${label}</a></p>`;
 
 // pre: hidden inbox preview. body: Safe or array of Safe. text: plain-text lines (the footer is appended).
 // cta: { label, url } — dropped, in both parts, unless the url is http(s). alt: same but https only (third-party link).
 // `after` sits below them. Body/after items that are plain strings are escaped.
 const render = ({ pre, title, body, after = '', text, cta, alt }) => {
   const parts = [].concat(body).map(sx).join('');
-  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title></head>`
-    + `<body style="margin:0;padding:0;background:#f4f5f7;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f4f5f7;mso-hide:all;">${esc(pre)}${'&nbsp;&zwnj;'.repeat(40)}</div>`
-    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f5f7" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;">`
-    + `<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;table-layout:fixed;overflow-wrap:anywhere;word-break:break-word;">`
-    + `<tr><td style="padding:0 4px 16px;font:800 26px/30px ${FONT};color:${INK};"><span style="color:${INK};">Rank</span><span style="color:#9a5b00;">Desk</span></td></tr>`
-    + `<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid ${LINE};border-top:4px solid #f7b731;border-radius:10px;padding:28px 24px 8px;">`
-    + `<h1 style="margin:0 0 16px;font:700 24px/30px ${FONT};color:${INK};">${esc(title)}</h1>${parts}${cta ? button(cta.label, cta.url) : ''}${alt ? textLink(alt.label, alt.url) : ''}${[].concat(after).map(sx).join('')}</td></tr>`
-    + `<tr><td style="padding:20px 8px 0;font:400 13px/20px ${FONT};color:${MUTED};text-align:center;"><strong style="color:${INK};">RankDesk by Nion Group</strong><br>Need help? <a href="mailto:${esc(SUPPORT_EMAIL)}" style="color:${MUTED};text-decoration:underline;">${esc(SUPPORT_EMAIL)}</a><br><span style="display:block;padding-top:8px;">${esc(NOTE)}</span></td></tr>`
-    + `</table></td></tr></table></body></html>`;
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(title)}</title><style>:root{color-scheme:light dark;supported-color-schemes:light dark}${CSS}</style></head>`
+    + `<body class="pg" style="margin:0;padding:0;background:${PAGE};"><div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:${PAGE};mso-hide:all;">${esc(pre)}${'&nbsp;&zwnj;'.repeat(40)}</div>`
+    + `<table role="presentation" class="pg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAGE}" style="background:${PAGE};"><tr><td align="center" style="padding:24px 12px;">`
+    + `<table role="presentation" class="cd" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;max-width:560px;background:#FFFFFF;border:1px solid ${LINE};border-radius:16px;border-collapse:separate;overflow:hidden;table-layout:fixed;overflow-wrap:anywhere;word-break:break-word;">`
+    + `<tr><td class="hd ln" bgcolor="${CARD2}" style="background:${CARD2};border-bottom:1px solid ${LINE};padding:16px 32px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>`
+    + `<td class="mk" width="28" height="28" align="center" bgcolor="${BLUE}" style="width:28px;height:28px;background:${BLUE};border-radius:8px;color:#FFFFFF;font:800 16px/28px ${FONT};">R</td>`
+    + `<td class="i1" style="padding-left:10px;font:800 20px/28px ${FONT};color:${INK};">RankDesk <span class="i3" style="font:500 12px/16px ${FONT};color:${INK3};padding-left:4px;">by Nion Group</span></td></tr></table></td></tr>`
+    + `<tr><td class="pd" style="padding:32px 32px 16px;"><h1 class="i1" style="margin:0 0 16px;font:700 26px/32px ${FONT};color:${INK};">${esc(title)}</h1>${parts}${cta ? button(cta.label, cta.url) : ''}${alt ? textLink(alt.label, alt.url) : ''}${[].concat(after).map(sx).join('')}</td></tr>`
+    + `</table>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;"><tr><td class="i2" align="center" style="padding:20px 8px 0;font:400 13px/20px ${FONT};color:${INK2};"><strong class="i1" style="color:${INK};">RankDesk by Nion Group</strong><br>Need help? <a class="i2" href="mailto:${esc(SUPPORT_EMAIL)}" style="color:${INK2};text-decoration:underline;">${esc(SUPPORT_EMAIL)}</a><br><span style="display:block;padding-top:8px;">${esc(NOTE)}</span></td></tr></table>`
+    + `</td></tr></table></body></html>`;
   const links = [cta && okUrl(cta.url) && cta, alt && okUrl(alt.url, true) && alt].filter(Boolean).map(l => `${l.label}: ${l.url}`);
   return { html, text: [...text, ...(links.length ? ['', ...links] : []), '', '--', 'RankDesk by Nion Group', `Need help? ${SUPPORT_EMAIL}`, NOTE].join('\n') };
 };
@@ -123,7 +136,7 @@ const emailTemplates = {
       pre: `Your RankDesk verification code is ${t(otp)}. It is valid for 10 minutes.`,
       title: 'Verify your email',
       body: [para(h`Hi ${who(name)}, enter this code in RankDesk to verify your email address.`),
-        box(h`<div style="font:800 36px/44px 'Courier New',Courier,monospace;letter-spacing:8px;color:${raw(INK)};">${t(otp)}</div><div style="font:400 14px/20px ${raw(FONT)};color:${raw(MUTED)};padding-top:6px;">Valid for 10 minutes</div>`),
+        box(h`<div class="bl" style="font:800 38px/46px ${raw(MONO)};letter-spacing:8px;color:${raw(BLUE)};">${t(otp)}</div><div class="i2" style="font:400 14px/20px ${raw(FONT)};color:${raw(INK2)};padding-top:6px;">Valid for 10 minutes</div>`),
         small('Never share this code with anyone. If you did not request it, you can ignore this email.')],
       text: [`Hi ${who(name)},`, '', `Your RankDesk verification code is: ${t(otp)}`, 'It is valid for 10 minutes.', '', 'Never share this code with anyone. If you did not request it, you can ignore this email.'],
     }),
@@ -163,7 +176,7 @@ const emailTemplates = {
       pre: `Your scheduled ${t(examName)} test is at ${at}.`,
       title: `Your test starts at ${time}`,
       body: [para(h`Hi ${who(name)}, your scheduled test is coming up.`),
-        box(h`<div style="font:700 18px/26px ${raw(FONT)};color:${raw(INK)};">${t(examName)}</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">${at}</div>`)],
+        panel(rows([['Exam', t(examName)], ['When', at]]))],
       text: [`Hi ${who(name)},`, '', 'Your scheduled test is coming up.', `${t(examName)}: ${at}`],
       cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
     }),
@@ -175,7 +188,7 @@ const emailTemplates = {
       pre: 'Your account is ready. Your free mock tests are waiting in your dashboard.',
       title: 'Welcome to RankDesk',
       body: [para(h`Hi ${who(name)}, your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.`),
-        referralCode ? box(h`<div style="font:400 14px/20px ${raw(FONT)};color:${raw(MUTED)};">Your referral code</div><div style="font:800 24px/32px 'Courier New',Courier,monospace;letter-spacing:3px;color:${raw(INK)};padding-top:2px;">${t(referralCode)}</div>`) : '',
+        referralCode ? box(h`<div class="i2" style="font:400 14px/20px ${raw(FONT)};color:${raw(INK2)};">Your referral code</div><div class="bl" style="font:800 26px/34px ${raw(MONO)};letter-spacing:3px;color:${raw(BLUE)};padding-top:2px;">${t(referralCode)}</div>`) : '',
         ...(referralCode ? [small(REFERRAL)] : [])],
       text: [`Hi ${who(name)},`, '', 'Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, REFERRAL] : [])],
       cta: { label: 'Open RankDesk', url: base() },
@@ -190,7 +203,8 @@ const emailTemplates = {
       pre: `${t(examName)}: ${t(percentage)}% (score ${t(score)}). Open RankDesk to review your answers.`,
       title: 'Your result is ready',
       body: [para(h`Hi ${who(name)}, you finished ${t(examName)}.`),
-        box(h`<div style="font:800 52px/58px ${raw(FONT)};color:${raw(INK)};">${t(percentage)}%</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">Score: ${t(score)}</div>`)],
+        // The headline number is ink, not red/green: the app does not grade a student's result with colour either.
+        panel(h`<div style="padding:16px 0 8px;text-align:center;"><div class="i2" style="font:600 13px/18px ${raw(FONT)};color:${raw(INK2)};letter-spacing:.06em;text-transform:uppercase;">Percentage</div><div class="i1" style="font:800 48px/56px ${raw(FONT)};color:${raw(INK)};">${t(percentage)}%</div></div>${rows([['Exam', t(examName)], ['Score', t(score)]], true)}`)],
       text: [`Hi ${who(name)},`, '', `You finished ${t(examName)}.`, `${t(percentage)}% (score: ${t(score)})`],
       cta,
     }),
@@ -212,9 +226,8 @@ const emailTemplates = {
       pre: `Payment received: ₹${t(invoice.total)}. Your ${doc.toLowerCase()} ${t(invoice.number)} is below.`,
       title: 'Payment confirmed',
       body: [para(h`Hi ${who(name)}, your payment was successful. Here is your ${doc.toLowerCase()}.`),
-        rows([row(`${doc} no.`, t(invoice.number)), row('Date', date), row('Plan', t(invoice.description)), row('Tests added', t(invoice.testsAdded)), row('Valid till', t(invoice.validTill)),
-          ...(taxed ? [row('Subtotal', `₹${t(invoice.amount)}`), row(gstLabel, `₹${t(invoice.gst)}`)] : []), row('Total paid', `₹${t(invoice.total)}`, true)]),
-        small(h`Payment ID: ${t(invoice.paymentId)}`)],
+        panel(rows([[`${doc} no.`, t(invoice.number)], ['Date', date], ['Plan', t(invoice.description)], ['Tests added', t(invoice.testsAdded)], ['Valid till', t(invoice.validTill)], ['Payment ID', t(invoice.paymentId)],
+          ...(taxed ? [['Subtotal', `₹${t(invoice.amount)}`], [gstLabel, `₹${t(invoice.gst)}`]] : []), ['Total paid', `₹${t(invoice.total)}`, true]]))],
       after: small(`Keep this email as your payment receipt. For help, write to ${SUPPORT_EMAIL}.`),
       text: [`Hi ${who(name)},`, '', `Payment confirmed. Your ${doc.toLowerCase()}:`, `${doc} no.: ${t(invoice.number)}`, `Date: ${date}`, `Plan: ${t(invoice.description)}`, `Tests added: ${t(invoice.testsAdded)}`, `Valid till: ${t(invoice.validTill)}`,
         ...(taxed ? [`Subtotal: ₹${t(invoice.amount)}`, `${gstLabel}: ₹${t(invoice.gst)}`] : []), `Total paid: ₹${t(invoice.total)}`, `Payment ID: ${t(invoice.paymentId)}`, '', `Keep this email as your payment receipt. For help, write to ${SUPPORT_EMAIL}.`],

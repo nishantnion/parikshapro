@@ -72,9 +72,12 @@ test('every template has a plain-text twin, the footer lines, the wordmark and n
       assert.ok(part.includes('support@rankdeskai.in'), `${k}: support address`);
       assert.ok(part.includes('Not affiliated with NTA, UPSC, SSC or any exam body.'), `${k}: honesty line`);
     }
-    assert.ok(!/<img|<link|@import|url\(|<script|<style/i.test(m.html), `${k}: no remote or active content`);
+    assert.ok(!/<img|<link|@import|url\(|<script/i.test(m.html) && (m.html.match(/<style/g) || []).length === 1, `${k}: no remote or active content, exactly one <style> block`);
     assert.ok(!/[ऀ-ॿ]/.test(m.html + m.text), `${k}: English only`);
-    assert.ok(!/#0a0a0f|#1a1a26/i.test(m.html), `${k}: no dark background`);
+    const inline = m.html.replace(/<style>[\s\S]*?<\/style>/, ''); // the dark-mode overrides live only in <style>
+    assert.ok(!/#0a0a0f|#1a1a26|#f7b731|#9a5b00|#1a1a2e/i.test(inline), `${k}: no old dark or amber colours inline`);
+    assert.ok(inline.includes('#F5F7FA') && inline.includes('#2563EB') && inline.includes('#E5E9F0'), `${k}: the app's light tokens`);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(m.subject), `${k}: no emoji in the subject`);
     assert.ok(/<table/.test(m.html) && /max-width:560px/.test(m.html) && /display:none/.test(m.html), `${k}: table layout and preheader`);
   }
 });
@@ -134,4 +137,5 @@ test('results mail states only the score it was given, with no promises', () => 
   const m = T.results('Asha', 'JEE Main', 120, 40, null);
   assert.ok(m.html.includes('40%') && m.text.includes('40%') && m.text.includes('score: 120'));
   assert.ok(!/guarantee|improve|rank up|selected|best/i.test(m.html + m.text));
+  assert.ok(!/#(10B981|EF4444|F59E0B|047857|B91C1C|B45309)/i.test(m.html.replace(/<style>[\s\S]*?<\/style>/, '')), 'the headline number is ink, never red/green/amber');
 });
