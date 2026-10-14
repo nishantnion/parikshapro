@@ -158,6 +158,16 @@ test('email routes refuse an array of addresses', async () => {
   }
 });
 
+// POST /api/auth/google is mounted, validates before anything else, answers 503 when GOOGLE_CLIENT_ID is unset (it is not in this server's env) and sits behind the auth limiter.
+test('google sign-in route: 400 on an array credential, 503 when not set up, rate limited like the other auth routes', async () => {
+  const post = (b) => fetch(`${BASE}/api/auth/google`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  assert.strictEqual((await post({ credential: ['a', 'b'] })).status, 400);
+  assert.strictEqual((await post({ credential: 'x'.repeat(5000) })).status, 400);
+  const ok = await post({ credential: 'a.b.c' });
+  assert.strictEqual(ok.status, 503); assert.deepStrictEqual(await ok.json(), { error: 'Google sign-in is not set up' });
+  assert.strictEqual(ok.headers.get('x-ratelimit-limit'), '10', 'the auth limiter (10 per window), not the global one (1000), is mounted on this path');
+});
+
 test('email routes refuse an object in place of an address', async () => {
   const body = JSON.stringify({ email: { $ne: null }, password: 'x' });
   for (const path of ['/api/auth/forgot-password', '/api/auth/login']) {

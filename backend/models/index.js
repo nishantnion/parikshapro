@@ -26,7 +26,9 @@ const User = sequelize.define('User', {
   streak: { type: DataTypes.INTEGER, defaultValue: 0 },
   last_active: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
   total_tests: { type: DataTypes.INTEGER, defaultValue: 0 },
-  google_id: { type: DataTypes.STRING(100), defaultValue: null },
+  google_id: { type: DataTypes.STRING(100), defaultValue: null }, // legacy, never written; Google sign-in uses google_sub
+  // Google account id (the ID token's `sub`) for "Continue with Google" (docs/migrations/2026-10-google-login.sql). Unique; NULL for everyone else.
+  google_sub: { type: DataTypes.STRING(64), allowNull: true, unique: true, defaultValue: null },
   refresh_token: { type: DataTypes.TEXT, defaultValue: null },
   reset_token: { type: DataTypes.STRING(100), defaultValue: null },
   reset_token_expires: { type: DataTypes.DATE, defaultValue: null },
