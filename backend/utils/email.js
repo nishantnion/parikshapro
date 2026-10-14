@@ -19,7 +19,8 @@ const MAIL_CONFIGURED = () => !!(process.env.EMAIL_USER && process.env.EMAIL_PAS
 // verification code) now can say so.
 //
 // Still throws on an SMTP failure, as before, so existing .catch() handlers keep working.
-const sendMail = async ({ to, subject, html }) => {
+// `text` is the optional plain-text alternative; every emailTemplates entry supplies one.
+const sendMail = async ({ to, subject, html, text }) => {
   // Both, not just the user. nodemailer 10 refuses to authenticate without a
   // password where 8 would try and fail later, so a half-configured
   // environment used to throw from inside the transport instead of skipping
@@ -28,7 +29,7 @@ const sendMail = async ({ to, subject, html }) => {
     console.log(`[EMAIL SKIPPED - no config] To: ${to ? String(to).replace(/^(.).*(@.*)$/, '$1***$2') : '?'} | Subject: ${subject}`);
     return { sent: false, reason: 'not_configured' };
   }
-  await transporter.sendMail({ from: process.env.EMAIL_FROM, to, subject, html });
+  await transporter.sendMail({ from: process.env.EMAIL_FROM, to, subject, html, ...(text ? { text } : {}) });
   return { sent: true };
 };
 
@@ -62,69 +63,126 @@ const mailStatus = async () => {
   return out;
 };
 
+// ── Shared layout ─────────────────────────────────────────────────────────────
+// One email-client-safe shell for every mail: tables + inline CSS (no <style>, remote fonts or images),
+// light colours only (dark backgrounds get mangled by Gmail/Outlook dark modes), 560px max.
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@rankdeskai.in';
+const FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const INK = '#1a1a2e', MUTED = '#5a6072', LINE = '#e3e5ea';
+const NOTE = 'Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
+
+// Every value interpolated into HTML goes through `h`, which escapes it unless it is already Safe markup
+// (another `h` result or raw()). Escaping is therefore the default; forgetting it is not possible by accident.
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
+const raw = (s) => new Safe(s);
+const h = (strs, ...vals) => new Safe(strs.reduce((o, s, i) => o + s + (i < vals.length ? (vals[i] instanceof Safe ? vals[i].s : esc(vals[i])) : ''), ''));
+const t = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(); // plain text / subject: one line, no injected line breaks
+const who = (n) => t(n).slice(0, 60) || 'there';
+const base = () => String(process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+const okUrl = (u) => /^https?:\/\/[^\s"'<>]+$/i.test(String(u || '')); // anything else (javascript:, relative, 'undefined/..') gets no link
+
+const para = (x) => h`<p style="margin:0 0 16px;font:400 16px/24px ${raw(FONT)};color:${raw(INK)};">${x}</p>`;
+const small = (x) => h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};color:${raw(MUTED)};">${x}</p>`;
+const box = (inner) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td align="center" bgcolor="#f4f5f7" style="background:#f4f5f7;border:1px solid ${raw(LINE)};border-radius:10px;padding:20px 12px;">${inner}</td></tr></table>`;
+const row = (k, v, big) => h`<tr><td style="padding:${raw(big ? '14px 0 0' : '7px 0')};${raw(big ? `border-top:1px solid ${LINE};` : '')}font:${raw(big ? '700 16px/22px' : '400 15px/22px')} ${raw(FONT)};color:${raw(big ? INK : MUTED)};">${k}</td><td align="right" style="padding:${raw(big ? '14px 0 0' : '7px 0')};${raw(big ? `border-top:1px solid ${LINE};` : '')}font:${raw(big ? '800 20px/22px' : '600 15px/22px')} ${raw(FONT)};color:${raw(INK)};">${v}</td></tr>`;
+const rows = (rs) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">${raw(rs.map(String).join(''))}</table>`;
+// Bulletproof button: a filled table cell (Outlook ignores padding on <a>) with the link filling it.
+const button = (label, url) => !okUrl(url) ? '' : h`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" bgcolor="#f7b731" style="background:#f7b731;border-radius:8px;"><a href="${url}" target="_blank" style="display:inline-block;padding:14px 28px;font:700 16px/20px ${raw(FONT)};color:${raw(INK)};text-decoration:none;border-radius:8px;">${label}</a></td></tr></table>`;
+const textLink = (label, url) => !okUrl(url) ? '' : h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};"><a href="${url}" target="_blank" style="color:${raw(INK)};text-decoration:underline;">${label}</a></p>`;
+
+// pre: hidden inbox preview. body: Safe or array of Safe. text: plain-text lines (the footer is appended).
+// cta/alt: { label, url } — dropped, in both parts, unless the url is http(s). `after` sits below them.
+const render = ({ pre, title, body, after = '', text, cta, alt }) => {
+  const parts = [].concat(body).map(String).join('');
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title></head>`
+    + `<body style="margin:0;padding:0;background:#f4f5f7;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f4f5f7;mso-hide:all;">${esc(pre)}${'&nbsp;&zwnj;'.repeat(40)}</div>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f5f7" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;">`
+    + `<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;table-layout:fixed;overflow-wrap:anywhere;word-break:break-word;">`
+    + `<tr><td style="padding:0 4px 16px;font:800 26px/30px ${FONT};color:${INK};"><span style="color:${INK};">Rank</span><span style="color:#9a5b00;">Desk</span></td></tr>`
+    + `<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid ${LINE};border-top:4px solid #f7b731;border-radius:10px;padding:28px 24px 8px;">`
+    + `<h1 style="margin:0 0 16px;font:700 24px/30px ${FONT};color:${INK};">${esc(title)}</h1>${parts}${cta ? button(cta.label, cta.url) : ''}${alt ? textLink(alt.label, alt.url) : ''}${[].concat(after).map(String).join('')}</td></tr>`
+    + `<tr><td style="padding:20px 8px 0;font:400 13px/20px ${FONT};color:${MUTED};text-align:center;"><strong style="color:${INK};">RankDesk by Nion Group</strong><br>Need help? <a href="mailto:${esc(SUPPORT_EMAIL)}" style="color:${MUTED};text-decoration:underline;">${esc(SUPPORT_EMAIL)}</a><br><span style="display:block;padding-top:8px;">${esc(NOTE)}</span></td></tr>`
+    + `</table></td></tr></table></body></html>`;
+  const links = [cta, alt].filter(l => l && okUrl(l.url)).map(l => `${l.label}: ${l.url}`);
+  return { html, text: [...text, ...(links.length ? ['', ...links] : []), '', '--', 'RankDesk by Nion Group', `Need help? ${SUPPORT_EMAIL}`, NOTE].join('\n') };
+};
+
 const emailTemplates = {
   otp: (name, otp) => ({
-    subject: 'RankDesk — Verify Your Email',
-    html: `
-    <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;font-size:28px;margin-bottom:8px;">RankDesk</h1>
-      <p style="color:#7070a0;margin-bottom:24px;">हर परीक्षा। हर बार। AI से तैयार।</p>
-      <h2 style="margin-bottom:16px;">Verify your email, ${name}!</h2>
-      <div style="background:#1a1a26;border:1px solid #2a2a3d;border-radius:8px;padding:24px;text-align:center;margin:24px 0;">
-        <div style="font-size:42px;font-weight:800;letter-spacing:12px;color:#f7b731;">${otp}</div>
-        <p style="color:#7070a0;margin-top:8px;font-size:13px;">Valid for 10 minutes</p>
-      </div>
-      <p style="color:#7070a0;font-size:13px;">If you didn't request this, ignore this email.</p>
-    </div>`
+    subject: 'RankDesk — Verify your email',
+    ...render({
+      pre: `Your RankDesk verification code is ${t(otp)}. It is valid for 10 minutes.`,
+      title: 'Verify your email',
+      body: [para(h`Hi ${who(name)}, enter this code in RankDesk to verify your email address.`),
+        box(h`<div style="font:800 36px/44px 'Courier New',Courier,monospace;letter-spacing:8px;color:${raw(INK)};">${t(otp)}</div><div style="font:400 14px/20px ${raw(FONT)};color:${raw(MUTED)};padding-top:6px;">Valid for 10 minutes</div>`),
+        small('Never share this code with anyone. If you did not request it, you can ignore this email.')],
+      text: [`Hi ${who(name)},`, '', `Your RankDesk verification code is: ${t(otp)}`, 'It is valid for 10 minutes.', '', 'Never share this code with anyone. If you did not request it, you can ignore this email.'],
+    }),
   }),
 
-  examReminder: (name, examName, scheduledAt) => ({
-    subject: `⏰ Reminder: ${examName} starts in 30 minutes!`,
-    html: `
-    <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;">RankDesk</h1>
-      <h2>Your exam starts soon, ${name}!</h2>
-      <div style="background:#1a1a26;border:1px solid #f7b731;border-radius:8px;padding:20px;margin:20px 0;">
-        <p style="font-size:18px;font-weight:700;color:#f7b731;">${examName}</p>
-        <p style="color:#7070a0;">Scheduled: ${new Date(scheduledAt).toLocaleString('en-IN')}</p>
-      </div>
-      <a href="${process.env.FRONTEND_URL}/dashboard" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">Go to Dashboard →</a>
-    </div>`
+  resetPassword: (name, token) => { const cta = { label: 'Reset password', url: `${base()}/reset-password?token=${encodeURIComponent(t(token))}` }; return ({
+    subject: 'RankDesk — Reset your password',
+    ...render({
+      pre: 'Use this link within 1 hour to choose a new password.',
+      title: 'Reset your password',
+      body: [para(h`Hi ${who(name)}, we got a request to reset your RankDesk password. The link below works for 1 hour.`)],
+      after: small('If you did not ask for this, ignore this email and your password stays as it is.'),
+      text: [`Hi ${who(name)},`, '', 'We got a request to reset your RankDesk password. The link below works for 1 hour.', '', 'If you did not ask for this, ignore this email and your password stays as it is.'],
+      cta,
+    }),
+  }); },
+
+  accountDeleted: () => ({
+    subject: 'RankDesk — your account has been deleted',
+    ...render({
+      pre: 'Your RankDesk account and its data have been removed.',
+      title: 'Your RankDesk account has been deleted',
+      body: [para('Your profile, tests, answers, notes and forum posts have been removed.'),
+        para('In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment.'),
+        small(`If you did not do this, write to ${SUPPORT_EMAIL}.`)],
+      text: ['Your profile, tests, answers, notes and forum posts have been removed.', '', 'In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment.', '', `If you did not do this, write to ${SUPPORT_EMAIL}.`],
+    }),
   }),
+
+  examReminder: (name, examName, scheduledAt) => { const at = new Date(scheduledAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' IST'; return ({
+    subject: `RankDesk — ${t(examName)} starts in 30 minutes`,
+    ...render({
+      pre: `Your scheduled ${t(examName)} test is at ${at}.`,
+      title: 'Your test starts in 30 minutes',
+      body: [para(h`Hi ${who(name)}, your scheduled test is coming up.`),
+        box(h`<div style="font:700 18px/26px ${raw(FONT)};color:${raw(INK)};">${t(examName)}</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">${at}</div>`)],
+      text: [`Hi ${who(name)},`, '', 'Your scheduled test is coming up.', `${t(examName)}: ${at}`],
+      cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
+    }),
+  }); },
 
   welcome: (name, referralCode) => ({
-    subject: '🎉 Welcome to RankDesk — Your AI Exam Partner!',
-    html: `
-    <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;font-size:32px;">RankDesk</h1>
-      <h2>Welcome aboard, ${name}! 🚀</h2>
-      <p style="color:#7070a0;">You've joined India's #1 AI-powered exam preparation platform.</p>
-      <div style="background:#1a1a26;border-radius:8px;padding:20px;margin:20px 0;">
-        <p style="margin:0 0 8px;">✅ 5 Free Mock Tests activated</p>
-        <p style="margin:0 0 8px;">🤖 AI Exam Generation unlocked</p>
-        <p style="margin:0 0 8px;">📚 Study Notes access granted</p>
-        <p style="margin:0;">🏆 Weekly Contest access (1 free attempt)</p>
-      </div>
-      <p style="color:#7070a0;font-size:13px;">Your referral code: <strong style="color:#f7b731;">${referralCode}</strong> — Share and earn free tests!</p>
-      <a href="${process.env.FRONTEND_URL}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;margin-top:16px;">Start Preparing →</a>
-    </div>`
+    subject: 'Welcome to RankDesk',
+    ...render({
+      pre: 'Your account is ready. Your free mock tests are waiting in your dashboard.',
+      title: `Welcome to RankDesk, ${who(name)}`,
+      body: [para('Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.'),
+        referralCode ? box(h`<div style="font:400 14px/20px ${raw(FONT)};color:${raw(MUTED)};">Your referral code</div><div style="font:800 24px/32px 'Courier New',Courier,monospace;letter-spacing:3px;color:${raw(INK)};padding-top:2px;">${t(referralCode)}</div>`) : '',
+        ...(referralCode ? [small('Friends who sign up with your code get bonus free tests, and you earn free tests too.')] : [])],
+      text: [`Hi ${who(name)},`, '', 'Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, 'Friends who sign up with your code get bonus free tests, and you earn free tests too.'] : [])],
+      cta: { label: 'Open RankDesk', url: base() },
+    }),
   }),
 
   // `/results` alone is not a route (only /results/:id is), so it landed on the dashboard. Link to this
   // attempt's own result when we have its id, else to the list of finished tests.
-  results: (name, examName, score, percentage, attemptId) => ({
-    subject: `📊 Your ${examName} Results are Ready!`,
-    html: `
-    <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;">RankDesk</h1>
-      <h2>${name}, your results are ready!</h2>
-      <div style="background:#1a1a26;border-radius:8px;padding:24px;text-align:center;margin:20px 0;">
-        <div style="font-size:56px;font-weight:800;color:${percentage >= 60 ? '#00d4aa' : percentage >= 40 ? '#f7b731' : '#ff4757'};">${percentage}%</div>
-        <p style="color:#7070a0;">Score: ${score}</p>
-      </div>
-      <a href="${process.env.FRONTEND_URL}${/^[0-9a-f-]{36}$/i.test(String(attemptId || '')) ? '/results/' + attemptId : '/my-tests'}" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;">View Detailed Analysis →</a>
-    </div>`
-  }),
+  results: (name, examName, score, percentage, attemptId) => { const cta = { label: 'View your result', url: `${base()}${/^[0-9a-f-]{36}$/i.test(String(attemptId || '')) ? '/results/' + attemptId : '/my-tests'}` }; return ({
+    subject: `RankDesk — your ${t(examName)} result is ready`,
+    ...render({
+      pre: `${t(examName)}: ${t(percentage)}% (score ${t(score)}). Open RankDesk to review your answers.`,
+      title: 'Your result is ready',
+      body: [para(h`Hi ${who(name)}, you finished ${t(examName)}.`),
+        box(h`<div style="font:800 52px/58px ${raw(FONT)};color:${raw(INK)};">${t(percentage)}%</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">Score: ${t(score)}</div>`)],
+      text: [`Hi ${who(name)},`, '', `You finished ${t(examName)}.`, `${t(percentage)}% (score: ${t(score)})`],
+      cta,
+    }),
+  }); },
 
   // A GST line and the word "invoice" appear only when tax was actually charged (invoice.gst > 0). The business is
   // unregistered until GST_RATE is set, so by default this is a plain payment receipt.
@@ -132,59 +190,37 @@ const emailTemplates = {
     // Totals are rounded to whole rupees, so the GST amount is only approximately rate x price. Print "(x%)" only when
     // it is exactly that (rate = the one stored on the order); otherwise show the amount alone rather than claim a rate.
     const pct = taxed && invoice.gstRate > 0 && Math.abs(invoice.amount * invoice.gstRate - invoice.gst) < 0.005 ? Math.round(invoice.gstRate * 10000) / 100 : 0;
-    const doc = taxed ? 'Invoice' : 'Receipt'; return ({
-    subject: `🧾 Payment Confirmed — ${doc} ${invoice.number} | RankDesk`,
-    html: `
-    <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;font-size:28px;margin-bottom:4px;">RankDesk</h1>
-      <p style="color:#7070a0;margin-bottom:24px;font-size:13px;">हर परीक्षा। हर बार। AI से तैयार।</p>
-      <h2 style="margin-bottom:4px;">Payment Confirmed! ✅</h2>
-      <p style="color:#7070a0;margin-bottom:24px;">Hi ${name}, your payment was successful. Here's your ${doc.toLowerCase()}.</p>
-
-      <div style="background:#1a1a26;border:1px solid #2a2a3d;border-radius:8px;padding:24px;margin-bottom:20px;">
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
-          <tr><td style="color:#7070a0;padding:6px 0;">${doc} No.</td><td style="text-align:right;font-weight:700;color:#f7b731;">${invoice.number}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">Date</td><td style="text-align:right;">${new Date(invoice.date).toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' })}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">Plan</td><td style="text-align:right;">${invoice.description}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">Tests Added</td><td style="text-align:right;color:#00d4aa;font-weight:700;">${invoice.testsAdded}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">Valid Till</td><td style="text-align:right;">${invoice.validTill}</td></tr>
-          ${taxed ? `<tr><td style="color:#7070a0;padding:6px 0;">Subtotal</td><td style="text-align:right;">₹${invoice.amount}</td></tr>
-          <tr><td style="color:#7070a0;padding:6px 0;">GST${pct ? ` (${pct}%)` : ''}</td><td style="text-align:right;">₹${invoice.gst}</td></tr>` : ''}
-          <tr style="border-top:1px solid #2a2a3d;">
-            <td style="padding-top:12px;font-weight:700;font-size:16px;">Total Paid</td>
-            <td style="text-align:right;font-weight:800;font-size:18px;color:#f7b731;padding-top:12px;">₹${invoice.total}</td>
-          </tr>
-        </table>
-      </div>
-
-      <div style="background:#1a1a26;border-radius:8px;padding:16px;margin-bottom:24px;font-size:13px;color:#7070a0;">
-        <p style="margin:0 0 4px;">Payment ID: <span style="color:#e8e8f0;">${invoice.paymentId}</span></p>
-      </div>
-
-      ${invoice.razorpayInvoiceUrl ? `
-      <div style="background:#1a1a26;border:1px solid #2a2a3d;border-radius:8px;padding:16px;margin-bottom:24px;text-align:center;">
-        <p style="color:#7070a0;font-size:13px;margin:0 0 10px;">Download your ${taxed ? 'official Razorpay invoice' : 'payment receipt'}</p>
-        <a href="${invoice.razorpayInvoiceUrl}" target="_blank" style="background:#2a2a3d;color:#f7b731;padding:10px 20px;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;">📄 View / Download ${doc}</a>
-      </div>` : ''}
-
-      <a href="${process.env.FRONTEND_URL}/dashboard" style="background:#f7b731;color:#000;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;">Start Preparing →</a>
-      <p style="color:#7070a0;font-size:12px;margin-top:24px;">Keep this email as your payment receipt. For support, reply to this email.</p>
-    </div>`
+    const doc = taxed ? 'Invoice' : 'Receipt';
+    const date = new Date(invoice.date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+    const gstLabel = `GST${pct ? ` (${pct}%)` : ''}`;
+    const dl = taxed ? 'official Razorpay invoice' : 'payment receipt';
+    return ({
+    subject: `RankDesk — Payment confirmed, ${doc} ${t(invoice.number)}`,
+    ...render({
+      pre: `Payment received: ₹${t(invoice.total)}. Your ${doc.toLowerCase()} ${t(invoice.number)} is below.`,
+      title: 'Payment confirmed',
+      body: [para(h`Hi ${who(name)}, your payment was successful. Here is your ${doc.toLowerCase()}.`),
+        rows([row(`${doc} no.`, t(invoice.number)), row('Date', date), row('Plan', t(invoice.description)), row('Tests added', t(invoice.testsAdded)), row('Valid till', t(invoice.validTill)),
+          ...(taxed ? [row('Subtotal', `₹${t(invoice.amount)}`), row(gstLabel, `₹${t(invoice.gst)}`)] : []), row('Total paid', `₹${t(invoice.total)}`, true)]),
+        small(h`Payment ID: ${t(invoice.paymentId)}`)],
+      after: small(`Keep this email as your payment receipt. For help, write to ${SUPPORT_EMAIL}.`),
+      text: [`Hi ${who(name)},`, '', `Payment confirmed. Your ${doc.toLowerCase()}:`, `${doc} no.: ${t(invoice.number)}`, `Date: ${date}`, `Plan: ${t(invoice.description)}`, `Tests added: ${t(invoice.testsAdded)}`, `Valid till: ${t(invoice.validTill)}`,
+        ...(taxed ? [`Subtotal: ₹${t(invoice.amount)}`, `${gstLabel}: ₹${t(invoice.gst)}`] : []), `Total paid: ₹${t(invoice.total)}`, `Payment ID: ${t(invoice.paymentId)}`, '', `Keep this email as your payment receipt. For help, write to ${SUPPORT_EMAIL}.`],
+      cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
+      alt: { label: `View or download your ${dl}`, url: invoice.razorpayInvoiceUrl },
+    }),
   }); },
 
   contestResult: (name, contestName, rank, prize) => ({
-    subject: `🏆 ${contestName} — You ranked #${rank}!`,
-    html: `
-    <div style="font-family:sans-serif;max-width:500px;margin:auto;padding:32px;background:#0a0a0f;color:#e8e8f0;border-radius:12px;">
-      <h1 style="color:#f7b731;">RankDesk</h1>
-      <h2>Contest Results, ${name}!</h2>
-      <div style="background:#1a1a26;border:1px solid #f7b731;border-radius:8px;padding:24px;text-align:center;margin:20px 0;">
-        <div style="font-size:48px;">${rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : '🏅'}</div>
-        <div style="font-size:36px;font-weight:800;color:#f7b731;">Rank #${rank}</div>
-        <p style="color:#7070a0;">${contestName}</p>
-        ${prize ? `<p style="color:#00d4aa;font-weight:700;">🎁 Prize: ${prize}</p>` : ''}
-      </div>
-    </div>`
+    subject: `RankDesk — ${t(contestName)}: you ranked #${t(rank)}`,
+    ...render({
+      pre: `You ranked #${t(rank)} in ${t(contestName)}.`,
+      title: 'Contest result',
+      body: [para(h`Hi ${who(name)}, here is how you placed in ${t(contestName)}.`),
+        box(h`<div style="font:800 36px/42px ${raw(FONT)};color:${raw(INK)};">Rank #${t(rank)}</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">${t(contestName)}</div>${prize ? h`<div style="font:700 15px/22px ${raw(FONT)};color:${raw(INK)};padding-top:8px;">Prize: ${t(prize)}</div>` : ''}`)],
+      text: [`Hi ${who(name)},`, '', `Rank #${t(rank)} in ${t(contestName)}.`, ...(prize ? [`Prize: ${t(prize)}`] : [])],
+      cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
+    }),
   }),
 };
 
