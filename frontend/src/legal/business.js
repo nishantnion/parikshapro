@@ -12,10 +12,10 @@ export const BUSINESS = {
   brand: 'RankDesk',
   constitution: null,
   proprietorName: null,
-  supportEmail: 'nion.solution@gmail.com',
+  supportEmail: 'support@rankdeskai.in',
   supportPhone: null,
   address: null,
   jurisdictionCity: null,
-  grievanceOfficer: { name: 'Grievance Officer, Nion Group', email: 'nion.solution@gmail.com' },
+  grievanceOfficer: { name: 'Grievance Officer, Nion Group', email: 'support@rankdeskai.in' },
   effectiveDate: '2026-10-11',
 };
