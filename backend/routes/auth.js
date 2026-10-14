@@ -85,7 +85,7 @@ router.post('/register', [
 
     // Send welcome + OTP email in the background — a slow/unreachable SMTP
     // server must not fail signup or delete the account. resend-otp covers it.
-    // Not to a returning address: the template promises "5 Free Mock Tests activated".
+    // Not to a returning address: the template says free mock tests were added.
     if (!returning) sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
 
     // The code is the one mail the student is waiting on, so wait for it — briefly — and
