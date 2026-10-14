@@ -69,7 +69,10 @@ const mailStatus = async () => {
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL || 'support@rankdeskai.in';
 const FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const INK = '#1a1a2e', MUTED = '#5a6072', LINE = '#e3e5ea';
-const NOTE = 'Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
+// Mirrors routes/auth.js: a referred sign-up starts with 7 free tests instead of 5; the referrer gets +1 when that friend verifies
+// their email (not added if the referrer's paid pack has ended).
+const REFERRAL = 'Friends who sign up with your code get 2 extra free tests. You get 1 free test for each friend who verifies their email (not added if your paid pack has ended).';
+const NOTE ='Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
 
 // Every value interpolated into HTML goes through `h`, which escapes it unless it is already Safe markup
 // (another `h` result or raw()). Escaping is therefore the default; forgetting it is not possible by accident.
@@ -78,33 +81,38 @@ class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
 const raw = (s) => new Safe(s);
 const h = (strs, ...vals) => new Safe(strs.reduce((o, s, i) => o + s + (i < vals.length ? (vals[i] instanceof Safe ? vals[i].s : esc(vals[i])) : ''), ''));
 const t = (v) => String(v ?? '').replace(/\s+/g, ' ').trim(); // plain text / subject: one line, no injected line breaks
-const who = (n) => t(n).slice(0, 60) || 'there';
+const sx = (x) => x instanceof Safe ? x.s : esc(x); // a plain string reaching a Safe slot is escaped, never inserted raw
+const who = (n) => [...t(n)].slice(0, 60).join('') || 'there'; // by code point, so an emoji is never cut in half
+let warnedNoBase = 0; // resetPassword logs a missing FRONTEND_URL once
 const base = () => String(process.env.FRONTEND_URL || '').replace(/\/+$/, '');
-const okUrl = (u) => /^https?:\/\/[^\s"'<>]+$/i.test(String(u || '')); // anything else (javascript:, relative, 'undefined/..') gets no link
+// http(s) for our own FRONTEND_URL links (local dev is http); https only for third-party links. Anything else
+// (javascript:, relative, 'undefined/..') gets no link.
+const okUrl = (u, httpsOnly) => (httpsOnly ? /^https:\/\/[^\s"'<>]+$/i : /^https?:\/\/[^\s"'<>]+$/i).test(String(u || ''));
 
 const para = (x) => h`<p style="margin:0 0 16px;font:400 16px/24px ${raw(FONT)};color:${raw(INK)};">${x}</p>`;
 const small = (x) => h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};color:${raw(MUTED)};">${x}</p>`;
 const box = (inner) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;"><tr><td align="center" bgcolor="#f4f5f7" style="background:#f4f5f7;border:1px solid ${raw(LINE)};border-radius:10px;padding:20px 12px;">${inner}</td></tr></table>`;
 const row = (k, v, big) => h`<tr><td style="padding:${raw(big ? '14px 0 0' : '7px 0')};${raw(big ? `border-top:1px solid ${LINE};` : '')}font:${raw(big ? '700 16px/22px' : '400 15px/22px')} ${raw(FONT)};color:${raw(big ? INK : MUTED)};">${k}</td><td align="right" style="padding:${raw(big ? '14px 0 0' : '7px 0')};${raw(big ? `border-top:1px solid ${LINE};` : '')}font:${raw(big ? '800 20px/22px' : '600 15px/22px')} ${raw(FONT)};color:${raw(INK)};">${v}</td></tr>`;
-const rows = (rs) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">${raw(rs.map(String).join(''))}</table>`;
+const rows = (rs) => h`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;">${raw(rs.map(sx).join(''))}</table>`;
 // Bulletproof button: a filled table cell (Outlook ignores padding on <a>) with the link filling it.
 const button = (label, url) => !okUrl(url) ? '' : h`<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" bgcolor="#f7b731" style="background:#f7b731;border-radius:8px;"><a href="${url}" target="_blank" style="display:inline-block;padding:14px 28px;font:700 16px/20px ${raw(FONT)};color:${raw(INK)};text-decoration:none;border-radius:8px;">${label}</a></td></tr></table>`;
-const textLink = (label, url) => !okUrl(url) ? '' : h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};"><a href="${url}" target="_blank" style="color:${raw(INK)};text-decoration:underline;">${label}</a></p>`;
+const textLink = (label, url) => !okUrl(url, true) ? '' : h`<p style="margin:0 0 16px;font:400 14px/21px ${raw(FONT)};"><a href="${url}" target="_blank" style="color:${raw(INK)};text-decoration:underline;">${label}</a></p>`;
 
 // pre: hidden inbox preview. body: Safe or array of Safe. text: plain-text lines (the footer is appended).
-// cta/alt: { label, url } — dropped, in both parts, unless the url is http(s). `after` sits below them.
+// cta: { label, url } — dropped, in both parts, unless the url is http(s). alt: same but https only (third-party link).
+// `after` sits below them. Body/after items that are plain strings are escaped.
 const render = ({ pre, title, body, after = '', text, cta, alt }) => {
-  const parts = [].concat(body).map(String).join('');
+  const parts = [].concat(body).map(sx).join('');
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(title)}</title></head>`
     + `<body style="margin:0;padding:0;background:#f4f5f7;"><div style="display:none;max-height:0;overflow:hidden;opacity:0;font-size:1px;line-height:1px;color:#f4f5f7;mso-hide:all;">${esc(pre)}${'&nbsp;&zwnj;'.repeat(40)}</div>`
     + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f5f7" style="background:#f4f5f7;"><tr><td align="center" style="padding:24px 12px;">`
     + `<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;table-layout:fixed;overflow-wrap:anywhere;word-break:break-word;">`
     + `<tr><td style="padding:0 4px 16px;font:800 26px/30px ${FONT};color:${INK};"><span style="color:${INK};">Rank</span><span style="color:#9a5b00;">Desk</span></td></tr>`
     + `<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid ${LINE};border-top:4px solid #f7b731;border-radius:10px;padding:28px 24px 8px;">`
-    + `<h1 style="margin:0 0 16px;font:700 24px/30px ${FONT};color:${INK};">${esc(title)}</h1>${parts}${cta ? button(cta.label, cta.url) : ''}${alt ? textLink(alt.label, alt.url) : ''}${[].concat(after).map(String).join('')}</td></tr>`
+    + `<h1 style="margin:0 0 16px;font:700 24px/30px ${FONT};color:${INK};">${esc(title)}</h1>${parts}${cta ? button(cta.label, cta.url) : ''}${alt ? textLink(alt.label, alt.url) : ''}${[].concat(after).map(sx).join('')}</td></tr>`
     + `<tr><td style="padding:20px 8px 0;font:400 13px/20px ${FONT};color:${MUTED};text-align:center;"><strong style="color:${INK};">RankDesk by Nion Group</strong><br>Need help? <a href="mailto:${esc(SUPPORT_EMAIL)}" style="color:${MUTED};text-decoration:underline;">${esc(SUPPORT_EMAIL)}</a><br><span style="display:block;padding-top:8px;">${esc(NOTE)}</span></td></tr>`
     + `</table></td></tr></table></body></html>`;
-  const links = [cta, alt].filter(l => l && okUrl(l.url)).map(l => `${l.label}: ${l.url}`);
+  const links = [cta && okUrl(cta.url) && cta, alt && okUrl(alt.url, true) && alt].filter(Boolean).map(l => `${l.label}: ${l.url}`);
   return { html, text: [...text, ...(links.length ? ['', ...links] : []), '', '--', 'RankDesk by Nion Group', `Need help? ${SUPPORT_EMAIL}`, NOTE].join('\n') };
 };
 
@@ -121,7 +129,10 @@ const emailTemplates = {
     }),
   }),
 
-  resetPassword: (name, token) => { const cta = { label: 'Reset password', url: `${base()}/reset-password?token=${encodeURIComponent(t(token))}` }; return ({
+  resetPassword: (name, token) => { const cta = { label: 'Reset password', url: `${base()}/reset-password?token=${encodeURIComponent(t(token))}` };
+    // Without FRONTEND_URL the link is dropped and the mail would carry no way to reset. Say so, once, instead of failing silently.
+    if (!okUrl(cta.url) && !warnedNoBase++) console.error('[email] FRONTEND_URL is missing or not http(s): password-reset emails are being sent WITHOUT a reset link');
+    return ({
     subject: 'RankDesk — Reset your password',
     ...render({
       pre: 'Use this link within 1 hour to choose a new password.',
@@ -145,11 +156,12 @@ const emailTemplates = {
     }),
   }),
 
-  examReminder: (name, examName, scheduledAt) => { const at = new Date(scheduledAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' IST'; return ({
-    subject: `RankDesk — ${t(examName)} starts in 30 minutes`,
+  // Says "at <time>", not "in 30 minutes": the 30m tier fires anywhere in (15, 30] minutes before the start.
+  examReminder: (name, examName, scheduledAt) => { const d = new Date(scheduledAt), ist = (o) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...o }), time = ist({ hour: 'numeric', minute: '2-digit' }) + ' IST', at = ist({ day: 'numeric', month: 'short' }) + ', ' + time; return ({
+    subject: `RankDesk — ${t(examName)} starts at ${time}`,
     ...render({
       pre: `Your scheduled ${t(examName)} test is at ${at}.`,
-      title: 'Your test starts in 30 minutes',
+      title: `Your test starts at ${time}`,
       body: [para(h`Hi ${who(name)}, your scheduled test is coming up.`),
         box(h`<div style="font:700 18px/26px ${raw(FONT)};color:${raw(INK)};">${t(examName)}</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">${at}</div>`)],
       text: [`Hi ${who(name)},`, '', 'Your scheduled test is coming up.', `${t(examName)}: ${at}`],
@@ -161,11 +173,11 @@ const emailTemplates = {
     subject: 'Welcome to RankDesk',
     ...render({
       pre: 'Your account is ready. Your free mock tests are waiting in your dashboard.',
-      title: `Welcome to RankDesk, ${who(name)}`,
-      body: [para('Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.'),
+      title: 'Welcome to RankDesk',
+      body: [para(h`Hi ${who(name)}, your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.`),
         referralCode ? box(h`<div style="font:400 14px/20px ${raw(FONT)};color:${raw(MUTED)};">Your referral code</div><div style="font:800 24px/32px 'Courier New',Courier,monospace;letter-spacing:3px;color:${raw(INK)};padding-top:2px;">${t(referralCode)}</div>`) : '',
-        ...(referralCode ? [small('Friends who sign up with your code get bonus free tests, and you earn free tests too.')] : [])],
-      text: [`Hi ${who(name)},`, '', 'Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, 'Friends who sign up with your code get bonus free tests, and you earn free tests too.'] : [])],
+        ...(referralCode ? [small(REFERRAL)] : [])],
+      text: [`Hi ${who(name)},`, '', 'Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, REFERRAL] : [])],
       cta: { label: 'Open RankDesk', url: base() },
     }),
   }),
@@ -210,18 +222,6 @@ const emailTemplates = {
       alt: { label: `View or download your ${dl}`, url: invoice.razorpayInvoiceUrl },
     }),
   }); },
-
-  contestResult: (name, contestName, rank, prize) => ({
-    subject: `RankDesk — ${t(contestName)}: you ranked #${t(rank)}`,
-    ...render({
-      pre: `You ranked #${t(rank)} in ${t(contestName)}.`,
-      title: 'Contest result',
-      body: [para(h`Hi ${who(name)}, here is how you placed in ${t(contestName)}.`),
-        box(h`<div style="font:800 36px/42px ${raw(FONT)};color:${raw(INK)};">Rank #${t(rank)}</div><div style="font:400 15px/22px ${raw(FONT)};color:${raw(MUTED)};padding-top:4px;">${t(contestName)}</div>${prize ? h`<div style="font:700 15px/22px ${raw(FONT)};color:${raw(INK)};padding-top:8px;">Prize: ${t(prize)}</div>` : ''}`)],
-      text: [`Hi ${who(name)},`, '', `Rank #${t(rank)} in ${t(contestName)}.`, ...(prize ? [`Prize: ${t(prize)}`] : [])],
-      cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
-    }),
-  }),
 };
 
-module.exports = { sendMail, mailStatus, emailTemplates };
+module.exports = { sendMail, mailStatus, emailTemplates, render }; // render: exported for tests
