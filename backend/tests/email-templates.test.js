@@ -91,7 +91,11 @@ test('the OTP is in the box and in the text; the reset and CTA links come only f
   const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map(x => x[1]);
   for (const [k, m] of Object.entries(all(XSS, XSS))) for (const u of hrefs(m.html)) assert.ok(/^(https:\/\/app\.example\.test(\/|$)|https:\/\/rzp\.io\/i\/abc$|mailto:support@rankdeskai\.in$)/.test(u), `${k}: href ${u}`);
   // a hostile token is encoded, never spliced into the URL
-  assert.ok(!T.resetPassword('A', '"><script>').html.includes('<script>'));
+  const hostile = T.resetPassword('A', '"><script>');
+  for (const part of [hostile.html, hostile.text]) assert.ok(part.includes('token=%22%3E%3Cscript%3E'), 'percent-encoded in the link');
+  assert.ok(!hostile.html.includes('<script>'));
+  const amp = T.resetPassword('A', 'a&b#c=d');
+  for (const part of [amp.html, amp.text]) assert.ok(part.includes('token=a%26b%23c%3Dd'), '& # = cannot add a parameter or fragment');
 });
 
 test('a link that is not http(s) is dropped rather than rendered', () => {
