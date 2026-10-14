@@ -806,21 +806,27 @@ const TEST_MAILS = {
   resetPassword: (n) => emailTemplates.resetPassword(n, 'sample-token-not-valid'),
   accountDeleted: () => emailTemplates.accountDeleted(),
 };
-// Sends one sample mail to the CALLER's own address, so the founder can look at each email without taking an exam. Deliberately takes no
-// recipient: an endpoint that mails arbitrary text to an arbitrary address is a spam relay (same rule as /push/test). 10 per hour per admin.
+// Where test mails go: the one fixed inbox in TEST_MAIL_TO when it is set (the seeded admin address may not be a real inbox), else the caller's own
+// address. Read from the environment per call; the request has no say in it. A set-but-malformed value yields null, so nothing is sent anywhere.
+const SINGLE_ADDRESS = /^[^\s@,;:<>()[\]"'\\]+@[^\s@,;:<>()[\]"'\\]+\.[^\s@,;:<>()[\]"'\\]+$/;
+const testMailTo = (user) => { const v = process.env.TEST_MAIL_TO; if (v === undefined || v === '') return user.email; return v.length <= 254 && SINGLE_ADDRESS.test(v) ? v : null; };
+const maskTo = (a) => { const [l, d] = a.split('@'); return `${l.length > 2 ? l[0] + '*****' + l[l.length - 1] : l[0] + '*****'}@${d}`; };   // n*****a@gmail.com, never the full address
+// Sends one sample mail so the founder can look at each email without taking an exam. Deliberately takes no recipient: an endpoint that mails
+// arbitrary text to an arbitrary address is a spam relay (same rule as /push/test). 10 per hour per admin.
 adminRouter.post('/test-mail', adminAuth, testMailLimiter, [
   body('template').isString().isIn(Object.keys(TEST_MAILS)).withMessage('Unknown template'),
 ], async (req, res) => {
   if (aInvalid(req, res)) return;
   const { template } = req.body;
-  let out;
-  try {
+  let out; const to = testMailTo(req.user);
+  if (!to) { console.error('[test-mail] TEST_MAIL_TO is set but is not a single valid email address; nothing was sent'); out = { sent: false, reason: 'bad_test_mail_to' }; }
+  else try {
     const mail = TEST_MAILS[template](req.user.name);
-    const r = await withTimeout(sendMail({ to: req.user.email, ...mail, subject: `[TEST] ${mail.subject}` }), 10000, 'timed out after 10s');   // an SMTP host that never answers must not hang the admin
-    out = r && r.sent ? { sent: true } : { sent: false, reason: (r && r.reason) || 'not_sent' };
-  } catch (err) { console.error('[test-mail]', template, redactSecrets(String(err && err.message)).slice(0, 200)); out = { sent: false, reason: 'send_failed' }; }
+    const r = await withTimeout(sendMail({ to, ...mail, subject: `[TEST] ${mail.subject}` }), 10000, 'timed out after 10s');   // an SMTP host that never answers must not hang the admin
+    out = r && r.sent ? { sent: true, to: maskTo(to) } : { sent: false, reason: (r && r.reason) || 'not_sent', to: maskTo(to) };
+  } catch (err) { console.error('[test-mail]', template, redactSecrets(String(err && err.message)).split(to).join('***').slice(0, 200)); out = { sent: false, reason: 'send_failed', to: maskTo(to) }; }   // an SMTP error can quote the recipient
   await audit(req, { action: 'mail.test', target_type: 'test_mail', before: {}, after: { template, outcome: out.sent ? 'sent' : out.reason } });   // after the send, so the row records what happened; best effort, never throws
-  res.status(out.reason === 'send_failed' ? 502 : 200).json(out);
+  res.status(out.reason === 'send_failed' ? 502 : out.reason === 'bad_test_mail_to' ? 500 : 200).json(out);
 });
 
 adminRouter.get('/push/status', diagnosticLimiter, adminAuth, async (req, res) => {

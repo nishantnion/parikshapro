@@ -30,6 +30,8 @@ const call = async (token, body) => {
   return { status: r.status, json };
 };
 const mk = async (role, extra = {}) => { n++; const email = `${role}${n}-${crypto.randomBytes(3).toString('hex')}@example.test`; const u = await M.User.create({ name: `Priya Sharma ${n}`, email, password_hash: 'x', role, ...extra }); return { id: u.id, email, token: jwt.sign({ id: u.id }, process.env.JWT_SECRET, { expiresIn: '5m' }) }; };
+delete process.env.TEST_MAIL_TO;   // a developer's shell must not change what these tests mean
+const maskOf = (e) => { const [l, d] = e.split('@'); return `${l[0]}*****${l.length > 2 ? l[l.length - 1] : ''}@${d}`; };
 const reset = () => { mailed.length = 0; outcome = { sent: true }; };
 
 before(async () => {
@@ -54,7 +56,7 @@ test('admin and superadmin can send every template, each to their own address on
       reset();
       const r = await call(a.token, { template });
       assert.strictEqual(r.status, 200, `${role}/${template}`);
-      assert.deepStrictEqual(r.json, { sent: true });
+      assert.deepStrictEqual(r.json, { sent: true, to: maskOf(a.email) });
       assert.strictEqual(mailed.length, 1);
       assert.strictEqual(mailed[0].to, a.email);
       assert.ok(mailed[0].subject.startsWith('[TEST] ') && !mailed[0].subject.startsWith('[TEST] [TEST]'), mailed[0].subject);
@@ -110,10 +112,10 @@ test('not configured is surfaced honestly, a thrown SMTP error is a 502 with no 
   reset(); const a = await mk('admin');
   outcome = { sent: false, reason: 'not_configured' };
   let r = await call(a.token, { template: 'otp' });
-  assert.strictEqual(r.status, 200); assert.deepStrictEqual(r.json, { sent: false, reason: 'not_configured' });
+  assert.strictEqual(r.status, 200); assert.deepStrictEqual(r.json, { sent: false, reason: 'not_configured', to: maskOf(a.email) });
   outcome = new Error('535 auth failed for secret-user@gmail.com');
   r = await call(a.token, { template: 'otp' });
-  assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed' });
+  assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed', to: maskOf(a.email) });
 });
 
 test('each send leaves an audit row naming the template and nothing about the recipient', async () => {
@@ -173,7 +175,7 @@ test('an SMTP error that quotes the mail account and password is redacted before
   try {
     outcome = new Error('535 Username and Password not accepted for founder-mail@example.test with hunter2-app-password');
     const r = await call(a.token, { template: 'otp' });
-    assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed' });
+    assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed', to: maskOf(a.email) });
   } finally { console.error = log; for (const [k, v] of [['EMAIL_USER', prev[0]], ['EMAIL_PASS', prev[1]]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
   const logged = lines.join('|');
   assert.ok(logged.includes('[test-mail] otp') && logged.includes('***'), logged);
@@ -186,10 +188,62 @@ test('an SMTP host that never answers: 502 send_failed after about 10 s, audited
   const t0 = Date.now();
   try {
     const r = await call(a.token, { template: 'otp' });
-    assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed' });
+    assert.strictEqual(r.status, 502); assert.deepStrictEqual(r.json, { sent: false, reason: 'send_failed', to: maskOf(a.email) });
   } finally { hang = false; console.error = log; }
   const ms = Date.now() - t0;
   assert.ok(ms >= 9500 && ms < 15000, `took ${ms} ms`);
   const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id } });
   assert.deepStrictEqual(rows.map(r => r.changes), [{ template: [null, 'otp'], outcome: [null, 'send_failed'] }]);
+});
+
+// ── TEST_MAIL_TO: one fixed inbox, decided by the server's environment only ───────────────────────────────────────────────
+const FIXED = 'founder.inbox@example.test';
+const withTo = async (value, fn) => { const prev = process.env.TEST_MAIL_TO; if (value === undefined) delete process.env.TEST_MAIL_TO; else process.env.TEST_MAIL_TO = value; try { return await fn(); } finally { if (prev === undefined) delete process.env.TEST_MAIL_TO; else process.env.TEST_MAIL_TO = prev; } };
+
+test('TEST_MAIL_TO set: the mail goes only there, even if the request names another recipient; the response masks it', async () => {
+  reset(); const a = await mk('admin');
+  await withTo(FIXED, async () => {
+    const r = await fetch(`${base}/admin/test-mail?to=victim@example.com`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.9.9.9', 'X-Test-Mail-To': 'victim@example.com', Authorization: `Bearer ${a.token}` }, body: JSON.stringify({ template: 'otp', to: 'victim@example.com', recipient: 'victim@example.com' }) });
+    const json = await r.json();
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(json, { sent: true, to: 'f*****x@example.test' });
+    assert.ok(!JSON.stringify(json).includes(FIXED));
+  });
+  assert.strictEqual(mailed.length, 1); assert.strictEqual(mailed[0].to, FIXED);
+  assert.ok(!JSON.stringify(mailed[0]).includes('victim@'));
+});
+
+test('TEST_MAIL_TO unset or empty: the admin own email, as before', async () => {
+  const a = await mk('admin');
+  for (const v of [undefined, '']) { reset(); await withTo(v, async () => { assert.strictEqual((await call(a.token, { template: 'otp' })).status, 200); }); assert.strictEqual(mailed[0].to, a.email); }
+});
+
+test('TEST_MAIL_TO set but malformed: nothing is sent anywhere, 500 bad_test_mail_to, no address in the answer', async () => {
+  const log = console.error; const lines = [];
+  for (const bad of ['a@example.test,b@example.test', 'a@example.test b@example.test', 'a@example.test\n', 'a@example.test\nBcc: v@example.test', ' a@example.test', 'founder.example.test', 'a@b', '<a@example.test>', 'a@example.test;b@example.test', '@example.test', 'a@@example.test']) {
+    reset(); const a = await mk('admin'); console.error = (...x) => lines.push(x.join(' '));
+    try { await withTo(bad, async () => { const r = await call(a.token, { template: 'otp' }); assert.strictEqual(r.status, 500, JSON.stringify(bad)); assert.deepStrictEqual(r.json, { sent: false, reason: 'bad_test_mail_to' }); }); } finally { console.error = log; }
+    assert.strictEqual(mailed.length, 0, JSON.stringify(bad));
+    const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id } });
+    assert.deepStrictEqual(rows.map(r => r.changes), [{ template: [null, 'otp'], outcome: [null, 'bad_test_mail_to'] }]);
+  }
+  assert.ok(lines.some(l => l.includes('TEST_MAIL_TO')) && !lines.join('|').includes('example.test'), lines.join('|'));
+});
+
+test('neither the audit row nor the server log carries the full address (an SMTP error quoting it is redacted)', async () => {
+  reset(); const a = await mk('admin'); const log = console.error, lines = [];
+  console.error = (...x) => lines.push(x.join(' '));
+  try { await withTo(FIXED, async () => { outcome = new Error(`550 5.1.1 <${FIXED}> recipient rejected`); assert.strictEqual((await call(a.token, { template: 'welcome' })).status, 502); }); } finally { console.error = log; }
+  assert.ok(lines.some(l => l.includes('[test-mail] welcome') && l.includes('***')), lines.join('|'));
+  assert.ok(!lines.join('|').includes(FIXED));
+  const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id } });
+  assert.ok(rows.length === 1 && !JSON.stringify(rows[0].toJSON()).includes('founder.inbox') && !JSON.stringify(rows[0].toJSON()).includes(a.email));
+});
+
+test('the mask never reveals the whole address, including very short local parts', async () => {
+  for (const [addr, want] of [['n@x.test', 'n*****@x.test'], ['ab@x.test', 'a*****@x.test'], ['nishant@gmail.com', 'n*****t@gmail.com']]) {
+    reset(); const a = await mk('admin');
+    const r = await withTo(addr, () => call(a.token, { template: 'otp' }));
+    assert.strictEqual(r.json.to, want); assert.notStrictEqual(r.json.to, addr);
+  }
 });
