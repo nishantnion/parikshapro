@@ -554,13 +554,14 @@ body {
 .exam-act-next { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); padding: 0 var(--s5); }
 .exam-act-next:active:not(:disabled) { background: var(--blue-press); }
 
-/* Tukka Meter: "how sure?" under the options, shown only once one is picked. In the scrolling area, so the pinned bar and the timer never move. */
-.exam-sure { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s4); padding: var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--rad); }
-.exam-sure-q { font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink-2); }
+/* Tukka Meter: "how sure?" under the options, shown only once one is picked. One compact row that sticks to the bottom of the scrolling area, so it is in view without scrolling even on a short laptop screen; the pinned bar and the timer never move. */
+.exam-sure { position: sticky; bottom: var(--s2); z-index: 2; display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); padding: var(--s2) var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--rad); background: var(--page); }
+.exam-sure-q { flex: none; font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink-2); }
 .exam-sure-opt { font-weight: 400; color: var(--ink-3); }
-.exam-sure-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+.exam-sure-chips { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
+@media (max-width: 480px) { .exam-sure-opt { display: none; } .exam-sure { gap: var(--s2); } }
 .exam-sure-chip {
-  min-height: var(--tap); padding: 0 var(--s2); border: 1px solid var(--line-strong); border-radius: var(--rad);
+  min-height: 40px; padding: 0 var(--s2); border: 1px solid var(--line-strong); border-radius: var(--rad);
   background: var(--card); color: var(--ink); font: inherit; font-size: var(--f-sub); font-weight: var(--w-semi); cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
