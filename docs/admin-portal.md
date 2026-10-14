@@ -152,6 +152,7 @@ Empty: "No user matches." Error: server text.
 |---|---|---|---|
 | GET | `/api/health/deep` | public | exists |
 | GET | `/admin/mail/status`, `/admin/push/status`; POST `/admin/push/test` | admin, `diagnosticLimiter` | exist; behind a "Check" button, never on load |
+| POST | `/admin/test-mail` | admin, `testMailLimiter` (10/hour/admin) | `template` isString isIn the `TEST_MAILS` keys. **No recipient**: always `req.user.email`, subject `[TEST] ...`, invented sample data. `{ sent, reason? }`, 502 `send_failed` on an SMTP error or a 10 s timeout. The audit row (`template`, `outcome`) is written after the send. Audit `mail.test` |
 | GET | `/admin/system/usage?days=7` | admin | **new**. `days` 1-30. Reads `usage_counters` scope `global` for `ai_requests`, `fallback_paise`, `bank_builds` + SUM of per-user `papers` per day; returns caps from env as numbers. ≤ 4×30 rows |
 | GET | `/admin/settings` | admin | **new**, read-only: `contests_enabled`, `mentorship_enabled`, `olympiad_enabled` (missing row = off) |
 
@@ -202,7 +203,7 @@ Bank/forum/contest actions write it after the change (fail open, log the error) 
 `changes` holds `{ field: [before, after] }` for changed fields only and **never** names, emails, message bodies or tokens; ids are enough.
 No IP or user agent stored (PII minimisation; reconsider if more admins join).
 
-Action names (v1): `user.update`, `user.role`, `user.plan`, `broadcast.send`, `contest.create`, `contest.update`, `forum.moderate`, `bank.review`, `bank.edit`, `bank.build`, `flag.resolve`, `mentor.create`, `mentor.update`, `mentor_request.update` (later: `setting.update` with the flag toggle). `txn.refund_close` was dropped with the refund close-out. Only user PATCH (role / plan / credits / verified) fails closed; everything else is best-effort.
+Action names (v1): `user.update`, `user.role`, `user.plan`, `broadcast.send`, `contest.create`, `contest.update`, `forum.moderate`, `bank.review`, `bank.edit`, `bank.build`, `flag.resolve`, `mentor.create`, `mentor.update`, `mentor_request.update`, `mail.test` (later: `setting.update` with the flag toggle). `txn.refund_close` was dropped with the refund close-out. Only user PATCH (role / plan / credits / verified) fails closed; everything else is best-effort.
 
 `GET /admin/audit?actor_id&target_type&target_id&action&page&limit` (as built in PR #47: `page` 1..10000, `limit` 1..100, newest first, response `{entries,total,page,limit}`; offset paging, so a row written between two page loads can shift a page by one. A `before=<created_at>` cursor is a later option if the log gets large) — admin sees own rows, superadmin all. No PUT/DELETE route exists.
 Account deletion (`routes/account.js`) must **not** touch audit rows (they hold ids, no PII).

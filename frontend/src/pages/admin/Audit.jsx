@@ -10,12 +10,12 @@ const LIMIT = 20;
 const ACTIONS = {
   'user.role': 'Changed a user role', 'user.plan': 'Changed a user plan', 'user.update': 'Edited a user',
   'contest.create': 'Created a contest', 'contest.update': 'Edited a contest',
-  'broadcast.send': 'Sent a broadcast', 'forum.moderate': 'Moderated a forum post',
+  'broadcast.send': 'Sent a broadcast', 'mail.test': 'Test mail', 'forum.moderate': 'Moderated a forum post',
   'mentor.create': 'Added a mentor', 'mentor.update': 'Edited a mentor', 'mentor_request.update': 'Updated a mentor request',
   'bank.build': 'Built bank questions', 'bank.review': 'Reviewed a bank question', 'bank.edit': 'Edited a bank question', 'flag.resolve': 'Resolved a question flag',
 };
 const TARGETS = {
-  user: 'User', contest: 'Contest', forum_post: 'Forum post', broadcast: 'Broadcast', mentor: 'Mentor', mentor_request: 'Mentor request',
+  user: 'User', contest: 'Contest', forum_post: 'Forum post', broadcast: 'Broadcast', test_mail: 'Test mail', mentor: 'Mentor', mentor_request: 'Mentor request',
   bank_question: 'Bank question', bank_build: 'Bank build', flag: 'Question flag',
 };
 const FIELDS = {
@@ -24,7 +24,7 @@ const FIELDS = {
   prize_description: 'Prize text', is_pinned: 'Pinned', review_status: 'Review status', correct: 'Correct option', verifier_ok: 'Verifier OK',
   question_review_status: 'Question status', series_id: 'Series', class_level: 'Class', variant: 'Variant', section_name: 'Section', count: 'Count',
   verify: 'Verify', topic: 'Topic', type: 'Type', plan: 'Audience plan', title_len: 'Title length', body_len: 'Message length', recipients: 'Recipients',
-  is_active: 'Active', exams: 'Exams', languages: 'Languages', admin_note: 'Note',
+  is_active: 'Active', exams: 'Exams', languages: 'Languages', admin_note: 'Note', template: 'Template', outcome: 'Outcome',
 };
 const label = (map, k) => map[k] || String(k).replace(/_/g, ' ');
 const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };

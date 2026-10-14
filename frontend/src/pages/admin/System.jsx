@@ -62,14 +62,33 @@ function PushCard() {
   );
 }
 
+// Label per emailTemplates key (backend/routes/misc.js TEST_MAILS). The mail goes to the admin's own address only; the server takes no recipient.
+const TEST_MAILS = [['otp', 'Verify email (OTP)'], ['welcome', 'Welcome'], ['results', 'Result ready'], ['examReminder', 'Exam reminder'], ['invoice', 'Payment receipt / invoice'], ['resetPassword', 'Reset password'], ['accountDeleted', 'Account deleted']];
+const TEST_MAIL_WHY = { not_configured: 'mail is not configured on the server (EMAIL_USER / EMAIL_PASS)', send_failed: 'the mail server refused it or did not answer within 10 s, use Check mail to see why', rate_limited: 'limit reached, try again in an hour' };
+
 function MailCard() {
   const [st, setSt] = useState(null); const [busy, setBusy] = useState(false);
+  const [tpl, setTpl] = useState(TEST_MAILS[0][0]); const [sending, setSending] = useState(false); const [msg, setMsg] = useState('');
+  const sendTest = async () => {
+    setSending(true); setMsg('');
+    try { const r = (await adminAPI.testMail(tpl)).data; setMsg(r.sent ? 'Sent to your admin email' : `Not sent: ${TEST_MAIL_WHY[r.reason] || r.reason || 'unknown reason'}`); }
+    catch (e) { const d = e.response?.data; setMsg(`Not sent: ${TEST_MAIL_WHY[d?.reason] || errMsg(e)}`); }
+    setSending(false);
+  };
   const run = async () => { setBusy(true); try { setSt((await adminAPI.mailStatus()).data); } catch (e) { toast.error(errMsg(e)); } setBusy(false); };
   return (
     <div className="card mb-16">
       <div className="bold mb-4">Email</div>
       <div className="text-muted text-sm mb-12">Why a verification code or result mail did not arrive. The check opens a real SMTP connection (up to 10 s).</div>
       <button className="btn btn-secondary btn-sm mb-12" onClick={run} disabled={busy}>{busy ? 'Checking...' : 'Check mail'}</button>
+      <div className="text-muted text-sm mb-4">Send test mail: a sample copy of an email, with made-up data, sent only to your own admin address.</div>
+      <div className="flex gap-8 mb-4" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        <select className="input select" style={{ width: 'auto' }} aria-label="Email template" value={tpl} onChange={e => { setTpl(e.target.value); setMsg(''); }} disabled={sending}>
+          {TEST_MAILS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <button className="btn btn-primary btn-sm" onClick={sendTest} disabled={sending}>{sending ? 'Sending...' : 'Send test mail'}</button>
+      </div>
+      <div className="text-sm mb-12" role="status" aria-live="polite" style={{ minHeight: 20 }}>{msg}</div>
       {st && <>
         <Row ok={st.user_set && st.pass_set} label="EMAIL_USER and EMAIL_PASS" hint={st.configured ? undefined : `missing: ${[!st.user_set && 'EMAIL_USER', !st.pass_set && 'EMAIL_PASS'].filter(Boolean).join(', ')}`} />
         <Row ok={st.from_set ? true : null} label="EMAIL_FROM" hint={st.from_set ? undefined : 'not set (optional)'} />

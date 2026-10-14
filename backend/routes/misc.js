@@ -12,9 +12,11 @@ const { sanitizeTutorMessages } = require('../utils/tutorContext');
 const { examName: catalogueName } = require('../config/examCatalogue');
 const { notify } = require('../utils/notify');
 const { sendPush, pushDiagnostics } = require('../utils/push');
-const { mailStatus } = require('../utils/email');
+const { mailStatus, sendMail, emailTemplates, redactSecrets } = require('../utils/email');
+const { withTimeout } = require('../utils/withTimeout');
+const { gstRate, amountWithTax } = require('../utils/tax');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, mistakesLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { tutorAllowed, reopenedDeadline, userView } = require('./payments');
 const { packExpired, testsLeft } = require('../utils/packTests');
@@ -790,6 +792,35 @@ adminRouter.post('/notifications/broadcast', superadminAuth, adminWriteLimiter, 
 adminRouter.get('/mail/status', diagnosticLimiter, adminAuth, async (req, res) => {
   try { res.json(await mailStatus()); }
   catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Sample data for POST /admin/test-mail. Everything except the admin's own name is invented and obviously a sample. The OTP and the
+// reset token are dummies that no flow will accept: nothing is written to any user row, and no real code or token is ever built here.
+// Built per call, so the invoice follows the current GST_RATE and the reminder time is always "soon".
+const TEST_MAILS = {
+  otp: (n) => emailTemplates.otp(n, '000000'),
+  welcome: (n) => emailTemplates.welcome(n, 'SAMPLE-CODE'),
+  results: (n) => emailTemplates.results(n, 'JEE Main Mock Test', 72, 24, null), // no attempt id: the button goes to My tests
+  examReminder: (n) => emailTemplates.examReminder(n, 'JEE Main Mock Test', new Date(Date.now() + 30 * 60 * 1000)),
+  invoice: (n) => { const total = amountWithTax(100); return emailTemplates.invoice(n, { number: 'TEST-0001', date: new Date(), description: 'Sample plan (test mail)', testsAdded: 10, validTill: 'No end date', amount: 100, gst: total - 100, gstRate: gstRate(), total, paymentId: 'pay_SAMPLE_NOT_REAL' }); },
+  resetPassword: (n) => emailTemplates.resetPassword(n, 'sample-token-not-valid'),
+  accountDeleted: () => emailTemplates.accountDeleted(),
+};
+// Sends one sample mail to the CALLER's own address, so the founder can look at each email without taking an exam. Deliberately takes no
+// recipient: an endpoint that mails arbitrary text to an arbitrary address is a spam relay (same rule as /push/test). 10 per hour per admin.
+adminRouter.post('/test-mail', adminAuth, testMailLimiter, [
+  body('template').isString().isIn(Object.keys(TEST_MAILS)).withMessage('Unknown template'),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
+  const { template } = req.body;
+  let out;
+  try {
+    const mail = TEST_MAILS[template](req.user.name);
+    const r = await withTimeout(sendMail({ to: req.user.email, ...mail, subject: `[TEST] ${mail.subject}` }), 10000, 'timed out after 10s');   // an SMTP host that never answers must not hang the admin
+    out = r && r.sent ? { sent: true } : { sent: false, reason: (r && r.reason) || 'not_sent' };
+  } catch (err) { console.error('[test-mail]', template, redactSecrets(String(err && err.message)).slice(0, 200)); out = { sent: false, reason: 'send_failed' }; }
+  await audit(req, { action: 'mail.test', target_type: 'test_mail', before: {}, after: { template, outcome: out.sent ? 'sent' : out.reason } });   // after the send, so the row records what happened; best effort, never throws
+  res.status(out.reason === 'send_failed' ? 502 : 200).json(out);
 });
 
 adminRouter.get('/push/status', diagnosticLimiter, adminAuth, async (req, res) => {
