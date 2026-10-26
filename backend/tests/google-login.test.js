@@ -14,9 +14,12 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const express = require('express');
 const jwt = require('jsonwebtoken');
-const { OAuth2Client } = require('google-auth-library');
+const { OAuth2Client, gaxios } = require('google-auth-library');
+// Routes destructure sendMail at require time, so it is replaced before the router loads.
+const mailed = [];
+require('../utils/email').sendMail = async (m) => { mailed.push(m); return { sent: true }; };
 const M = require('../models');
-const { deletedEmailFor } = require('../middleware/auth');
+const { deletedEmailFor, deletedBefore } = require('../middleware/auth');
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pubPem = publicKey.export({ type: 'spki', format: 'pem' });
@@ -27,7 +30,7 @@ const AUD = process.env.GOOGLE_CLIENT_ID;
 let seq = 0;
 const idToken = (over = {}, opts = {}) => {
   seq++;
-  const claims = { iss: 'https://accounts.google.com', aud: AUD, sub: `1000${seq}`, email: `g${seq}@example.test`, email_verified: true, name: 'Asha Verma', ...over };
+  const claims = { iss: 'https://accounts.google.com', aud: AUD, sub: `1000${seq}`, email: `g${seq}@example.test`, email_verified: true, name: 'Asha Verma', hd: 'example.test', ...over }; // hd: a Workspace domain, so Google vouches for the (example.test) address
   for (const k of Object.keys(claims)) if (claims[k] === undefined) delete claims[k];
   return jwt.sign(claims, privateKey, { algorithm: 'RS256', keyid: 'k1', ...(claims.exp ? {} : { expiresIn: '1h' }), ...opts });
 };
@@ -85,9 +88,12 @@ test('rejected tokens: wrong audience, email_verified false, expired, wrong issu
   assert.strictEqual(await M.User.count(), before);
 });
 
-test('Google unreachable while fetching its keys: 503, not a misleading "token rejected"', async () => {
-  certsFail = Object.assign(new Error('getaddrinfo ENOTFOUND'), { name: 'GaxiosError' });
+test('Google unreachable while fetching its keys: 503 (a REAL GaxiosError), not a misleading "token rejected"', async () => {
+  certsFail = new gaxios.GaxiosError('Failed to retrieve verification certificates: getaddrinfo ENOTFOUND www.googleapis.com', {});
   try { assert.strictEqual((await google(idToken())).status, 503); } finally { certsFail = null; }
+  // an Error that merely claims the name is not Google being down
+  certsFail = Object.assign(new Error('x'), { name: 'GaxiosError' });
+  try { assert.strictEqual((await google(idToken())).status, 401); } finally { certsFail = null; }
 });
 
 test('token never reaches the logs, on success or failure', async () => {
@@ -95,10 +101,14 @@ test('token never reaches the logs, on success or failure', async () => {
   const orig = { log: console.log, warn: console.warn, error: console.error };
   for (const k of Object.keys(orig)) console[k] = (...a) => { lines.push(a.map(x => (x && x.stack) || String(x)).join(' ')); };
   const good = idToken(); const expired = idToken({ exp: Math.floor(Date.now() / 1000) - 3600, iat: Math.floor(Date.now() / 1000) - 7200 }); const junk = 'aaa.bbb.ccc';
-  try { await google(good); await google(expired); await google(junk); await google('only-one-segment'); } finally { Object.assign(console, orig); }
+  const boom = idToken({ email: 'boom@example.test' }); let r500;
+  const realCreate = M.User.create; M.User.create = async () => { throw new Error('boom db write failed'); };
+  try { await google(good); await google(expired); await google(junk); await google('only-one-segment'); r500 = await google(boom); } finally { M.User.create = realCreate; Object.assign(console, orig); }
+  assert.strictEqual(r500.status, 500, 'a failure after verification is a 500 ...');
   const all = lines.join('\n');
-  for (const t of [good, expired, junk, 'only-one-segment']) assert.ok(!all.includes(t), 'token found in logs');
-  assert.ok(!all.includes(good.split('.')[1]), 'payload segment found in logs');
+  assert.ok(all.includes('boom db write failed') && all.includes('[auth/google]'), '... logged with its message and stack, like /login');
+  for (const t of [good, expired, junk, boom, 'only-one-segment']) assert.ok(!all.includes(t), 'token found in logs');
+  assert.ok(!all.includes(good.split('.')[1]) && !all.includes(boom.split('.')[1]), 'payload segment found in logs');
 });
 
 test('new user: verified at once, no OTP, 5 free tests, welcome notification, and the response shape is /login\'s', async () => {
@@ -178,37 +188,126 @@ test('linking a VERIFIED account keeps its password and sets google_sub', async 
   assert.strictEqual((await post('/login', { email: 'linkme@gmail.com', password: 'Keep-me-1' })).status, 200, 'the old password still works');
   assert.strictEqual(await M.Notification.count({ where: { user_id: u.id, title: 'Google sign-in linked' } }), 1);
   assert.strictEqual(await M.User.count({ where: { email: 'linkme@gmail.com' } }), 1, 'no second account');
+  await new Promise(r => setTimeout(r, 50));
+  const m = mailed.filter(x => x.to === 'linkme@gmail.com' && /Google sign-in linked/.test(x.subject));
+  assert.strictEqual(m.length, 1, 'the owner is told, at the account\'s own address'); assert.ok(m[0].text.includes('If this was not you'));
+  await google(idToken({ sub: row.google_sub, email: 'Link.Me+promo@gmail.com' }));
+  await new Promise(r => setTimeout(r, 50));
+  assert.strictEqual(mailed.filter(x => x.to === 'linkme@gmail.com' && /linked/.test(x.subject)).length, 1, 'signing in again does not mail again');
 });
 
-test('linking an UNVERIFIED account (pre-registered by someone else) kills the old password, OTP, reset and refresh tokens', async () => {
-  const reg = await post('/register', { name: 'Attacker', email: 'victim@example.test', password: 'attacker-pw-1' });
+test('S1: an address Google cannot vouch for (not gmail, no hd) touches no account: no link, no new account', async () => {
+  const victim = await mkUser({ email: 'ceo@corp-mail.test' });
+  const n = await M.User.count();
+  const r = await google(idToken({ email: 'ceo@corp-mail.test', hd: undefined }));
+  assert.strictEqual(r.status, 403); assert.strictEqual(r.json.error, 'This Google account uses an email Google cannot vouch for. Please sign up with your email and password instead.');
+  assert.strictEqual((await M.User.findByPk(victim.id)).google_sub, null);
+  assert.strictEqual((await google(idToken({ email: 'nobody@corp-mail.test', hd: '   ' }))).status, 403, 'a blank hd is not a vouch');
+  assert.strictEqual(await M.User.count(), n);
+  // gmail / googlemail need no hd; a Workspace domain is vouched by hd
+  assert.strictEqual((await google(idToken({ email: 'fresh.person@googlemail.com', hd: undefined }))).status, 200);
+  assert.ok(await M.User.findOne({ where: { email: 'freshperson@gmail.com' } }), 'googlemail.com is stored as gmail.com, like every other route');
+  assert.strictEqual((await google(idToken({ email: 'staff@school.test', hd: 'school.test' }))).status, 200);
+});
+
+test('S1: a sub-matched login of an already linked account stays allowed even when the address is no longer vouched', async () => {
+  const u = await mkUser({ email: 'kept@example.test', google_sub: 'sub-novouch' });
+  const r = await google(idToken({ sub: 'sub-novouch', email: 'moved@corp-mail.test', hd: undefined }));
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.json.user.id, u.id);
+});
+
+test('S4: a google_sub that belongs to an admin account is refused too', async () => {
+  await mkUser({ email: 'boss2@example.test', role: 'superadmin', google_sub: 'sub-boss' });
+  assert.strictEqual((await google(idToken({ sub: 'sub-boss' }))).status, 403);
+});
+
+test('L2: target_exams picks the exams of a NEW account only; bad shapes are 400', async () => {
+  assert.strictEqual((await google(idToken({ email: 'exams1@example.test' }), { target_exams: ['neet', 'upsc'] })).status, 200);
+  assert.deepStrictEqual((await M.User.findOne({ where: { email: 'exams1@example.test' } })).target_exams, ['neet', 'upsc']);
+  const old = await mkUser({ email: 'exams2@example.test', target_exams: ['jee'] });
+  await google(idToken({ email: 'exams2@example.test' }), { target_exams: ['gate'] });
+  assert.deepStrictEqual((await M.User.findByPk(old.id)).target_exams, ['jee'], 'an existing account keeps its exams');
+  for (const bad of ['neet', [], [1], [{}], Array(21).fill('jee'), ['x'.repeat(31)]]) assert.strictEqual((await google(idToken(), { target_exams: bad })).status, 400, JSON.stringify(bad));
+  await google(idToken({ email: 'exams3@example.test' }), { target_exams: null });
+  assert.deepStrictEqual((await M.User.findOne({ where: { email: 'exams3@example.test' } })).target_exams, ['jee'], 'null means the default');
+});
+
+test('S2: an UNVERIFIED row on the address is RETIRED, not linked: the pre-registering attacker loses everything, the real owner gets a fresh account', async () => {
+  const legit = await mkUser({ tests_remaining: 2, free_tests_expire_at: new Date(Date.now() + days(5)) });          // the real owner's friend, whose code the owner uses
+  const decoy = await mkUser({ tests_remaining: 2, free_tests_expire_at: new Date(Date.now() + days(5)) });         // the referrer the attacker used
+  const reg = await post('/register', { name: 'Attacker', email: 'victim@example.test', password: 'attacker-pw-1', referral_code: decoy.referral_code });
   assert.strictEqual(reg.status, 201);
-  const attackerRefresh = reg.json.tokens.refresh;
-  await M.User.update({ reset_token: 'abc', reset_token_expires: new Date(Date.now() + 3600000) }, { where: { email: 'victim@example.test' } });
-  const before = await M.User.findOne({ where: { email: 'victim@example.test' } });
-  assert.strictEqual(before.is_verified, false); assert.ok(before.otp);
-  await new Promise(r => setTimeout(r, 1100)); // a JWT is deterministic within one second (same id, same iat): let the new refresh token differ
-  const r =await google(idToken({ email: 'victim@example.test' }));
-  assert.strictEqual(r.status, 200); assert.strictEqual(r.json.user.id, before.id);
-  const row = await M.User.findByPk(before.id);
-  assert.strictEqual(row.is_verified, true); assert.ok(row.google_sub);
-  assert.strictEqual(row.otp, null); assert.strictEqual(row.otp_expires, null); assert.strictEqual(row.reset_token, null); assert.strictEqual(row.reset_token_expires, null);
-  assert.notStrictEqual(row.password_hash, before.password_hash);
-  assert.notStrictEqual(row.refresh_token, attackerRefresh); assert.strictEqual(row.refresh_token, r.json.tokens.refresh);
+  const old = await M.User.findOne({ where: { email: 'victim@example.test' } });
+  assert.strictEqual(old.is_verified, false); assert.ok(old.otp);
+  const attackerAccess = reg.json.tokens.access, attackerRefresh = reg.json.tokens.refresh;
+  await M.DeviceToken.create({ user_id: old.id, token: 'attacker-fcm-token', platform: 'android' });
+  await M.Referral.create({ referrer_id: old.id, referee_id: (await mkUser()).id, status: 'pending' }); // a pending referral the attacker is the referrer of
+  assert.strictEqual((await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${attackerAccess}` } })).status, 200, 'the attacker\'s access token works before');
+  assert.strictEqual(await M.Referral.count({ where: { referee_id: old.id, status: 'pending' } }), 1);
+  await new Promise(r => setTimeout(r, 1100)); // a JWT is deterministic within one second: let the new refresh token differ
+
+  const r = await google(idToken({ email: 'victim@example.test' }), { referral_code: legit.referral_code });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.notStrictEqual(r.json.user.id, old.id, 'a NEW account, not the attacker\'s row');
+  const fresh = await M.User.findByPk(r.json.user.id);
+  assert.strictEqual(fresh.email, 'victim@example.test'); assert.strictEqual(fresh.is_verified, true); assert.ok(fresh.google_sub); assert.strictEqual(fresh.otp, null);
+  assert.strictEqual(fresh.tests_remaining, 7, 'normal sign-up gift with the legit referral code: 5 + 2');
+  assert.strictEqual(fresh.referred_by, legit.id);
+
+  const row = await M.User.findByPk(old.id);
+  assert.match(row.email, /^deleted-unclaimed-[0-9a-f]{16}@deleted\.invalid$/, 'on the deleted-marker domain');
+  assert.strictEqual(row.name, 'Deleted user'); assert.strictEqual(row.google_sub, null);
+  for (const k of ['otp', 'otp_expires', 'refresh_token', 'reset_token', 'reset_token_expires', 'referral_code', 'referred_by']) assert.strictEqual(row[k], null, k);
+  assert.notStrictEqual(row.password_hash, old.password_hash); assert.strictEqual(row.tests_remaining, 0); assert.strictEqual(row.is_verified, false);
+  assert.strictEqual((await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${attackerAccess}` } })).status, 401, 'the already-issued access token is dead at once (isDeleted)');
+  assert.strictEqual((await post('/refresh', { refresh_token: attackerRefresh })).status, 401);
   assert.strictEqual((await post('/login', { email: 'victim@example.test', password: 'attacker-pw-1' })).status, 401, 'the attacker\'s password no longer works');
-  assert.strictEqual((await post('/refresh', { refresh_token: attackerRefresh })).status, 401, 'nor does the attacker\'s refresh token');
-  assert.strictEqual((await post('/reset-password', { token: 'abc', password: 'another-pw-12' })).status, 400, 'nor a reset token minted earlier');
+  assert.strictEqual(await M.DeviceToken.count({ where: { user_id: old.id } }), 0, 'device tokens (push to the attacker\'s phone) are gone');
+  assert.strictEqual(await M.Referral.count({ where: { [require('sequelize').Op.or]: [{ referee_id: old.id }, { referrer_id: old.id }] } }), 0, 'referrals either side are gone');
+  assert.strictEqual((await M.User.findByPk(decoy.id)).tests_remaining, 2, 'the attacker\'s referrer is not paid');
+  assert.strictEqual((await M.User.findByPk(legit.id)).tests_remaining, 3, 'the real owner\'s referrer is paid once');
+
+  // NOT in the returning-address registry: the owner is not treated as someone who deleted an account before
+  assert.strictEqual(await deletedBefore('victim@example.test'), false);
 });
 
-test('linking an unverified account that carries a pending referral pays the referrer once', async () => {
-  const ref = await mkUser({ tests_remaining: 1, free_tests_expire_at: new Date(Date.now() + days(5)) });
-  const reg = await post('/register', { name: 'Pending Kid', email: 'pendingkid@example.test', password: 'secret-pw-1', referral_code: ref.referral_code });
+test('S2: retiring the stale row and creating the account are ONE transaction: a failure leaves the old row exactly as it was', async () => {
+  const reg = await post('/register', { name: 'Stale', email: 'atomic@example.test', password: 'stale-pw-1' });
   assert.strictEqual(reg.status, 201);
-  assert.strictEqual((await M.User.findByPk(ref.id)).tests_remaining, 1);
-  await google(idToken({ email: 'pendingkid@example.test' }));
-  assert.strictEqual((await M.User.findByPk(ref.id)).tests_remaining, 2);
-  await google(idToken({ email: 'pendingkid@example.test' }));
-  assert.strictEqual((await M.User.findByPk(ref.id)).tests_remaining, 2);
+  const before = (await M.User.findOne({ where: { email: 'atomic@example.test' } })).get({ plain: true });
+  const realCreate = M.User.create; M.User.create = async () => { throw new Error('create failed'); };
+  const e = console.error; console.error = () => {};
+  let r; try { r = await google(idToken({ email: 'atomic@example.test' })); } finally { M.User.create = realCreate; console.error = e; }
+  assert.strictEqual(r.status, 500);
+  const after = (await M.User.findOne({ where: { email: 'atomic@example.test' } })).get({ plain: true });
+  assert.deepStrictEqual(after, before, 'rolled back: not retired');
+  assert.strictEqual((await post('/login', { email: 'atomic@example.test', password: 'stale-pw-1' })).status, 200);
+});
+
+test('S2: an unverified ADMIN row is never retired', async () => {
+  const a = await mkUser({ email: 'unverified-admin@example.test', role: 'admin', is_verified: false });
+  assert.strictEqual((await google(idToken({ email: 'unverified-admin@example.test' }))).status, 403);
+  assert.strictEqual((await M.User.findByPk(a.id)).email, 'unverified-admin@example.test');
+});
+
+test('S2: an unverified row that is the very referrer named in the request is not paid, and the sign-up still works', async () => {
+  const reg = await post('/register', { name: 'Self', email: 'selfref@example.test', password: 'self-pw-12' });
+  const code = (await M.User.findOne({ where: { email: 'selfref@example.test' } })).referral_code;
+  assert.ok(code); assert.strictEqual(reg.status, 201);
+  const r = await google(idToken({ email: 'selfref@example.test' }), { referral_code: code });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.json.user.tests_remaining, 5); assert.strictEqual(r.json.user.referral_code === code, false);
+});
+
+test('S3: completeReferral pays exactly once even when two verifications race', async () => {
+  const { completeReferral } = require('../routes/auth');
+  const ref = await mkUser({ tests_remaining: 2, free_tests_expire_at: new Date(Date.now() + days(5)) });
+  const kid = await mkUser({ is_verified: false, referred_by: ref.id });
+  await M.Referral.create({ referrer_id: ref.id, referee_id: kid.id, status: 'pending' });
+  const got = await Promise.all([completeReferral(kid), completeReferral(kid), completeReferral(kid)]);
+  assert.strictEqual(got.filter(Boolean).length, 1, 'one winner');
+  assert.strictEqual((await M.User.findByPk(ref.id)).tests_remaining, 3);
+  assert.strictEqual((await M.Referral.findOne({ where: { referee_id: kid.id } })).status, 'completed');
+  assert.strictEqual(await completeReferral(kid), null, 'and a later call pays nothing');
 });
 
 test('an existing google_sub logs in even when the Google email changed, and creates nothing', async () => {
