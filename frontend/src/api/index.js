@@ -81,7 +81,8 @@ api.interceptors.response.use(
 export const authAPI = {
   register: d => api.post('/auth/register', d),
   login: d => api.post('/auth/login', d),
-  google: (credential, referral_code) => api.post('/auth/google', referral_code ? { credential, referral_code } : { credential }),
+  // referral_code and target_exams are optional and only matter when the Google account is new (the Register page sends them).
+  google: (credential, referral_code, target_exams) => api.post('/auth/google', { credential, ...(referral_code ? { referral_code } : {}), ...(Array.isArray(target_exams) && target_exams.length ? { target_exams } : {}) }),
   verifyEmail: d => api.post('/auth/verify-email', d),
   resendOTP: d => api.post('/auth/resend-otp', d),
   logout: () => api.post('/auth/logout'),

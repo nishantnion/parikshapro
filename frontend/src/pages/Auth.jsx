@@ -80,7 +80,7 @@ export function Login() {
         <div className="card">
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 24, letterSpacing: 1 }}>SIGN IN</div>
 
-          <GoogleButton />
+          <GoogleButton consent />
 
           <div className="form-group">
             <label className="label">Email</label>
@@ -199,7 +199,7 @@ export function Register() {
         <div className="card">
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 24, letterSpacing: 1 }}>CREATE ACCOUNT</div>
 
-          <GoogleButton referralCode={form.referral_code} />
+          <GoogleButton referralCode={form.referral_code} targetExams={form.target_exams} />
 
           <div className="grid-2">
             <div className="form-group">

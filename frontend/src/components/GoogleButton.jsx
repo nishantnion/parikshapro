@@ -35,16 +35,17 @@ const initOnce = () => {
 
 const rule = { flex: 1, height: 1, background: 'var(--border)' };
 
-function Inner({ referralCode }) {
+function Inner({ referralCode, targetExams, consent }) {
   const { googleLogin } = useAuth();
   const rowRef = useRef(null);
   const btnRef = useRef(null);
   const referral = useRef('');
+  const exams = useRef(undefined);
   const [width, setWidth] = useState(0);
   const [status, setStatus] = useState('loading'); // loading | ready | failed
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { referral.current = (referralCode || '').trim(); }, [referralCode]);
+  useEffect(() => { referral.current = (referralCode || '').trim(); exams.current = targetExams; }, [referralCode, targetExams]);
 
   // The button is as wide as its row (Google allows 200..400px), so it fits a 360px phone.
   useEffect(() => {
@@ -61,7 +62,7 @@ function Inner({ referralCode }) {
       if (!credential) return;
       setBusy(true);
       try {
-        await googleLogin(credential, referral.current || undefined);
+        await googleLogin(credential, referral.current || undefined, exams.current);
         toast.success('Welcome! 👋'); // the page's own <Navigate> takes them on, exactly as after a password sign-in
       } catch (err) {
         const msg = googleErrorMessage(err);
@@ -85,23 +86,31 @@ function Inner({ referralCode }) {
     return () => { dead = true; };
   }, [width]);
 
+  // If Google's script cannot load (blocked, offline) only the note is shown: no empty box, no consent line and no "or" for a button that is not there.
+  const failed = status === 'failed';
   return (
-    <div style={{ marginBottom: 4 }}>
-      <div ref={rowRef} role="group" aria-label="Continue with Google" aria-busy={busy} style={{ position: 'relative', height: 44, opacity: busy ? 0.6 : 1, pointerEvents: busy ? 'none' : 'auto' }}>
+    <div style={{ marginBottom: failed ? 16 : 4 }}>
+      <div ref={rowRef} role="group" aria-label="Continue with Google" aria-busy={busy} aria-hidden={failed || undefined} style={{ position: 'relative', height: failed ? 0 : 44, overflow: failed ? 'hidden' : undefined, opacity: busy ? 0.6 : 1, pointerEvents: busy ? 'none' : 'auto' }}>
         <div ref={btnRef} style={{ width, height: 40, margin: '0 auto', transform: `scale(${GSI_SCALE})`, transformOrigin: 'top center' }} />
         {status === 'loading' && <div aria-hidden="true" style={{ position: 'absolute', inset: 0, border: '1px solid var(--border)', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--muted)', pointerEvents: 'none' }}>Loading Google sign-in…</div>}
       </div>
-      {status === 'failed' && <div role="status" style={{ marginTop: 8, fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>Google sign-in could not load. Use your email and password below.</div>}
-      <div style={{ textAlign: 'center', marginTop: 10, fontSize: 12, color: 'var(--muted)' }}>
-        By continuing you agree to the <Link to="/terms" target="_blank" rel="noopener" style={{ color: 'var(--accent)' }}>Terms</Link> and the <Link to="/privacy" target="_blank" rel="noopener" style={{ color: 'var(--accent)' }}>Privacy Policy</Link>
-      </div>
-      <div role="separator" aria-label="or" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0', fontSize: 13, color: 'var(--muted)' }}>
-        <span style={rule} />or<span style={rule} />
-      </div>
+      {failed && <div role="status" style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>Google sign-in could not load. Use your email and password below.</div>}
+      {/* The Register page has its own consent line under "Create Free Account"; only Login needs this one. */}
+      {consent && !failed && (
+        <div style={{ textAlign: 'center', marginTop: 10, fontSize: 12, color: 'var(--muted)' }}>
+          By continuing you agree to the <Link to="/terms" target="_blank" rel="noopener" style={{ color: 'var(--accent)' }}>Terms</Link> and the <Link to="/privacy" target="_blank" rel="noopener" style={{ color: 'var(--accent)' }}>Privacy Policy</Link>
+        </div>
+      )}
+      {!failed && (
+        <div role="separator" aria-label="or" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0', fontSize: 13, color: 'var(--muted)' }}>
+          <span style={rule} />or<span style={rule} />
+        </div>
+      )}
     </div>
   );
 }
 
-export default function GoogleButton({ referralCode }) {
-  return googleEnabled(CLIENT_ID, IS_NATIVE) ? <Inner referralCode={referralCode} /> : null;
+export default function GoogleButton({ referralCode, targetExams, consent = false }) {
+  return googleEnabled(CLIENT_ID, IS_NATIVE) ? <Inner referralCode={referralCode} targetExams={targetExams} consent={consent} /> : null;
 }
+

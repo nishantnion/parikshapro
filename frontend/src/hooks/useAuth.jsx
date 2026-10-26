@@ -48,8 +48,8 @@ export function AuthProvider({ children }) {
   };
 
   // Same session set-up as login(): /auth/google answers with the very same body.
-  const googleLogin = async (credential, referral_code) => {
-    const { data } = await authAPI.google(credential, referral_code);
+  const googleLogin = async (credential, referral_code, target_exams) => {
+    const { data } = await authAPI.google(credential, referral_code, target_exams);
     localStorage.setItem('pp_access_token', data.tokens.access);
     localStorage.setItem('pp_refresh_token', data.tokens.refresh);
     setSignedOut(false);
