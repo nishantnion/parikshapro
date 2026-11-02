@@ -11,5 +11,7 @@ public class MainActivity extends BridgeActivity {
     // it closes, rather than being set for the whole app — see ScreenGuardPlugin.
     registerPlugin(ScreenGuardPlugin.class);
     super.onCreate(savedInstanceState);
+    // UPI apps from inside Razorpay Checkout — see UpiWebViewClient. Everything else behaves as Capacitor's own client.
+    getBridge().setWebViewClient(new UpiWebViewClient(getBridge()));
   }
 }
