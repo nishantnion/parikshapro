@@ -108,7 +108,7 @@ jobs:
         run: |
           mkdir -p out
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk \
-             "out/parikshapro-${GITHUB_SHA::7}.apk"
+             "out/rankdesk-${GITHUB_SHA::7}.apk"
           ls -lh out/
 
       # The SHA-1 of the key that really signed this APK (public, not a secret). This is the one the Android OAuth client in Google Cloud must list.
@@ -129,6 +129,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: parikshapro-apk
+          name: rankdesk-apk
           path: out/*.apk
           retention-days: 30
