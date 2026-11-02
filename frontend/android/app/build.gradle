@@ -1,8 +1,9 @@
 apply plugin: 'com.android.application'
 
 // A stable signing key for Google sign-in (Google matches the app by package name + the SHA-1 of the key that signed it).
-// CI sets these two from repository secrets (.github/workflows/android.yml, docs/android-google-login.md); the password is never in the repo.
-// Neither set (a local build, or CI without the secrets) = the default debug key, exactly as before. Only one set = fail, not a silent fallback.
+// CI sets these two, from repository secrets, only when both secrets exist (.github/workflows/android.yml, docs/android-google-login.md);
+// the password is never in the repo. Neither set (a local build, or a CI try-out without the secrets) = the default debug key, as before.
+// Only one set = this build fails. (android.yml itself also fails a half-set pair of secrets, and a master build without them.)
 def rdKeystore = System.getenv('RANKDESK_KEYSTORE')
 def rdPassword = System.getenv('RANKDESK_KEYSTORE_PASSWORD')
 def rdSigning = false

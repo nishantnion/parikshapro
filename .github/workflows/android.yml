@@ -12,12 +12,49 @@ on:
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   apk:
     name: Build debug APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Google sign-in in the app only works when Google knows the SHA-1 of the key that signed the APK, so every build has to use the SAME key.
+      # Both repository secrets set (docs/android-google-login.md): the APK is signed with that key.
+      # Neither set: the default debug key of the runner is used, as before (a new random one each run, so Google sign-in cannot work in that APK).
+      # That fallback is only for a try-out run on another branch. It fails when
+      #   - exactly one of the two secrets is set (half a setup), or
+      #   - VITE_GOOGLE_CLIENT_ID is set, which would put a Google button in an APK where it cannot work, or
+      #   - the run is on master: what master builds is what gets shared.
+      # This step comes first so that a wrong setup fails in seconds, not after the build.
+      - name: Use the repository signing key
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
+          ON_MASTER: ${{ github.ref == 'refs/heads/master' }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/rankdesk.jks"
+            echo "path=$RUNNER_TEMP/rankdesk.jks" >> "$GITHUB_OUTPUT"
+            echo "Signing with the repository key (rankdesk.jks)."
+          elif [ -n "$KEYSTORE_B64" ] || [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Only one of the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD is set. Set both (docs/android-google-login.md)."
+            exit 1
+          elif [ -n "$GOOGLE_CLIENT_ID" ]; then
+            echo "::error::VITE_GOOGLE_CLIENT_ID is set but the signing secrets are not: the app would show a Google button that cannot work. Set the secrets (docs/android-google-login.md) or clear the variable."
+            exit 1
+          elif [ "$ON_MASTER" = "true" ]; then
+            echo "::error::The signing secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are not set. A build on master must be signed with the repository key (docs/android-google-login.md)."
+            exit 1
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "::notice::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD are not set: signing with the throwaway debug key (try-out build, not master)."
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -49,24 +86,6 @@ jobs:
       - name: Copy web assets into the Android project
         working-directory: frontend
         run: npx cap sync android
-
-      # Google sign-in in the app only works when Google knows the SHA-1 of the key that signed the APK, so every build has to use the SAME key.
-      # With the two repository secrets set (docs/android-google-login.md) the APK is signed with that key. Without them nothing changes:
-      # the default debug key of the runner is used, as before (a new random one each run, so Google sign-in will not work in that APK).
-      - name: Use the repository signing key, if there is one
-        id: key
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/rankdesk.jks"
-            echo "path=$RUNNER_TEMP/rankdesk.jks" >> "$GITHUB_OUTPUT"
-            echo "Signing with the repository key (rankdesk.jks)."
-          else
-            echo "path=" >> "$GITHUB_OUTPUT"
-            echo "::notice::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD are not set: signing with the throwaway debug key. Google sign-in will not work in this APK."
-          fi
 
       - name: Assemble APK
         working-directory: frontend/android

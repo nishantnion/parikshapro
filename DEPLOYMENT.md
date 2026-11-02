@@ -115,7 +115,7 @@ APK `.github/workflows/android.yml` se banta hai. Ye settings **GitHub repo → 
 | Naam | Kahan | Kya |
 |---|---|---|
 | `VITE_GOOGLE_CLIENT_ID` | Variable | Wahi Web client id jo Vercel aur backend mein hai (public). Khaali = app mein Google button nahi |
-| `ANDROID_KEYSTORE_BASE64` | **Secret** | `rankdesk.jks` ka base64, `android-keygen.yml` (ek baar chalao) se bani keystore. Dono secrets nahi to APK random debug key se sign hota hai aur Google sign-in app mein kaam nahi karta |
+| `ANDROID_KEYSTORE_BASE64` | **Secret** | `rankdesk.jks` ka base64, `android-keygen.yml` (ek baar chalao) se bani keystore. Dono secrets nahi to `master` par APK build fail hota hai (branch par try-out build random debug key se sign hota hai, Google sign-in nahi chalta); sirf ek secret ya `VITE_GOOGLE_CLIENT_ID` bina secrets ke bhi fail |
 | `ANDROID_KEYSTORE_PASSWORD` | **Secret** | Us keystore ka password (store aur key ka same) |
 
 ### Under-construction page (domain set up hone tak)
