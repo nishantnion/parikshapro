@@ -805,6 +805,7 @@ const TEST_MAILS = {
   invoice: (n) => { const total = amountWithTax(100); return emailTemplates.invoice(n, { number: 'TEST-0001', date: new Date(), description: 'Sample plan (test mail)', testsAdded: 10, validTill: 'No end date', amount: 100, gst: total - 100, gstRate: gstRate(), total, paymentId: 'pay_SAMPLE_NOT_REAL' }); },
   resetPassword: (n) => emailTemplates.resetPassword(n, 'sample-token-not-valid'),
   accountDeleted: () => emailTemplates.accountDeleted(),
+  googleLinked: (n) => emailTemplates.googleLinked(n),
 };
 // Where test mails go: the one fixed inbox in TEST_MAIL_TO when it is set (the seeded admin address may not be a real inbox), else the caller's own
 // address. Read from the environment per call; the request has no say in it. A set-but-malformed value yields null, so nothing is sent anywhere.

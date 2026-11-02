@@ -160,6 +160,19 @@ const emailTemplates = {
     }),
   }); },
 
+  // Sent to the account's own address when "Continue with Google" is linked to an existing, verified account (routes/auth.js /google).
+  googleLinked: (name) => ({
+    subject: 'RankDesk — Google sign-in linked to your account',
+    ...render({
+      pre: 'A Google account can now sign in to your RankDesk account.',
+      title: 'Google sign-in linked',
+      body: [para(h`Hi ${who(name)}, a Google account was just linked to your RankDesk account, so you can now sign in with Google as well as with your password.`)],
+      after: small(`If this was not you, reset your password now and write to ${SUPPORT_EMAIL}.`),
+      text: [`Hi ${who(name)},`, '', 'A Google account was just linked to your RankDesk account, so you can now sign in with Google as well as with your password.', '', `If this was not you, reset your password now and write to ${SUPPORT_EMAIL}.`],
+      cta: { label: 'Reset password', url: `${base()}/forgot-password` },
+    }),
+  }),
+
   accountDeleted: () => ({
     subject: 'RankDesk — your account has been deleted',
     ...render({

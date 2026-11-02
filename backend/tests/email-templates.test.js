@@ -12,6 +12,7 @@ const all = (n, ex) => ({
   otp: T.otp(n, '123456'),
   resetPassword: T.resetPassword(n, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f'),
   accountDeleted: T.accountDeleted(),
+  googleLinked: T.googleLinked(n),
   examReminder: T.examReminder(n, ex, new Date('2026-10-14T10:00:00Z')),
   welcome: T.welcome(n, 'REF' + ex),
   results: T.results(n, ex, 120, 40, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f'),
@@ -135,6 +136,14 @@ test('resetPassword logs once when FRONTEND_URL is unset, and then carries no li
   try { const a = T.resetPassword('A', 'tok'), b = T.resetPassword('A', 'tok'); assert.ok(!a.html.includes('href="/') && !/reset-password/.test(a.text + b.html)); }
   finally { console.error = err; process.env.FRONTEND_URL = was; }
   assert.strictEqual(logged.length, 1); assert.ok(/FRONTEND_URL/.test(logged[0]));
+});
+
+test('googleLinked: says a Google account was linked, points at password reset and support, and the name stays out of the heading', () => {
+  const m = T.googleLinked('Asha Verma');
+  assert.match(m.subject, /Google sign-in linked/);
+  assert.ok(m.html.includes('a Google account was just linked') && m.text.includes('A Google account was just linked'));
+  assert.ok(m.html.includes('href="https://app.example.test/forgot-password"') && m.text.includes('Reset password: https://app.example.test/forgot-password'));
+  assert.ok(/If this was not you/.test(m.text) && !/<h1[^>]*>[^<]*Asha/.test(m.html));
 });
 
 test('results mail states only the score it was given, with no promises', () => {

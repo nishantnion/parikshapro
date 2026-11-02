@@ -192,7 +192,7 @@ test('correct password: anonymised, data deleted, payments kept without personal
   assert.strictEqual(u.name, 'Deleted user');
   assert.match(u.email, /^deleted-[0-9a-f]{32}-[0-9a-f]{12}@deleted\.invalid$/);
   assert.ok(!u.email.includes(a.email.split('@')[0]), 'the old address is not readable in the placeholder');
-  for (const k of ['avatar_url', 'state', 'referral_code', 'refresh_token', 'otp', 'reset_token', 'google_id']) assert.strictEqual(u[k], null, k);
+  for (const k of ['avatar_url', 'state', 'referral_code', 'refresh_token', 'otp', 'reset_token', 'google_id', 'google_sub']) assert.strictEqual(u[k], null, k);
   assert.strictEqual(u.rank_hidden, true);
   assert.strictEqual(u.tests_remaining, 0);
   assert.strictEqual(u.free_tests_expire_at, null, 'the free-test deadline is reset with the rest of the placeholder');

@@ -1,13 +1,17 @@
 const router = require('express').Router();
+const crypto = require('crypto');
+const { OAuth2Client } = require('google-auth-library');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const { body, validationResult } = require('express-validator');
-const { User, Referral } = require('../models');
+const { User, Referral, sequelize } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
-const { auth, isDeleted, DELETED_DOMAIN, deletedBefore } = require('../middleware/auth');
-const { maskName } = require('./rankings');
+const { auth, isDeleted, DELETED_DOMAIN, deletedBefore, retiredEmail } = require('../middleware/auth');
+const { wipeAccount } = require('../utils/wipeAccount');
+const { maskName, clearRankingCache } = require('./rankings');
+const { settleFlags } = require('./olympiad');
 const { FREE_TEST_DAYS, paymentsLive, reopenedDeadline, userView, testsLeft, packExpired } = require('./payments');
 
 // bcryptjs is pure JS and runs on the event loop: cost 12 measured at ~594ms
@@ -30,6 +34,57 @@ const generateTokens = (user) => {
 
 const generateReferralCode = () => 'PP' + Math.random().toString(36).slice(2, 7).toUpperCase();
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+
+// The one copy of "this student's address just became verified": pays the referrer. Used by /verify-email (the OTP) and /google (Google
+// proved the address). The pending row is CLAIMED with a conditional UPDATE (`status = 'pending'` in the WHERE) and only the caller whose
+// update changed exactly one row pays, so two verifications racing each other pay once. `t` is an optional { transaction }.
+// Returns the referrer's notification (the caller sends it, after its own commit) or null when nothing was paid.
+const completeReferral = async (user, t = {}) => {
+  if (!user.referred_by) return null;
+  const referral = await Referral.findOne({ where: { referee_id: user.id, status: 'pending' }, ...t });
+  if (!referral) return null;
+  const [claimed] = await Referral.update({ status: 'completed', bonus_credited_at: new Date() }, { where: { id: referral.id, status: 'pending' }, ...t });
+  if (claimed !== 1) return null;
+  {
+    // The bonus must be a test the referrer can USE. An ended pack's tests are dead: nothing is added and the notice says so.
+    // A free window that already closed (payments live) is reopened for 30 days with ONLY this bonus test: the unused free tests ended with it, they are not revived.
+    const ref = await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'plan_expiry', 'free_tests_expire_at'], ...t });
+    const reopen = reopenedDeadline(ref);
+    let bonus = 'added';
+    if (ref && packExpired(ref)) bonus = 'pack_ended';
+    else if (reopen && paymentsLive()) await User.update({ tests_remaining: 1, free_tests_expire_at: reopen }, { where: { id: user.referred_by }, ...t });
+    else { await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by }, ...t }); if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by }, ...t }); }
+    return { user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: bonus === 'pack_ended' ? `${maskName(user.name)} joined using your code. Your pack has ended, so the bonus test could not be added.` : `${maskName(user.name)} joined using your code. +1 free test added to your account!` };
+  }
+};
+
+// Streak, tokens and the stored refresh token, then the body /login answers with. /google answers with the very same object.
+const startSession = async (user) => {
+  const lastActive = new Date(user.last_active);
+  const now = new Date();
+  const diffDays = Math.floor((now - lastActive) / (1000 * 60 * 60 * 24));
+  let streak = user.streak;
+  if (diffDays === 1) streak += 1;
+  else if (diffDays > 1) streak = 1;
+
+  await user.update({ last_active: now, streak });
+
+  const { access, refresh } = generateTokens(user);
+  await user.update({ refresh_token: refresh });
+
+  return {
+    user: {
+      id: user.id, name: user.name, email: user.email,
+      plan_type: user.plan_type, plan_expiry: user.plan_expiry,
+      tests_remaining: testsLeft(user), pack_expired: packExpired(user), tests_expired: packExpired(user) ? user.tests_remaining : 0, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
+      referral_code: user.referral_code, is_verified: user.is_verified,
+      role: user.role, streak, target_exams: user.target_exams,
+      preferred_language: user.preferred_language, total_tests: user.total_tests,
+      avatar_url: user.avatar_url,
+    },
+    tokens: { access, refresh },
+  };
+};
 
 // ── REGISTER ──────────────────────────────────────────────────────────────────
 // Every email field below is `.isString()` BEFORE `.isEmail()`, and that order is a
@@ -141,21 +196,8 @@ router.post('/verify-email', [
     await user.update({ is_verified: true, otp: null, otp_expires: null });
 
     // Complete referral bonus
-    if (user.referred_by) {
-      const referral = await Referral.findOne({ where: { referee_id: user.id, status: 'pending' } });
-      if (referral) {
-        await referral.update({ status: 'completed', bonus_credited_at: new Date() });
-        // The bonus must be a test the referrer can USE. An ended pack's tests are dead: nothing is added and the notice says so.
-        // A free window that already closed (payments live) is reopened for 30 days with ONLY this bonus test: the unused free tests ended with it, they are not revived.
-        const ref = await User.findByPk(user.referred_by, { attributes: ['id', 'plan_type', 'plan_expiry', 'free_tests_expire_at'] });
-        const reopen = reopenedDeadline(ref);
-        let bonus = 'added';
-        if (ref && packExpired(ref)) bonus = 'pack_ended';
-        else if (reopen && paymentsLive()) await User.update({ tests_remaining: 1, free_tests_expire_at: reopen }, { where: { id: user.referred_by } });
-        else { await User.increment('tests_remaining', { by: 1, where: { id: user.referred_by } }); if (reopen) await User.update({ free_tests_expire_at: reopen }, { where: { id: user.referred_by } }); }
-        await notify({ user_id: user.referred_by, type: 'referral_bonus', title: '🎁 Referral Bonus!', body: bonus === 'pack_ended' ? `${maskName(user.name)} joined using your code. Your pack has ended, so the bonus test could not be added.` : `${maskName(user.name)} joined using your code. +1 free test added to your account!` });
-      }
-    }
+    const paid = await completeReferral(user);
+    if (paid) await notify(paid);
 
     res.json({ message: 'Email verified successfully', is_verified: true });
   } catch (err) {
@@ -205,35 +247,145 @@ router.post('/login', [
     const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
     if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
 
-    // Update streak
-    const lastActive = new Date(user.last_active);
-    const now = new Date();
-    const diffDays = Math.floor((now - lastActive) / (1000 * 60 * 60 * 24));
-    let streak = user.streak;
-    if (diffDays === 1) streak += 1;
-    else if (diffDays > 1) streak = 1;
-
-    await user.update({ last_active: now, streak });
-
-    const { access, refresh } = generateTokens(user);
-    await user.update({ refresh_token: refresh });
-
-    res.json({
-      user: {
-        id: user.id, name: user.name, email: user.email,
-        plan_type: user.plan_type, plan_expiry: user.plan_expiry,
-        tests_remaining: testsLeft(user), pack_expired: packExpired(user), tests_expired: packExpired(user) ? user.tests_remaining : 0, free_tests_expire_at: user.free_tests_expire_at, contest_credits: user.contest_credits,
-        referral_code: user.referral_code, is_verified: user.is_verified,
-        role: user.role, streak, target_exams: user.target_exams,
-        preferred_language: user.preferred_language, total_tests: user.total_tests,
-        avatar_url: user.avatar_url,
-      },
-      tokens: { access, refresh },
-    });
+    res.json(await startSession(user)); // streak, tokens, stored refresh token
   } catch (err) {
     (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
+
+// ── GOOGLE SIGN-IN (web, Google Identity Services ID token) ───────────────────
+// POST /api/auth/google { credential, referral_code?, target_exams? } -> exactly what /login answers with.
+// The browser gets `credential` (an ID token JWT) from Google's button; there is no redirect URI and no client secret.
+// 400 bad body | 401 token rejected / email not verified by Google | 403 admin account, other Google account, or an address Google cannot vouch for
+// 409 race | 503 not set up / Google unreachable
+//
+// Matching, in order:
+//  1. google_sub of an existing account -> log that account in (students only).
+//  2. otherwise the address must be one Google vouches for (@gmail.com / @googlemail.com, or a Workspace domain: payload.hd). `email_verified`
+//     on any other address only says the domain's mail server accepted it, which anyone can arrange, so such a token touches no account.
+//  3. a VERIFIED account with that address -> LINK google_sub (and mail the owner).
+//  4. an UNVERIFIED account with that address has no proven owner (anyone can pre-register someone else's address with a password they know),
+//     so it is RETIRED, not linked: wiped exactly like a deleted account (its access tokens 401 at once, its tests, referrals and device
+//     tokens go), but under a placeholder that does NOT enter the returning-address registry, and the real owner gets a fresh account.
+//  5. no account -> a new verified account.
+const googleClient = new OAuth2Client();
+const { GaxiosError } = require('google-auth-library').gaxios;
+const vouchedByGoogle = (payload) => /@(gmail|googlemail)\.com$/i.test(payload.email) || (typeof payload.hd === 'string' && payload.hd.trim() !== '');
+const GOOGLE_FAIL = 'Google sign-in failed. Please try again.';
+// Same normalisation as `body('email').normalizeEmail()` (lowercase, Gmail dots and +tags), by running that very chain.
+const normEmail = async (raw) => { const r = { body: { email: raw } }; await body('email').isString().isEmail().normalizeEmail().run(r); return validationResult(r).isEmpty() && typeof r.body.email === 'string' ? r.body.email : null; };
+router.post('/google', [
+  body('credential').isString().isLength({ min: 1, max: 4096 }),
+  body('referral_code').optional({ values: 'falsy' }).isString().isLength({ max: 20 }),
+  body('target_exams').optional({ values: 'null' }).isArray({ min: 1, max: 20 }), // only used for a NEW account
+  body('target_exams.*').isString().isLength({ min: 1, max: 30 }),
+], async (req, res) => {
+  // Not errors.array(): each entry echoes the rejected value, and here that is a token (possibly megabytes of one).
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid Google sign-in request', fields: errors.array().map(e => e.path) });
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) return res.status(503).json({ error: 'Google sign-in is not set up' });
+
+  try {
+    const { credential, referral_code, target_exams } = req.body;
+    let payload;
+    try {
+      // Checks signature, expiry, issuer (accounts.google.com) and that the audience is OUR client id.
+      payload = (await googleClient.verifyIdToken({ idToken: credential, audience: clientId })).getPayload();
+    } catch (e) {
+      // Never log e.message: the library quotes the token in several of its errors.
+      if (e instanceof GaxiosError) { console.error('[auth/google] could not reach Google for its signing keys'); return res.status(503).json({ error: 'Could not reach Google to check your sign-in. Please try again.' }); }
+      console.warn('[auth/google] id token rejected');
+      return res.status(401).json({ error: GOOGLE_FAIL });
+    }
+    if (!payload || payload.aud !== clientId) return res.status(401).json({ error: GOOGLE_FAIL });
+    const sub = payload.sub;
+    if (payload.email_verified !== true || typeof sub !== 'string' || !/^[\w.-]{1,64}$/.test(sub) || typeof payload.email !== 'string') return res.status(401).json({ error: 'Google has not confirmed this email address.' });
+
+    // 1. Already linked: the same Google account signs in, whatever address Google shows today.
+    let user = await User.findOne({ where: { google_sub: sub } });
+    let linked = false, stale = null, notice = null;
+    if (user) {
+      if (isDeleted(user)) return res.status(401).json({ error: GOOGLE_FAIL });
+      if (user.role !== 'student') return res.status(403).json({ error: 'Admin accounts sign in with a password.' });
+    } else {
+      // 2. From here on the ADDRESS is what decides who this is, so Google has to vouch for it.
+      if (!vouchedByGoogle(payload)) return res.status(403).json({ error: 'This Google account uses an email Google cannot vouch for. Please sign up with your email and password instead.' });
+      const email = await normEmail(payload.email);
+      if (!email || email.length > 150) return res.status(400).json({ error: 'Use a real email address.' });
+      // The deleted-account marker (middleware/auth.js). A live account must never carry it.
+      if (email.toLowerCase().endsWith(DELETED_DOMAIN)) return res.status(400).json({ error: 'Use a real email address.' });
+
+      const existing = await User.findOne({ where: { email } });
+      // Never touched by e-mail match: a privileged account (it signs in with its password), or one tied to a different Google account (a recycled Workspace address).
+      if (existing && existing.role !== 'student') return res.status(403).json({ error: 'Admin accounts sign in with a password.' });
+      if (existing && existing.google_sub) return res.status(403).json({ error: 'This email is already linked to a different Google account.' });
+
+      if (existing && existing.is_verified) {
+        // 3. LINK. Its owner proved the address earlier, and Google proves it now; the password stays as it is.
+        user = existing;
+        await user.update({ google_sub: sub });
+        linked = true;
+      } else {
+        // 4./5. A NEW verified account. An unverified row on this address (stale) is retired in the SAME transaction, so a failure leaves it as it was.
+        stale = existing;
+        const given = String(payload.name || '').trim();
+        const local = email.split('@')[0].slice(0, 100);
+        const name = given.length >= 2 && given.length <= 100 ? given : local.length >= 2 ? local : 'Student';
+        const password_hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_ROUNDS); // nobody knows it; forgot-password can set a real one
+        const scrambled = stale ? await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_ROUNDS) : null;
+        const referralCodeNew = generateReferralCode();
+        // Same sign-up gift rules as /register: a returning address (it deleted an account before) gets no tests, no credit, no referral.
+        // Retiring a stale row does NOT make the address "returning" (retiredEmail carries no tag), so its real owner still gets the normal gift.
+        const returning = await deletedBefore(email);
+        let referrer = referral_code && !returning ? await User.findOne({ where: { referral_code } }) : null;
+        if (referrer && stale && referrer.id === stale.id) referrer = null; // the row being retired is not a referrer
+        let flagged = [];
+        user = await sequelize.transaction(async (transaction) => {
+          const t = { transaction };
+          if (stale) {
+            // Re-checked under the row lock: still unverified, still this address, and it has never paid (see utils/wipeAccount.js hasPaid). Otherwise abort: nothing is retired.
+            const r = await wipeAccount(stale.id, transaction, { email: retiredEmail(), password_hash: scrambled, expect: { email } });
+            if (r.blocked) throw Object.assign(new Error('retire blocked'), { retireBlocked: r.blocked });
+            flagged = r.flaggedBank;
+          }
+          const created = await User.create({
+            name, email, password_hash, google_sub: sub, is_verified: true,
+            target_exams: Array.isArray(target_exams) && target_exams.length ? target_exams : ['jee'],
+            referral_code: referralCodeNew,
+            ...(referrer ? { referred_by: referrer.id } : {}),
+            tests_remaining: returning ? 0 : referrer ? 7 : 5,
+            free_tests_expire_at: returning ? null : new Date(Date.now() + FREE_TEST_DAYS * 86400000),
+            ...(returning ? { contest_credits: 0 } : {}),
+          }, t);
+          if (referrer) { await Referral.create({ referrer_id: referrer.id, referee_id: created.id, status: 'pending' }, t); notice = await completeReferral(created, t); }
+          return created;
+        });
+        if (stale) { clearRankingCache(); for (const id of new Set(flagged)) await settleFlags(id).catch(() => console.error(`[auth/google] flag recount failed for question ${id}`)); }
+        if (notice) await notify(notice); // the referrer's "bonus" notification, after the commit
+        if (!returning) sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
+        await notify({ user_id: user.id, type: 'system', title: 'Welcome to RankDesk! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
+      }
+    }
+
+    if (linked) {
+      sendMail({ to: user.email, ...emailTemplates.googleLinked(user.name) }).catch(e => console.error('[auth] google-linked email failed:', e.message)); // tells the owner, in case it was not them
+      await notify({ user_id: user.id, type: 'system', title: 'Google sign-in linked', body: 'You can now sign in with Google as well as your password.' });
+    }
+
+    res.json(await startSession(user));
+  } catch (err) {
+    // The unverified row on this address cannot be retired: it holds a purchase (never destroyed), or it changed since it was read. Nothing was written.
+    if (err?.retireBlocked === 'purchase') return res.status(409).json({ error: 'This email already has an account with a purchase. Verify it with the code we emailed, or use Forgot password, or write to support.', reason: 'account_has_purchase' });
+    if (err?.retireBlocked) return res.status(409).json({ error: 'This account just changed. Please try again.', reason: 'account_changed' });
+    if (err?.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ error: 'Sign-in clashed with another request. Please try again.' });
+    // NOT console.error(err): a Sequelize error carries sql and parameters (email, name, google_sub, password hash), and its message can quote a value.
+    // Class, driver code and the stack FRAMES only (no message line), like DELETE /user/account.
+    console.error(`[auth/google] failed: ${err?.name} ${err?.parent?.code || ''}\n${String(err?.stack || '').split('\n').filter(l => /^\s+at /.test(l)).slice(0, 10).join('\n')}`);
+    res.status(500).json({ error: 'Something went wrong' });
+  }
+});
+
 
 // ── REFRESH TOKEN ─────────────────────────────────────────────────────────────
 router.post('/refresh', async (req, res) => {
@@ -304,3 +456,4 @@ router.post('/reset-password', async (req, res) => {
 router.get('/me', auth, (req, res) => res.json({ user: userView(req.user) }));
 
 module.exports = router;
+module.exports.completeReferral = completeReferral; // for tests
