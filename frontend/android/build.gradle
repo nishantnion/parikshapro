@@ -34,6 +34,12 @@ allprojects {
                         || details.requested.name == 'kotlin-stdlib-jdk8')) {
                 details.useTarget "org.jetbrains.kotlin:kotlin-stdlib:1.8.22"
             }
+            // @capgo/capacitor-social-login asks for androidx.browser 1.9.0, which needs compileSdk 36 and AGP 8.9.1+; this project is on
+            // compileSdk 35 / AGP 8.7.2. The plugin only uses browser for its Apple and OAuth2 (custom tab) providers, which are switched off
+            // in capacitor.config.json; Google sign-in goes through androidx.credentials. Drop this pin when the project moves to compileSdk 36.
+            if (details.requested.group == 'androidx.browser' && details.requested.name == 'browser') {
+                details.useVersion "1.8.0"
+            }
         }
     }
 }

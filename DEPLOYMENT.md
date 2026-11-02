@@ -100,13 +100,23 @@ Dono projects same repo se, bas branch aur env var alag:
 | `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty. When set, the landing page shows an "Android app" button in the hero and an App section, and an Android phone sees the app first | same, or empty |
 | `VITE_PAYMENTS_LIVE` (optional) | `true` = web par kharidna khulta hai (buy buttons). Khaali / `false` = band (default). Backend ke `PAYMENTS_LIVE` ke saath hi `true` karo, Razorpay test-mode ka poora run hone ke baad. APK ke liye wahi naam ka GitHub repository variable | same, ya khaali |
 | `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Under construction" page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
-| `VITE_GOOGLE_CLIENT_ID` (optional) | Google OAuth *Web* client id (`...apps.googleusercontent.com`; public, secret nahi, client secret hota hi nahi). Set = Login/Register par "Continue with Google" button (sirf web, Android app mein nahi). Khaali = button nahi. Backend ke `GOOGLE_CLIENT_ID` jaisa hi; Google Cloud Console mein is client ke "Authorised JavaScript origins" mein site ka origin daalo. Build time: redeploy chahiye | same, par **alag** test client id (test site ka origin us client mein) |
+| `VITE_GOOGLE_CLIENT_ID` (optional) | Google OAuth *Web* client id (`...apps.googleusercontent.com`; public, secret nahi, client secret hota hi nahi). Set = Login/Register par "Continue with Google" button (web par Google ka button, Android app mein apna button; app ke liye wahi naam ka GitHub repository variable). Khaali = button nahi. Backend ke `GOOGLE_CLIENT_ID` jaisa hi; Google Cloud Console mein is client ke "Authorised JavaScript origins" mein site ka origin daalo. Build time: redeploy chahiye | same, par **alag** test client id (test site ka origin us client mein) |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
 Root Directory = `frontend` → framework auto-detect (Vite) → env vars add → Deploy.
 Dusre project ke liye: Settings → Git → **Production Branch** = `staging`.
 
 > Vite env vars **build time** par bake hote hain. Badalne ke baad **redeploy** zaroori hai.
+
+### Android APK (GitHub Actions) — Google sign-in ke liye settings
+
+APK `.github/workflows/android.yml` se banta hai. Ye settings **GitHub repo → Settings → Secrets and variables → Actions** mein hain, poori procedure [docs/android-google-login.md](docs/android-google-login.md) mein:
+
+| Naam | Kahan | Kya |
+|---|---|---|
+| `VITE_GOOGLE_CLIENT_ID` | Variable | Wahi Web client id jo Vercel aur backend mein hai (public). Khaali = app mein Google button nahi |
+| `ANDROID_KEYSTORE_BASE64` | **Secret** | `rankdesk.jks` ka base64, `android-keygen.yml` (ek baar chalao) se bani keystore. Dono secrets nahi to `master` par APK build fail hota hai (branch par try-out build random debug key se sign hota hai, Google sign-in nahi chalta); sirf ek secret ya `VITE_GOOGLE_CLIENT_ID` bina secrets ke bhi fail |
+| `ANDROID_KEYSTORE_PASSWORD` | **Secret** | Us keystore ka password (store aur key ka same) |
 
 ### Under-construction page (domain set up hone tak)
 

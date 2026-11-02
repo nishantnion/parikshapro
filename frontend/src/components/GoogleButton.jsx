@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
 import { IS_NATIVE } from '../config';
-import { GSI_SRC, GSI_SCALE, googleEnabled, buttonWidth, googleErrorMessage } from '../lib/googleSignIn';
+import { GSI_SRC, GSI_SCALE, googleEnabled, buttonWidth, googleErrorMessage, nativeGoogleErrorMessage } from '../lib/googleSignIn';
 
-// "Continue with Google" (Google Identity Services, ID-token flow), web only. Google draws the button; it hands back a `credential`
-// that POST /api/auth/google verifies. No redirect, no client secret. The client id is public (VITE_GOOGLE_CLIENT_ID); unset hides all of this.
+// "Continue with Google", ID-token flow. On the web Google Identity Services draws the button; in the Android app a button of ours opens the
+// system account chooser (Credential Manager, lib/nativeGoogle.js). Both end in a Google ID token whose audience is the WEB client id, posted to
+// POST /api/auth/google. No redirect, no client secret. The client id is public (VITE_GOOGLE_CLIENT_ID); unset hides all of this.
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 // The GIS script is fetched once, and only when one of these pages shows the button. A failed load can be retried by the next mount.
@@ -95,22 +96,74 @@ function Inner({ referralCode, targetExams, consent }) {
         {status === 'loading' && <div aria-hidden="true" style={{ position: 'absolute', inset: 0, border: '1px solid var(--border)', borderRadius: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: 'var(--muted)', pointerEvents: 'none' }}>Loading Google sign-in…</div>}
       </div>
       {failed && <div role="status" style={{ fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>Google sign-in could not load. Use your email and password below.</div>}
-      {/* The Register page has its own consent line under "Create Free Account"; only Login needs this one. */}
-      {consent && !failed && (
+      {!failed && <Tail consent={consent} />}
+    </div>
+  );
+}
+
+// The consent line (Login only: the Register page has its own under "Create Free Account") and the "or" divider, under either button.
+function Tail({ consent }) {
+  return (
+    <>
+      {consent && (
         <div style={{ textAlign: 'center', marginTop: 10, fontSize: 12, color: 'var(--muted)' }}>
           By continuing you agree to the <Link to="/terms" target="_blank" rel="noopener" style={{ color: 'var(--accent)' }}>Terms</Link> and the <Link to="/privacy" target="_blank" rel="noopener" style={{ color: 'var(--accent)' }}>Privacy Policy</Link>
         </div>
       )}
-      {!failed && (
-        <div role="separator" aria-label="or" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0', fontSize: 13, color: 'var(--muted)' }}>
-          <span style={rule} />or<span style={rule} />
-        </div>
-      )}
+      <div role="separator" aria-label="or" style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0', fontSize: 13, color: 'var(--muted)' }}>
+        <span style={rule} />or<span style={rule} />
+      </div>
+    </>
+  );
+}
+
+// The official multicolour "G" mark (Google brand guidelines): drawn as is, never recoloured.
+const GMark = () => (
+  <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style={{ flexShrink: 0 }}>
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
+
+// Android app. The label is always "Continue with Google"; while the chooser or the server call is running the button is disabled and says so.
+function NativeInner({ referralCode, targetExams, consent }) {
+  const { googleLogin } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false); // a second tap before the first state update lands must not open a second chooser
+
+  const start = async () => {
+    if (running.current) return;
+    running.current = true; setBusy(true);
+    try {
+      const { nativeGoogleIdToken } = await import('../lib/nativeGoogle'); // the plugin never reaches the web bundle's first load
+      const idToken = await nativeGoogleIdToken(CLIENT_ID);
+      await googleLogin(idToken, (referralCode || '').trim() || undefined, targetExams);
+      toast.success('Welcome! 👋'); // the page's own <Navigate> takes them on, exactly as after a password sign-in
+    } catch (err) {
+      // axios errors come from our own server (same text as on the web); anything else is the Google side.
+      const msg = err?.isAxiosError ? googleErrorMessage(err) : nativeGoogleErrorMessage(err);
+      if (msg) toast.error(msg);
+    }
+    running.current = false; setBusy(false);
+  };
+
+  return (
+    <div style={{ marginBottom: 4 }}>
+      <button type="button" className="g-native-btn" onClick={start} disabled={busy} aria-busy={busy}>
+        <GMark />
+        <span>{busy ? 'Signing in…' : 'Continue with Google'}</span>
+      </button>
+      <Tail consent={consent} />
     </div>
   );
 }
 
 export default function GoogleButton({ referralCode, targetExams, consent = false }) {
-  return googleEnabled(CLIENT_ID, IS_NATIVE) ? <Inner referralCode={referralCode} targetExams={targetExams} consent={consent} /> : null;
+  if (!googleEnabled(CLIENT_ID)) return null;
+  return IS_NATIVE
+    ? <NativeInner referralCode={referralCode} targetExams={targetExams} consent={consent} />
+    : <Inner referralCode={referralCode} targetExams={targetExams} consent={consent} />;
 }
 
