@@ -26,7 +26,13 @@ test('nativeGoogleErrorMessage: closing the chooser says nothing; everything els
   // Play services missing / old
   assert.match(nativeGoogleErrorMessage({ message: 'Google Sign-In failed: Google Play services is out of date' }), /Play services/);
   assert.match(nativeGoogleErrorMessage({ message: 'Google Sign-In failed: SERVICE_VERSION_UPDATE_REQUIRED' }), /Play services/);
-  assert.match(nativeGoogleErrorMessage({ message: 'Google Sign-In failed: androidx.credentials.exceptions.GetCredentialProviderConfigurationException: no credential provider found' }), /Play services/);
+  // the real androidx texts when no Credential Manager provider (Google Play services) is there
+  assert.match(nativeGoogleErrorMessage({ message: 'Google Sign-In failed: getCredentialAsync no provider dependencies found - please ensure the desired provider dependencies are added' }), /Play services/);
+  assert.match(nativeGoogleErrorMessage({ message: 'Google Sign-In failed: No Credential Manager provider found' }), /Play services/);
+  // [16] Account reauth failed (the plugin's own text after its one retry): the account is not allowed, e.g. not a test user
+  const reauth = nativeGoogleErrorMessage({ message: 'Google Sign-In failed: [16] Account reauth failed. The plugin cleared Credential Manager credential-selection state and retried once. If this affects only some users, check OAuth consent screen (External vs Internal, test users in Testing mode), Family Link accounts (ensure filterByAuthorizedAccounts is not set to true), and whether the user disabled Sign in with Google for your app. See Logcat tag GoogleProvider for package, signingSha1, and webClientId.' });
+  assert.match(reauth, /test user/);
+  assert.doesNotMatch(reauth, /Logcat|Family Link|not set up/);
   // network
   assert.match(nativeGoogleErrorMessage({ message: 'Google Sign-In failed: A network error (such as timeout, interrupted connection or unreachable host) has occurred.' }), /connection/);
   assert.match(nativeGoogleErrorMessage({ message: 'Unable to resolve host "accounts.google.com"' }), /connection/);

@@ -2,7 +2,7 @@ import { idTokenFrom, NO_ID_TOKEN } from './googleSignIn';
 
 // Opens the Android Google account chooser (Credential Manager) and returns a Google ID token whose audience is the WEB client id.
 // Only imported from GoogleButton's native branch, and the plugin itself is imported on first tap, so the web never loads it.
-// Rejects with the plugin's { message, code } (see nativeGoogleErrorMessage), or with code NO_ID_TOKEN. Nothing here logs a token.
+// Rejects with the plugin's { message, code } (see nativeGoogleErrorMessage), or with code NO_ID_TOKEN. This code never logs the token; Capacitor's bridge logging is off (capacitor.config.json). The plugin's own native log lines are outside our control.
 let ready = null;
 export async function nativeGoogleIdToken(webClientId) {
   const { SocialLogin } = await import('@capgo/capacitor-social-login');
