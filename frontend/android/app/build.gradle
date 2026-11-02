@@ -1,5 +1,18 @@
 apply plugin: 'com.android.application'
 
+// A stable signing key for Google sign-in (Google matches the app by package name + the SHA-1 of the key that signed it).
+// CI sets these two from repository secrets (.github/workflows/android.yml, docs/android-google-login.md); the password is never in the repo.
+// Neither set (a local build, or CI without the secrets) = the default debug key, exactly as before. Only one set = fail, not a silent fallback.
+def rdKeystore = System.getenv('RANKDESK_KEYSTORE')
+def rdPassword = System.getenv('RANKDESK_KEYSTORE_PASSWORD')
+def rdSigning = false
+if (rdKeystore || rdPassword) {
+    if (!rdKeystore || !rdPassword || !file(rdKeystore).isFile()) {
+        throw new GradleException('RANKDESK_KEYSTORE must be an existing keystore file and RANKDESK_KEYSTORE_PASSWORD must be set, or neither of them.')
+    }
+    rdSigning = true
+}
+
 android {
     namespace "in.parikshapro.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,7 +29,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (rdSigning) {
+            rankdesk {
+                storeFile file(rdKeystore)
+                storePassword rdPassword
+                keyAlias System.getenv('RANKDESK_KEY_ALIAS') ?: 'rankdesk'
+                keyPassword rdPassword   // android-keygen.yml makes the store and key password the same
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (rdSigning) signingConfig signingConfigs.rankdesk
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

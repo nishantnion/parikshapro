@@ -43,17 +43,47 @@ jobs:
           VITE_ANDROID_BILLING: 'true'   # this APK is shared directly, not through Play: show the Billing screen
           VITE_PAYMENTS_LIVE: ${{ vars.VITE_PAYMENTS_LIVE || 'false' }}   # set the repo variable to 'true' only together with the web and backend switches
           VITE_RAZORPAY_KEY: ${{ vars.VITE_RAZORPAY_KEY || 'rzp_test_SrUV4FheUn2Aq8' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || '' }}   # the WEB client id (public), same as the web build and the backend GOOGLE_CLIENT_ID. Empty = no "Continue with Google" button in the app
         run: npm run build
 
       - name: Copy web assets into the Android project
         working-directory: frontend
         run: npx cap sync android
 
+      # Google sign-in in the app only works when Google knows the SHA-1 of the key that signed the APK, so every build has to use the SAME key.
+      # With the two repository secrets set (docs/android-google-login.md) the APK is signed with that key. Without them nothing changes:
+      # the default debug key of the runner is used, as before (a new random one each run, so Google sign-in will not work in that APK).
+      - name: Use the repository signing key, if there is one
+        id: key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/rankdesk.jks"
+            echo "path=$RUNNER_TEMP/rankdesk.jks" >> "$GITHUB_OUTPUT"
+            echo "Signing with the repository key (rankdesk.jks)."
+          else
+            echo "path=" >> "$GITHUB_OUTPUT"
+            echo "::notice::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD are not set: signing with the throwaway debug key. Google sign-in will not work in this APK."
+          fi
+
       - name: Assemble APK
         working-directory: frontend/android
+        env:
+          # Read by app/build.gradle. Both empty = the default debug key.
+          RANKDESK_KEYSTORE: ${{ steps.key.outputs.path }}
+          RANKDESK_KEYSTORE_PASSWORD: ${{ steps.key.outputs.path != '' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
         run: |
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
+
+      # Only Google's provider is wanted from the social-login plugin; fail if the Facebook SDK (and its tracking permissions) ever gets bundled again.
+      - name: Check no Facebook SDK is bundled
+        working-directory: frontend/android
+        run: |
+          ./gradlew :app:dependencies --configuration debugRuntimeClasspath --no-daemon -q > "$RUNNER_TEMP/deps.txt"
+          if grep -qi 'facebook' "$RUNNER_TEMP/deps.txt"; then echo "::error::The Facebook SDK is in the app's dependencies"; grep -i facebook "$RUNNER_TEMP/deps.txt"; exit 1; fi
 
       - name: Name the APK with the commit
         run: |
@@ -61,6 +91,19 @@ jobs:
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk \
              "out/parikshapro-${GITHUB_SHA::7}.apk"
           ls -lh out/
+
+      # The SHA-1 of the key that really signed this APK (public, not a secret). This is the one the Android OAuth client in Google Cloud must list.
+      - name: Print the signing SHA-1 of the APK
+        run: |
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          CERTS="$("$APKSIGNER" verify --print-certs out/*.apk)"
+          sha1="$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-1 digest: //p' | head -n 1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+          sha256="$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+          if [ -n "${{ steps.key.outputs.path }}" ]; then which="repository key"; else which="throwaway debug key (different on every run)"; fi
+          echo "Signed with: $which"
+          echo "SHA-1:   $sha1"
+          echo "SHA-256: $sha256"
+          { echo "### APK signing key: $which"; echo; echo "- SHA-1: \`$sha1\`"; echo "- SHA-256: \`$sha256\`"; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:

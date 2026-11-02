@@ -1,0 +1,58 @@
+name: Android signing key (run once)
+
+# Creates the keystore that signs the Android APK, so the app has the SAME signing key (and so the same SHA-1) on every build.
+# Google sign-in needs that: Google matches the app by package name + the SHA-1 of the key that signed it.
+#
+# Run it ONCE from the Actions tab (Run workflow). The job log shows only the SHA-1 and SHA-256 fingerprints (public values).
+# The keystore and its password are in ONE private artifact, "rankdesk-signing-key", that lives for 1 day. Download it, turn it into the
+# two repository secrets, delete the downloaded files. Steps: docs/android-google-login.md
+#
+# Running it again makes a NEW, different key. Do that only if the secrets are lost.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keygen:
+    name: Create the signing key
+    runs-on: ubuntu-latest
+    steps:
+      # An artifact of a PUBLIC repository can be downloaded by anyone. This one holds a private key, so refuse to run there.
+      - name: Refuse to run in a public repository
+        env:
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$REPO_PRIVATE" != "true" ]; then
+            echo "::error::This repository is public: the key artifact would be downloadable by anyone. Not creating a key."
+            exit 1
+          fi
+
+      - name: Create the keystore
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/key"
+          cd "$RUNNER_TEMP/key"
+          PW="$(openssl rand -base64 24)"
+          echo "::add-mask::$PW"
+          # No trailing newline, so that copying the file into a secret cannot add one. The password only ever goes through files, never an argument.
+          printf '%s' "$PW" > password.txt
+          unset PW
+          keytool -genkeypair -alias rankdesk -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=RankDesk, O=RankDesk, C=IN" -storetype PKCS12 \
+            -keystore rankdesk.jks -storepass:file password.txt -keypass:file password.txt
+          echo "Certificate fingerprints (public). Register the SHA-1 in Google Cloud Console:"
+          keytool -list -v -alias rankdesk -keystore rankdesk.jks -storepass:file password.txt \
+            | grep -E '^[[:space:]]+(SHA1|SHA256):'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rankdesk-signing-key
+          path: |
+            ${{ runner.temp }}/key/rankdesk.jks
+            ${{ runner.temp }}/key/password.txt
+          if-no-files-found: error
+          retention-days: 1
