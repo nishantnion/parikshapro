@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { contestAPI, paymentAPI } from '../api';
 import toast from 'react-hot-toast';
+import { IS_NATIVE } from '../config';
+import { checkoutOptions } from '../lib/razorpay';
 
 // ── CONTESTS ──────────────────────────────────────────────────────────────────
 // Web-only — excluded from the native route table (docs/app-scope-mobile.md §1.2).
@@ -52,7 +54,7 @@ export default function Contests() {
             contestAPI.list().then(r => setContests(r.data.contests));
           },
         };
-        new window.Razorpay(options).open();
+        new window.Razorpay(checkoutOptions(options, IS_NATIVE)).open();
       }
     } catch (err) { toast.error(err.response?.data?.error || 'Could not enroll. Please try again.'); }
   };

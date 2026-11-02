@@ -5,7 +5,8 @@ import { useLoading } from '../hooks/useLoading';
 import { paymentAPI } from '../api';
 import toast from 'react-hot-toast';
 import { PLAN_COLORS } from './shared';
-import { PAYMENTS_LIVE, CAN_BUY } from '../config';
+import { PAYMENTS_LIVE, CAN_BUY, IS_NATIVE } from '../config';
+import { checkoutOptions } from '../lib/razorpay';
 import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, testsLeft, packExpired, PLAN_RANK, planCta, PACK_TESTS_NOTE, FREE_EXPIRY_NOTE, FREE_TUTOR_PHRASE } from '../legal/facts';
 import { planFeatures } from '../legal/planFeatures';
 import FeatureList from '../legal/FeatureList';
@@ -80,7 +81,7 @@ export default function Billing() {
           prefill: { name: user?.name, email: user?.email },
           theme: { color: '#f7b731' },
         };
-        new window.Razorpay(options).open();
+        new window.Razorpay(checkoutOptions(options, IS_NATIVE)).open();
         return; // don't clear buying until modal closes
       }
     } catch (err) {
