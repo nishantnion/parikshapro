@@ -100,6 +100,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty. When set, the landing page shows an "Android app" button in the hero and an App section, and an Android phone sees the app first | same, or empty |
 | `VITE_PAYMENTS_LIVE` (optional) | `true` = web par kharidna khulta hai (buy buttons). Khaali / `false` = band (default). Backend ke `PAYMENTS_LIVE` ke saath hi `true` karo, Razorpay test-mode ka poora run hone ke baad. APK ke liye wahi naam ka GitHub repository variable | same, ya khaali |
 | `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Under construction" page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
+| `VITE_GOOGLE_CLIENT_ID` (optional) | Google OAuth *Web* client id (`...apps.googleusercontent.com`; public, secret nahi, client secret hota hi nahi). Set = Login/Register par "Continue with Google" button (sirf web, Android app mein nahi). Khaali = button nahi. Backend ke `GOOGLE_CLIENT_ID` jaisa hi; Google Cloud Console mein is client ke "Authorised JavaScript origins" mein site ka origin daalo. Build time: redeploy chahiye | same, par **alag** test client id (test site ka origin us client mein) |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
 Root Directory = `frontend` → framework auto-detect (Vite) → env vars add → Deploy.
@@ -242,6 +243,7 @@ Domain add karne ke baad (prod):
 | `EMAIL_*` | Gmail app password | Gmail app password |
 | `SUPPORT_EMAIL` | `support@rankdeskai.in` (default, optional) | `support@rankdeskai.in` — har email ke footer mein "help ke liye likho" address. Ek real, padhi jaane wali mailbox honi chahiye |
 | `TEST_MAIL_TO` | (optional) a mailbox you read | same — Admin > System > "Send test mail" yahan bhejta hai. Ek hi address (comma/space nahi); khaali = admin ka apna email. Galat value par kuch nahi bhejta (`bad_test_mail_to`) |
+| `GOOGLE_CLIENT_ID` | (optional) wahi Web client id jo frontend ke `VITE_GOOGLE_CLIENT_ID` mein hai. Public value, secret nahi. Khaali = `POST /api/auth/google` 503 "Google sign-in is not set up" deta hai. **Pehle** `docs/migrations/2026-10-google-login.sql` chalao (test cluster pehle, code deploy se pehle) | same, test client id |
 | `FCM_PROJECT_ID` | Firebase project id (not secret) | same |
 | `FCM_CLIENT_EMAIL` | service-account email (not secret) | same |
 | `FCM_PRIVATE_KEY` | service-account private key — **secret**, from the Firebase service-account JSON (Project settings → Service accounts → Generate new private key), **not** `google-services.json`; newlines as literal `\n`, unescaped on read | same — any of these three unset means push silently no-ops, nothing else breaks |

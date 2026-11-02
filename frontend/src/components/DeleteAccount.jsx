@@ -109,7 +109,7 @@ export default function DeleteAccount() {
             <label htmlFor="da-confirm">Type DELETE to confirm</label>
             <input id="da-confirm" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={confirm} disabled={busy} onChange={e => setConfirm(e.target.value)} />
           </div>
-          <p className="da-hint">Forgot your password? Sign out and use &quot;Forgot password&quot; first.</p>
+          <p className="da-hint">Forgot your password? Sign out and use &quot;Forgot password&quot; first. Signed up with Google? You have no password yet: choose &quot;Forgot password&quot; first to set one.</p>
           {error && <div className="da-error" role="alert">{error}</div>}
           <div className="da-actions">
             <button type="button" className="me-btn" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setConfirm(''); setError(''); }}>Cancel</button>

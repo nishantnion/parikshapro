@@ -64,12 +64,12 @@ app.use(helmet({
           baseUri: ["'self'"],
           formAction: ["'self'"],
           frameAncestors: ["'none'"],
-          scriptSrc: ["'self'", 'https://*.razorpay.com'],
-          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          scriptSrc: ["'self'", 'https://*.razorpay.com', 'https://accounts.google.com/gsi/client'], // + Google Identity Services (Continue with Google)
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com/gsi/style'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in', 'https://api.rankdeskai.in', 'https://api-test.rankdeskai.in'],
-          frameSrc: ['https://*.razorpay.com'],
+          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.code.run', 'https://api.parikshapro.in', 'https://api-test.parikshapro.in', 'https://api.rankdeskai.in', 'https://api-test.rankdeskai.in', 'https://accounts.google.com/gsi/'],
+          frameSrc: ['https://*.razorpay.com', 'https://accounts.google.com/gsi/'],
           workerSrc: ["'self'", 'blob:'],
         },
       }
@@ -114,6 +114,7 @@ const { limiter, authLimiter, aiLimiter } = require('./middleware/limiters');
 app.use('/api/', limiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/google', authLimiter);
 app.use('/api/auth/verify-email', authLimiter);
 app.use('/api/auth/resend-otp', authLimiter);
 app.use('/api/auth/forgot-password', authLimiter);
@@ -267,6 +268,7 @@ const startServer = async () => {
     await checkTable('ScheduledExam', ['class_level', 'paper_variant']);
     await checkTable('ExamAttempt', ['class_level', 'paper_variant']);
     await checkTable('GeneratedExam', ['source']);
+    await checkTable('User', ['google_sub'], '         Apply docs/migrations/2026-10-google-login.sql (not DB_SYNC=alter) BEFORE this code runs. Until then EVERY authenticated route and login return 500.');
     // Admin audit log: user PATCH (role / plan / credits / verified) FAILS CLOSED without it, so those admin actions return 500.
     await checkTable('AdminAuditLog', ['id', 'actor_id', 'actor_role', 'action', 'target_type', 'target_id', 'changes', 'reason', 'created_at'], '         Apply docs/migrations/2026-10-admin-audit.sql (not DB_SYNC=alter). Until then admin role / plan / credit changes return 500.');
 

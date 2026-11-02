@@ -21,6 +21,10 @@ const notDeleted = { email: { [Op.notLike]: `%${DELETED_DOMAIN}` } }; // where-c
 const tagKey = () => crypto.createHmac('sha256', process.env.JWT_SECRET || '').update('parikshapro/deleted-email-tag/v1').digest();
 const deletedTag = (email) => crypto.createHmac('sha256', tagKey()).update(String(email).trim().toLowerCase()).digest('hex').slice(0, 32);
 const deletedEmailFor = (email) => `deleted-${deletedTag(email)}-${crypto.randomBytes(6).toString('hex')}${DELETED_DOMAIN}`;
+// The placeholder for an UNVERIFIED row that Google sign-in retires (routes/auth.js /google: nobody ever proved that address, so the row is
+// cleared out of the way). Same marker domain, so isDeleted() makes its already-issued access tokens 401, but NO keyed tag: the prefix is not
+// `deleted-<32 hex>-`, so deletedBefore() never matches it and the real owner of the address is not treated as a returning, gift-less address.
+const retiredEmail = () => `deleted-unclaimed-${crypto.randomBytes(8).toString('hex')}${DELETED_DOMAIN}`;
 const deletedBefore = async (email) => !!(await User.findOne({ where: { email: { [Op.startsWith]: `deleted-${deletedTag(email)}-` } }, attributes: ['id'] }));
 
 // An access JWT stays cryptographically valid until it expires, so the user row is the only thing
@@ -77,4 +81,4 @@ const optionalAuth = async (req, res, next) => {
   next();
 };
 
-module.exports = { auth, adminAuth, superadminAuth, optionalAuth, authAllowDeleted, isDeleted, notDeleted, DELETED_DOMAIN, deletedEmailFor, deletedBefore };
+module.exports = { auth, adminAuth, superadminAuth, optionalAuth, authAllowDeleted, isDeleted, notDeleted, DELETED_DOMAIN, deletedEmailFor, retiredEmail, deletedBefore };
