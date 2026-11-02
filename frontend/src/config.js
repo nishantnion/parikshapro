@@ -74,7 +74,9 @@ export const canGenerate = () => true;
 
 // Payments return a 503 until Razorpay is live. Anything on the web that offers a purchase
 // has to check this first, or a student is sent to a page that cannot sell them anything.
-export const PAYMENTS_LIVE = false;
+// Off unless VITE_PAYMENTS_LIVE is exactly 'true' at build time, so going live is an env change on Vercel (plus the backend twin
+// PAYMENTS_LIVE on Northflank and the same variable for the APK build), not a code change. Set them together, after a full test-mode run.
+export const PAYMENTS_LIVE = import.meta.env.VITE_PAYMENTS_LIVE === 'true';
 
 // A Play Store build of the Android app sells nothing and says nothing about where to buy (Play policy: no in-app
 // digital purchases through Razorpay, and no steering to another payment route). There every link to /billing is

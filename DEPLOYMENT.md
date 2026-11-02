@@ -98,6 +98,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | `VITE_API_URL` | `https://<prod-service-url>/api` | `https://<test-service-url>/api` |
 | `VITE_SITE_URL` (optional) | public site URL, e.g. `https://www.rankdeskai.in` (no trailing slash). Khaali = `https://rankdeskai.in` | test site ka apna URL. Canonical link, share tags, `sitemap.xml`, `robots.txt` isse bante hain (build time, domain badalne par redeploy). Test site ko Google index na kare: Vercel test project par Deployment Protection rakho |
 | `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty. When set, the landing page shows an "Android app" button in the hero and an App section, and an Android phone sees the app first | same, or empty |
+| `VITE_PAYMENTS_LIVE` (optional) | `true` = web par kharidna khulta hai (buy buttons). Khaali / `false` = band (default). Backend ke `PAYMENTS_LIVE` ke saath hi `true` karo, Razorpay test-mode ka poora run hone ke baad. APK ke liye wahi naam ka GitHub repository variable | same, ya khaali |
 | `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Under construction" page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
@@ -235,7 +236,7 @@ Domain add karne ke baad (prod):
 | `ANTHROPIC_API_KEY` | same | same |
 | `RAZORPAY_KEY_ID` / `_SECRET` | `rzp_test_*` | `rzp_live_*` |
 | `RAZORPAY_WEBHOOK_SECRET` | webhook ka secret | webhook ka secret — **set karna zaroori hai**, warna `/api/payments/webhook` 503 dega |
-| `PAYMENTS_LIVE` | `false` | `false` — frontend ke `PAYMENTS_LIVE` (`frontend/src/config.js`) ka backend jodi; dono saath set karo. `true` hone tak free tests ka 30-din expiry **enforce nahi** hota. `true` karne se pehle docs/migrations/README.md ka go-live `UPDATE` chalao |
+| `PAYMENTS_LIVE` | `false` | `false` — frontend ke `VITE_PAYMENTS_LIVE` ka backend jodi; dono saath set karo. `true` hone tak free tests ka 30-din expiry **enforce nahi** hota. `true` karne se pehle docs/migrations/README.md ka go-live `UPDATE` chalao |
 | `ALLOW_MOCK_PAYMENTS` | `false` | `false` — sirf local machine par `true`, ye bina payment ke plan activate karta hai |
 | `GST_RATE` | `0` | `0` — decimal (`0.18` = 18%), 0 to 0.28, anything else falls back to 0. Keep `0` until the business is GST-registered: at 0 customers pay the listed price (₹19/59/89/299/699) and receipts carry no GST line. Set it only after registration; orders already created keep their amount. **Before setting it above 0, switch tax to paise rounding (see `backend/utils/tax.js`)** — totals are whole-rupee rounded today (₹59 at 18% charges ₹70, an ₹11 tax line), so the receipt prints the GST amount without a percentage. A bad value logs an ERROR at boot and charges no GST |
 | `EMAIL_*` | Gmail app password | Gmail app password |
