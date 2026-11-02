@@ -96,9 +96,12 @@ jobs:
       - name: Print the signing SHA-1 of the APK
         run: |
           APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
-          CERTS="$("$APKSIGNER" verify --print-certs out/*.apk)"
-          sha1="$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-1 digest: //p' | head -n 1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
-          sha256="$(printf '%s\n' "$CERTS" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')"
+          CERTS="$("$APKSIGNER" verify --print-certs out/*.apk 2>&1)"
+          printf '%s\n' "$CERTS"   # certificate subject and digests only
+          colon() { tr -d '\r' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//'; }
+          sha1="$(printf '%s\n' "$CERTS" | grep -m1 'certificate SHA-1 digest' | awk '{print $NF}' | colon)"
+          sha256="$(printf '%s\n' "$CERTS" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}' | colon)"
+          if [ -z "$sha1" ]; then echo "::error::Could not read the signing certificate of the APK"; exit 1; fi
           if [ -n "${{ steps.key.outputs.path }}" ]; then which="repository key"; else which="throwaway debug key (different on every run)"; fi
           echo "Signed with: $which"
           echo "SHA-1:   $sha1"
