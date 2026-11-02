@@ -22,11 +22,34 @@ const optional = (p) => p.catch((e) => { if (e?.parent?.errno === 1146 || /no su
 const minus = (col, n) => M.sequelize.literal(`CASE WHEN ${col} > ${Number(n)} THEN ${col} - ${Number(n)} ELSE 0 END`);
 const tally = (rows, key) => rows.reduce((m, r) => m.set(r[key], (m.get(r[key]) || 0) + 1), new Map());
 
-const wipeAccount = async (uid, transaction, { email, password_hash }) => {
+// Has this row ever taken money, or does it hold a plan? Payment needs no e-mail verification (/payments/create-order and /verify only use
+// auth), so an unverified account can own a paid pack. Money signals only (never tests_remaining, which a sign-up gift also sets):
+//  - plan_type other than 'free', or a plan_expiry;
+//  - a Transaction with status success or refunded, one carrying a razorpay_payment_id (a captured payment, whatever its status now),
+//    or one flagged metadata.refund_due (a late capture the books owe back).
+// A `pending` / `failed` order with no payment id never took money and does not count; a capture arriving for it LATER is caught by the
+// PAID AFTER DELETION path in routes/payments.js (the row is on the deleted-marker domain), which marks it refund_due.
+const hasPaid = async (u, t) => {
+  if ((u.plan_type && u.plan_type !== 'free') || u.plan_expiry) return true;
+  for (const tx of await M.Transaction.findAll({ where: { user_id: u.id }, attributes: ['status', 'razorpay_payment_id', 'metadata'], ...t })) {
+    let meta = tx.metadata; if (typeof meta === 'string') { try { meta = JSON.parse(meta); } catch { meta = {}; } }
+    if (['success', 'refunded'].includes(tx.status) || tx.razorpay_payment_id || (meta && meta.refund_due)) return true;
+  }
+  return false;
+};
+
+// `expect` (optional, used by Google sign-in retiring an UNVERIFIED row): { email } the address the caller saw. Re-checked UNDER the row lock, because
+// the caller read the row earlier and a verify-email, an admin edit or a purchase may have landed since. Nothing is written unless the locked row is
+// still unverified, still on that address and has never paid; otherwise it returns { blocked: 'changed' | 'purchase' } with the transaction untouched.
+const wipeAccount = async (uid, transaction, { email, password_hash, expect }) => {
   const t = { transaction };
   let flaggedBank = []; // question_bank ids the user had flagged, recounted after commit
-  const u = await M.User.findByPk(uid, { ...t, lock: transaction.LOCK.UPDATE, attributes: ['id', 'email'] });
+  const u = await M.User.findByPk(uid, { ...t, lock: transaction.LOCK.UPDATE, attributes: expect ? ['id', 'email', 'is_verified', 'plan_type', 'plan_expiry'] : ['id', 'email'] });
   if (!u || isDeleted(u)) return { already: true, flaggedBank }; // a concurrent double-tap already did it
+  if (expect) {
+    if (u.email !== expect.email || u.is_verified) return { blocked: 'changed', flaggedBank };
+    if (await hasPaid(u, t)) return { blocked: 'purchase', flaggedBank };
+  }
 
   // Exams. Flags first: they point at the attempts.
   flaggedBank = ((await optional(M.QuestionFlag.findAll({ where: { user_id: uid }, attributes: ['bank_question_id'], raw: true, ...t }))) || []).map(f => f.bank_question_id);

@@ -102,11 +102,15 @@ test('token never reaches the logs, on success or failure', async () => {
   for (const k of Object.keys(orig)) console[k] = (...a) => { lines.push(a.map(x => (x && x.stack) || String(x)).join(' ')); };
   const good = idToken(); const expired = idToken({ exp: Math.floor(Date.now() / 1000) - 3600, iat: Math.floor(Date.now() / 1000) - 7200 }); const junk = 'aaa.bbb.ccc';
   const boom = idToken({ email: 'boom@example.test' }); let r500;
-  const realCreate = M.User.create; M.User.create = async () => { throw new Error('boom db write failed'); };
+  // A forced DB error shaped like Sequelize's: its message, sql and parameters quote the e-mail, google_sub and password hash.
+  const boomSub = boom && JSON.parse(Buffer.from(boom.split('.')[1], 'base64url')).sub;
+  const realCreate = M.User.create;
+  M.User.create = async () => { throw Object.assign(new Error('Duplicate entry \'boom@example.test\' for key google_sub=' + boomSub), { name: 'SequelizeDatabaseError', parent: { code: 'ER_BOOM', sql: 'INSERT INTO users (email, google_sub, password_hash) VALUES (?)', parameters: ['boom@example.test', boomSub, '$2a$04$secrethashsecrethashsecret'] }, sql: 'INSERT ... boom@example.test' }); };
   try { await google(good); await google(expired); await google(junk); await google('only-one-segment'); r500 = await google(boom); } finally { M.User.create = realCreate; Object.assign(console, orig); }
   assert.strictEqual(r500.status, 500, 'a failure after verification is a 500 ...');
   const all = lines.join('\n');
-  assert.ok(all.includes('boom db write failed') && all.includes('[auth/google]'), '... logged with its message and stack, like /login');
+  assert.ok(all.includes('[auth/google] failed: SequelizeDatabaseError ER_BOOM') && /\n\s+at /.test(all), '... logged with its class, driver code and stack frames');
+  for (const secret of ['boom@example.test', boomSub, 'secrethash', 'INSERT', 'Duplicate entry', 'parameters']) assert.ok(!all.includes(secret), `a DB error must not leak ${secret} into the logs`);
   for (const t of [good, expired, junk, boom, 'only-one-segment']) assert.ok(!all.includes(t), 'token found in logs');
   assert.ok(!all.includes(good.split('.')[1]) && !all.includes(boom.split('.')[1]), 'payload segment found in logs');
 });
@@ -296,6 +300,85 @@ test('S2: an unverified row that is the very referrer named in the request is no
   assert.ok(code); assert.strictEqual(reg.status, 201);
   const r = await google(idToken({ email: 'selfref@example.test' }), { referral_code: code });
   assert.strictEqual(r.status, 200); assert.strictEqual(r.json.user.tests_remaining, 5); assert.strictEqual(r.json.user.referral_code === code, false);
+});
+
+// Payment needs no e-mail verification, so an unverified row can own a paid pack: retiring it would destroy what the owner paid for.
+const PURCHASE_ERR = 'This email already has an account with a purchase. Verify it with the code we emailed, or use Forgot password, or write to support.';
+const snapshot = async (email) => { const u = await M.User.findOne({ where: { email } }); return { user: u.get({ plain: true }), tx: (await M.Transaction.findAll({ where: { user_id: u.id }, order: [['id', 'ASC']] })).map(x => x.get({ plain: true })), id: u.id }; };
+const untouched = async (email, before) => { const after = await snapshot(email); assert.deepStrictEqual(after, before, 'nothing was changed'); };
+
+test('P1: unverified row with a completed (success) payment is NOT retired and NOT linked: 409 account_has_purchase, nothing touched', async () => {
+  const reg = await post('/register', { name: 'Payer', email: 'payer@example.test', password: 'payer-pw-12' });
+  assert.strictEqual(reg.status, 201);
+  const row = await M.User.findOne({ where: { email: 'payer@example.test' } });
+  await row.update({ plan_type: 'monthly', plan_expiry: new Date(Date.now() + days(20)), tests_remaining: 30 });
+  await M.Transaction.create({ user_id: row.id, amount: 59, status: 'success', razorpay_order_id: 'order_x', razorpay_payment_id: 'pay_x', invoice_number: 'INV-1' });
+  const before = await snapshot('payer@example.test'); const n = await M.User.count();
+  const r = await google(idToken({ email: 'payer@example.test' }));
+  assert.strictEqual(r.status, 409); assert.deepStrictEqual(r.json, { error: PURCHASE_ERR, reason: 'account_has_purchase' });
+  await untouched('payer@example.test', before);
+  assert.strictEqual(await M.User.count(), n, 'no new account either');
+  assert.strictEqual((await post('/refresh', { refresh_token: reg.json.tokens.refresh })).status, 200, 'the stored refresh token still works');
+  assert.strictEqual((await post('/login', { email: 'payer@example.test', password: 'payer-pw-12' })).status, 200, 'and its owner can still sign in with the password');
+});
+
+test('P1: unverified row on a paid plan_type (no Transaction row, e.g. granted by an admin) is NOT retired: 409', async () => {
+  await post('/register', { name: 'Granted', email: 'granted@example.test', password: 'granted-pw-1' });
+  await M.User.update({ plan_type: 'starter' }, { where: { email: 'granted@example.test' } });
+  const before = await snapshot('granted@example.test');
+  const r = await google(idToken({ email: 'granted@example.test' }));
+  assert.strictEqual(r.status, 409); assert.strictEqual(r.json.reason, 'account_has_purchase');
+  await untouched('granted@example.test', before);
+});
+
+test('P1: refunded, refund_due and payment-id-bearing orders all count as money taken: 409', async () => {
+  const cases = [['refunded', {}, null], ['failed', { refund_due: true }, null], ['failed', {}, 'pay_late']];
+  let i = 0;
+  for (const [status, metadata, pid] of cases) {
+    const email = `paidcase${++i}@example.test`;
+    await post('/register', { name: 'Case', email, password: 'case-pw-123' });
+    const u = await M.User.findOne({ where: { email } });
+    await M.Transaction.create({ user_id: u.id, amount: 10, status, metadata, razorpay_payment_id: pid });
+    const before = await snapshot(email);
+    const r = await google(idToken({ email }));
+    assert.strictEqual(r.status, 409, `${status} ${JSON.stringify(metadata)} ${pid}`); assert.strictEqual(r.json.reason, 'account_has_purchase');
+    await untouched(email, before);
+  }
+});
+
+test('P1 decision: an unverified FREE row whose only order is an abandoned pending one (no payment id, never took money) is still retired', async () => {
+  await post('/register', { name: 'Abandoner', email: 'abandon@example.test', password: 'abandon-pw-1' });
+  const u = await M.User.findOne({ where: { email: 'abandon@example.test' } });
+  await M.Transaction.create({ user_id: u.id, amount: 59, status: 'pending', razorpay_order_id: 'order_abandoned' });
+  const r = await google(idToken({ email: 'abandon@example.test' }));
+  assert.strictEqual(r.status, 200); assert.notStrictEqual(r.json.user.id, u.id);
+  assert.match((await M.User.findByPk(u.id)).email, /@deleted\.invalid$/);
+  assert.strictEqual((await M.Transaction.findOne({ where: { user_id: u.id } })).status, 'failed', 'the open order is closed, as in a deletion');
+});
+
+test('P3a: the row becoming verified between the read and the lock aborts the retirement: 409 account_changed, nothing written', async () => {
+  await post('/register', { name: 'Racer', email: 'race@example.test', password: 'racer-pw-12' });
+  const realFind = M.User.findOne; let flipped = false;
+  M.User.findOne = async function (o) { const r = await realFind.call(this, o); if (!flipped && o?.where?.email === 'race@example.test' && r) { flipped = true; await M.User.update({ is_verified: true, otp: null }, { where: { id: r.id } }); } return r; };
+  const n = await M.User.count(); let r;
+  try { r = await google(idToken({ email: 'race@example.test' })); } finally { M.User.findOne = realFind; }
+  assert.strictEqual(flipped, true);
+  assert.strictEqual(r.status, 409); assert.strictEqual(r.json.reason, 'account_changed');
+  const row = await M.User.findOne({ where: { email: 'race@example.test' } });
+  assert.ok(row && row.is_verified === true && row.google_sub === null, 'the (now verified) row is intact and unlinked');
+  assert.strictEqual(await M.User.count(), n);
+  // a retry sees a VERIFIED account and links it
+  const again = await google(idToken({ email: 'race@example.test' }));
+  assert.strictEqual(again.status, 200); assert.strictEqual(again.json.user.id, row.id);
+});
+
+test('P3a: the address changing under the lock aborts too', async () => {
+  await post('/register', { name: 'Mover', email: 'mover@example.test', password: 'mover-pw-12' });
+  const realFind = M.User.findOne; let moved = false;
+  M.User.findOne = async function (o) { const r = await realFind.call(this, o); if (!moved && o?.where?.email === 'mover@example.test' && r) { moved = true; await M.User.update({ email: 'mover2@example.test' }, { where: { id: r.id } }); } return r; };
+  let r; try { r = await google(idToken({ email: 'mover@example.test' })); } finally { M.User.findOne = realFind; }
+  assert.strictEqual(r.status, 409); assert.strictEqual(r.json.reason, 'account_changed');
+  assert.strictEqual(await M.User.count({ where: { email: 'mover@example.test' } }), 0);
 });
 
 test('S3: completeReferral pays exactly once even when two verifications race', async () => {

@@ -343,7 +343,12 @@ router.post('/google', [
         let flagged = [];
         user = await sequelize.transaction(async (transaction) => {
           const t = { transaction };
-          if (stale) { const r = await wipeAccount(stale.id, transaction, { email: retiredEmail(), password_hash: scrambled }); flagged = r.flaggedBank; }
+          if (stale) {
+            // Re-checked under the row lock: still unverified, still this address, and it has never paid (see utils/wipeAccount.js hasPaid). Otherwise abort: nothing is retired.
+            const r = await wipeAccount(stale.id, transaction, { email: retiredEmail(), password_hash: scrambled, expect: { email } });
+            if (r.blocked) throw Object.assign(new Error('retire blocked'), { retireBlocked: r.blocked });
+            flagged = r.flaggedBank;
+          }
           const created = await User.create({
             name, email, password_hash, google_sub: sub, is_verified: true,
             target_exams: Array.isArray(target_exams) && target_exams.length ? target_exams : ['jee'],
@@ -370,9 +375,14 @@ router.post('/google', [
 
     res.json(await startSession(user));
   } catch (err) {
+    // The unverified row on this address cannot be retired: it holds a purchase (never destroyed), or it changed since it was read. Nothing was written.
+    if (err?.retireBlocked === 'purchase') return res.status(409).json({ error: 'This email already has an account with a purchase. Verify it with the code we emailed, or use Forgot password, or write to support.', reason: 'account_has_purchase' });
+    if (err?.retireBlocked) return res.status(409).json({ error: 'This account just changed. Please try again.', reason: 'account_changed' });
     if (err?.name === 'SequelizeUniqueConstraintError') return res.status(409).json({ error: 'Sign-in clashed with another request. Please try again.' });
-    // Past the verification step, so nothing here can carry the token: this is a database or mail error. The stack is wanted, as in /login.
-    (console.error('[auth/google]', err), res.status(500).json({ error: 'Something went wrong' }));
+    // NOT console.error(err): a Sequelize error carries sql and parameters (email, name, google_sub, password hash), and its message can quote a value.
+    // Class, driver code and the stack FRAMES only (no message line), like DELETE /user/account.
+    console.error(`[auth/google] failed: ${err?.name} ${err?.parent?.code || ''}\n${String(err?.stack || '').split('\n').filter(l => /^\s+at /.test(l)).slice(0, 10).join('\n')}`);
+    res.status(500).json({ error: 'Something went wrong' });
   }
 });
 
