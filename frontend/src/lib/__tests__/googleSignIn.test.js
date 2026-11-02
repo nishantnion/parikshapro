@@ -20,6 +20,9 @@ test('buttonWidth: within Google\'s 200..400, and the scaled button never overfl
 test('googleErrorMessage: server text when there is one, a network message when there is none, silence on 429', () => {
   assert.equal(googleErrorMessage({ response: { status: 503, data: { error: 'Google sign-in is not set up' } } }), 'Google sign-in is not set up');
   assert.equal(googleErrorMessage({ response: { status: 401, data: { error: 'Google sign-in failed. Please try again.' } } }), 'Google sign-in failed. Please try again.');
+  const purchase = 'This email already has an account with a purchase. Verify it with the code we emailed, or use Forgot password, or write to support.';
+  assert.equal(googleErrorMessage({ response: { status: 409, data: { error: purchase, reason: 'account_has_purchase' } } }), purchase, 'the 409 for an account with a purchase is shown as the server wrote it');
+  assert.equal(googleErrorMessage({ response: { status: 403, data: { error: 'This Google account uses an email Google cannot vouch for. Please sign up with your email and password instead.' } } }), 'This Google account uses an email Google cannot vouch for. Please sign up with your email and password instead.');
   assert.match(googleErrorMessage({ message: 'Network Error' }), /connection/);
   assert.equal(googleErrorMessage({ response: { status: 429, data: { error: 'Too many auth attempts' } } }), null);
   assert.match(googleErrorMessage({ response: { status: 500, data: {} } }), /failed/);
