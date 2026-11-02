@@ -2,8 +2,10 @@
   "appId": "in.parikshapro.app",
   "appName": "RankDesk",
   "webDir": "dist",
+  "loggingBehavior": "none",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
   },
   "server": {
     "androidScheme": "https"
