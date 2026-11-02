@@ -137,6 +137,13 @@ body {
 .btn-secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
 .btn-secondary:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
 .btn-secondary:active:not(:disabled) { background: var(--card-2); }
+/* "Continue with Google" in the Android app (components/GoogleButton.jsx). Google's brand colours for the light and dark button, not our tokens,
+   and its own label size; the web draws Google's own button instead. Full width of its row, so it fits 360px. */
+.g-native-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: var(--tap); padding: 10px 12px; border-radius: 4px; border: 1px solid #747775; background: #FFFFFF; color: #1F1F1F; font: 500 14px/20px Roboto, system-ui, sans-serif; letter-spacing: .25px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.g-native-btn:active:not(:disabled) { background: #F0F1F1; }
+.g-native-btn:disabled { opacity: .6; cursor: default; }
+:root[data-theme="dark"] .g-native-btn { background: #131314; border-color: #8E918F; color: #E3E3E3; }
+:root[data-theme="dark"] .g-native-btn:active:not(:disabled) { background: #2A2B2C; }
 .btn-danger { background: rgba(255,71,87,0.1); color: var(--red); border: 1px solid rgba(255,71,87,0.3); }
 .btn-danger:hover:not(:disabled) { background: rgba(255,71,87,0.2); }
 .btn-ghost { background: transparent; color: var(--muted); }
