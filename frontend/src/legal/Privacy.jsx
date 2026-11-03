@@ -75,7 +75,7 @@ const sections = [
         <li>To create your account, verify your email and sign you in.</li>
         <li>To generate practice papers, score them, show your analysis and track your progress.</li>
         <li>To work out rankings among {B.brand} students.</li>
-        <li>To send emails and notifications about your account, results, reminders and payments.</li>
+        <li>To send in-app and push notifications about your account, results and reminders, and emails for verification codes, password resets and payment receipts.</li>
         <li>To take payment, activate your package and send you a payment receipt.</li>
         <li>To keep the service secure, stop abuse, enforce usage limits and fix faults.</li>
       </ul>
@@ -117,7 +117,7 @@ const sections = [
           <li><strong>Razorpay</strong>: takes payments. Our web pages also load Razorpay&rsquo;s checkout script.</li>
           <li><strong>Google (Gemini)</strong> and <strong>Anthropic (Claude)</strong>: AI text generation, as described above.</li>
           <li><strong>Google (Firebase Cloud Messaging)</strong>: delivers push notifications to the Android app.</li>
-          <li><strong>An email service over SMTP (currently Gmail)</strong>: sends verification codes, password resets, payment receipts and reminders to your email address.</li>
+          <li><strong>An email service over SMTP (currently Gmail)</strong>: sends verification codes, password resets, account notices and payment receipts to your email address.</li>
           <li><strong>Vercel</strong>: serves the website and app screens.</li>
           <li><strong>Northflank</strong>: runs our server, and <strong>TiDB Cloud</strong>: stores the database. The database is in the Singapore region and the server is in Asia, so your data is stored outside India.</li>
           <li><strong>Google Fonts</strong>: the text typeface is loaded from Google, which sees your IP address when it is fetched.</li>

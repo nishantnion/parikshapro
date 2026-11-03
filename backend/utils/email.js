@@ -81,7 +81,6 @@ const CSS = '@media (prefers-color-scheme:dark){.pg{background:#0E1522!important
   + '@media (max-width:480px){.pd{padding:24px 20px!important}.bt-t{width:100%!important}.ba{display:block!important}}';
 // Mirrors routes/auth.js: a referred sign-up starts with 7 free tests instead of 5; the referrer gets +1 when that friend verifies
 // their email (not added if the referrer's paid pack has ended).
-const REFERRAL = 'Friends who sign up with your code get 2 extra free tests. You get 1 free test for each friend who verifies their email (not added if your paid pack has ended).';
 const NOTE = 'Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
 
 // Every value interpolated into HTML goes through `h`, which escapes it unless it is already Safe markup

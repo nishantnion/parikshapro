@@ -1,4 +1,4 @@
-// The welcome mail goes out once the address is VERIFIED, not at sign-up. No network: sendMail is stubbed, Google ID tokens are signed locally.
+// There is no welcome mail any more: the welcome is an in-app notification. OTP and google-linked mails stay. No network: sendMail is stubbed, Google ID tokens are signed locally.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -56,26 +56,26 @@ test('resend-otp sends a code and never a welcome', async () => {
   assert.strictEqual(otps(a).length, 2); assert.strictEqual(welcomes(a).length, 0);
 });
 
-test('verify-email sends exactly one welcome; a wrong code sends none; a second verify sends none', async () => {
+const bell = async (addr) => { const u = await M.User.findOne({ where: { email: addr } }); return (await M.Notification.findAll({ where: { user_id: u.id } })).filter(n => /Welcome to RankDesk/.test(n.title)); };
+
+test('verify-email sends no mail at all (the welcome is the in-app notification made at sign-up); a second verify changes nothing', async () => {
   const a = 'ver1@example.test'; await register(a);
-  assert.strictEqual((await post('/verify-email', { email: a, otp: '0000000' })).status, 400); assert.strictEqual(welcomes(a).length, 0);
+  assert.strictEqual((await post('/verify-email', { email: a, otp: '0000000' })).status, 400);
   const otp = await otpOf(a);
-  const r = await post('/verify-email', { email: a, otp }); assert.strictEqual(r.status, 200);
-  assert.strictEqual(welcomes(a).length, 1);
-  const w = welcomes(a)[0]; assert.ok(/email is verified/.test(w.text) && /free mock tests/.test(w.text));
-  assert.ok(!/guarantee/i.test(w.text));
-  const again = await post('/verify-email', { email: a, otp }); assert.strictEqual(again.status, 200); assert.strictEqual(again.json.message, 'Email already verified');
-  assert.strictEqual(welcomes(a).length, 1);
+  assert.strictEqual((await post('/verify-email', { email: a, otp })).status, 200);
+  const again = await post('/verify-email', { email: a, otp }); assert.strictEqual(again.json.message, 'Email already verified');
+  assert.strictEqual(welcomes(a).length, 0); assert.strictEqual(to(a).length, 1, 'only the OTP mail');
+  assert.strictEqual((await bell(a)).length, 1, 'one welcome notification');
 });
 
-test('three verify-email requests racing: still one welcome', async () => {
+test('three verify-email requests racing: no welcome mail, still one welcome notification', async () => {
   const a = 'ver2@example.test'; await register(a); const otp = await otpOf(a);
   const rs = await Promise.all([post('/verify-email', { email: a, otp }), post('/verify-email', { email: a, otp }), post('/verify-email', { email: a, otp })]);
   assert.ok(rs.every(r => r.status === 200));
-  assert.strictEqual(welcomes(a).length, 1);
+  assert.strictEqual(to(a).length, 1); assert.strictEqual((await bell(a)).length, 1);
 });
 
-test('a returning address (deleted an account before) gets no welcome, before or after verifying', async () => {
+test('a returning address (deleted an account before) gets no welcome mail, before or after verifying', async () => {
   const a = 'back@example.test';
   await M.User.create({ name: 'Old', email: deletedEmailFor(a), password_hash: 'x', referral_code: 'OLD1', is_verified: true });
   await register(a); assert.strictEqual(welcomes(a).length, 0);
@@ -83,24 +83,17 @@ test('a returning address (deleted an account before) gets no welcome, before or
   assert.strictEqual(welcomes(a).length, 0); assert.strictEqual(otps(a).length, 1);
 });
 
-test('Google: a new account gets one welcome; signing in again sends none', async () => {
+test('Google: a new account gets no mail, one welcome notification; signing in again adds none', async () => {
   const a = 'gnew@example.test';
   assert.strictEqual((await post('/google', { credential: idToken(a, 'sub-gnew') })).status, 200);
-  assert.strictEqual(welcomes(a).length, 1); assert.strictEqual(otps(a).length, 0);
+  assert.strictEqual(to(a).length, 0); assert.strictEqual((await bell(a)).length, 1);
   assert.strictEqual((await post('/google', { credential: idToken(a, 'sub-gnew') })).status, 200);
-  assert.strictEqual(welcomes(a).length, 1);
+  assert.strictEqual(to(a).length, 0); assert.strictEqual((await bell(a)).length, 1);
 });
 
-test('Google linking an existing verified account sends the googleLinked mail, not a second welcome', async () => {
+test('Google linking an existing verified account sends only the googleLinked mail', async () => {
   const a = 'glink@example.test'; await register(a); await post('/verify-email', { email: a, otp: await otpOf(a) });
-  assert.strictEqual(welcomes(a).length, 1);
   assert.strictEqual((await post('/google', { credential: idToken(a) })).status, 200);
-  assert.strictEqual(welcomes(a).length, 1, 'still just the one from verifying');
+  assert.strictEqual(welcomes(a).length, 0);
   assert.strictEqual(to(a).filter(m => /Google sign-in linked/.test(m.subject)).length, 1);
-});
-
-test('Google on an address with an unverified sign-up: one welcome, from the new verified account', async () => {
-  const a = 'gstale@example.test'; await register(a); assert.strictEqual(welcomes(a).length, 0);
-  assert.strictEqual((await post('/google', { credential: idToken(a) })).status, 200);
-  assert.strictEqual(welcomes(a).length, 1);
 });

@@ -13,9 +13,6 @@ const all = (n, ex) => ({
   resetPassword: T.resetPassword(n, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f'),
   accountDeleted: T.accountDeleted(),
   googleLinked: T.googleLinked(n),
-  examReminder: T.examReminder(n, ex, new Date('2026-10-14T10:00:00Z')),
-  welcome: T.welcome(n, 'REF' + ex),
-  results: T.results(n, ex, 120, 40, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f'),
   invoice: T.invoice(n, { number: 'PP-1', date: new Date('2026-10-14T10:00:00Z'), description: ex, testsAdded: 5, validTill: ex, amount: 49, gst: 0, total: 49, paymentId: 'pay_' + ex, razorpayInvoiceUrl: 'https://rzp.io/i/abc' }),
 });
 
@@ -32,15 +29,14 @@ test('quotes and ampersands come out escaped in html, and stay literal single-li
     assert.ok(!m.html.includes('<b>Sons'), `${k}: raw <b> in html`);
     assert.ok(!/Tom "T"|O'Neil &/.test(m.html), `${k}: raw quote/ampersand in html`);
   }
-  const w = T.welcome(NASTY, 'ABC123');
+  const w = T.googleLinked(NASTY);
   assert.ok(w.html.includes('Tom &quot;T&quot; O&#39;Neil &amp; &lt;b&gt;Sons&lt;/b&gt;'));
   assert.ok(w.text.includes(NASTY), 'text/plain is not HTML: shown as typed, not entity-encoded');
 });
 
 test('line breaks in a name or exam name are collapsed to one line in the subject and the text part', () => {
   // Header injection is also blocked by nodemailer; collapsing keeps the text and subject single-line regardless.
-  const m = T.results('Asha\r\nBcc: evil@example.test', 'JEE\nMain', 1, 2, null);
-  assert.strictEqual(m.subject, 'RankDesk — your JEE Main result is ready');
+  const m = T.googleLinked('Asha\r\nBcc: evil@example.test');
   assert.strictEqual(m.text.split('\n')[0], 'Hi Asha Bcc: evil@example.test,');
   assert.ok(!/^Bcc:/m.test(m.text));
 });
@@ -54,7 +50,7 @@ test('a plain string handed to the layout is escaped, never inserted as markup',
 
 test('the user-chosen name is never in the 24px heading', () => {
   for (const [k, m] of Object.entries(all('Zed Unique', 'JEE Main'))) assert.ok(!/<h1[^>]*>[^<]*Zed Unique/.test(m.html), `${k}: name in heading`);
-  assert.ok(T.welcome('Zed Unique', 'ABC').html.includes('Hi Zed Unique, your account is ready'));
+  assert.ok(T.otp('Zed Unique', '1').html.includes('Hi Zed Unique,'));
 });
 
 test('name truncation counts code points, so an emoji at the boundary is kept whole', () => {
@@ -110,26 +106,12 @@ test('the third-party invoice link must be https; http, javascript: and relative
   const ok = inv('https://rzp.io/i/abc'); assert.ok(ok.html.includes('href="https://rzp.io/i/abc"') && ok.text.includes('https://rzp.io/i/abc'));
 });
 
-test('FRONTEND_URL links may be http (local dev)', () => {
-  const was = process.env.FRONTEND_URL; process.env.FRONTEND_URL = 'http://localhost:3000';
-  try { assert.ok(T.results('A', 'X', 1, 2, null).html.includes('href="http://localhost:3000/my-tests"')); } finally { process.env.FRONTEND_URL = was; }
-});
-
 test('times are shown in IST whatever the server zone is', () => {
-  const r = T.examReminder('Asha', 'JEE Main', new Date('2026-10-14T10:00:00Z'));
-  assert.ok(r.html.includes('3:30 pm IST') && r.text.includes('3:30 pm IST') && r.subject.includes('3:30 pm IST'));
-  assert.ok(!/in 30 minutes/.test(r.subject + r.html + r.text), 'the 30m tier fires anywhere in (15, 30] minutes, so no countdown is claimed');
   const inv = T.invoice('Asha', { number: 'PP-1', date: new Date('2026-10-14T20:00:00Z'), description: 'x', testsAdded: 1, validTill: 'z', paymentId: 'p', amount: 49, gst: 0, total: 49 });
   assert.ok(inv.html.includes('15 Oct 2026') && inv.text.includes('15 Oct 2026'), '20:00Z is already the 15th in IST');
 });
 
-test('referral copy says what auth.js does: +2 for the friend, +1 for the referrer per verified friend', () => {
-  const w = T.welcome('A', 'ABC123');
-  for (const part of [w.html, w.text]) assert.ok(part.includes('get 2 extra free tests') && part.includes('1 free test for each friend who verifies their email'));
-  assert.ok(!T.welcome('A', '').html.includes('referral code'), 'no code, no referral block');
-});
-
-test('the layout has no contestResult mail (nothing sends one)', () => assert.strictEqual(T.contestResult, undefined));
+test('the layout has no contestResult, welcome, results or examReminder mail (those are push and in-app now)', () => { for (const k of ['contestResult', 'welcome', 'results', 'examReminder']) assert.strictEqual(T[k], undefined, k); });
 
 test('resetPassword logs once when FRONTEND_URL is unset, and then carries no link', () => {
   const was = process.env.FRONTEND_URL, err = console.error, logged = []; delete process.env.FRONTEND_URL; console.error = (...a) => logged.push(a.join(' '));
@@ -144,17 +126,4 @@ test('googleLinked: says a Google account was linked, points at password reset a
   assert.ok(m.html.includes('a Google account was just linked') && m.text.includes('A Google account was just linked'));
   assert.ok(m.html.includes('href="https://app.example.test/forgot-password"') && m.text.includes('Reset password: https://app.example.test/forgot-password'));
   assert.ok(/If this was not you/.test(m.text) && !/<h1[^>]*>[^<]*Asha/.test(m.html));
-});
-
-test('results mail states only the score it was given, with no promises', () => {
-  const m = T.results('Asha', 'JEE Main', 120, 40, null);
-  assert.ok(m.html.includes('40%') && m.text.includes('40%') && m.text.includes('score: 120'));
-  assert.ok(!/guarantee|improve|rank up|selected|best/i.test(m.html + m.text));
-  assert.ok(!/#(10B981|EF4444|F59E0B|047857|B91C1C|B45309)/i.test(m.html.replace(/<style>[\s\S]*?<\/style>/, '')), 'the headline number is ink, never red/green/amber');
-});
-
-test('results mail renders a negative score and percentage as given, not as 0', () => {
-  const m = T.results('Asha', 'JEE Main', -0.96, -6, null);
-  assert.ok(m.html.includes('-6%') && m.html.includes('-0.96'));
-  assert.ok(m.text.includes('-6% (score: -0.96)'));
 });

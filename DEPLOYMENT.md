@@ -27,7 +27,7 @@ mein rakho — India se sabse kam latency.
 > aur wo behtar hai: 2 services, dono always-on.
 
 **Cron jobs sirf production par ON hain** (`ENABLE_CRON=true`). Test env par `false` —
-warna reminder emails test data par real users ko chale jayenge.
+warna reminder notifications test data par real users ko chale jayenge.
 
 ---
 
@@ -332,7 +332,7 @@ UPDATE app_settings SET `value` = 'true' WHERE `key` = 'mentorship_enabled';
 | Frontend par network error, console mein CORS | Backend ka `FRONTEND_URL` frontend URL se match nahi kar raha (trailing slash hata do) |
 | `ECONNREFUSED` / `Access denied` deploy logs mein | `DB_SSL=true` missing, ya TiDB password galat |
 | Pehli query slow (~2-3 sec) | TiDB Starter ka cold start — normal, app server nahi sota |
-| Reminder emails nahi aa rahe | `ENABLE_CRON=true` hai? Service logs mein `⏱️ Cron jobs enabled` dikha? |
+| Reminder push nahi aa rahe | `ENABLE_CRON=true` hai? Service logs mein `⏱️ Cron jobs enabled` dikha? |
 | Uploads redeploy ke baad gayab | Container disk ephemeral hai — Cloudinary/S3 par shift karna padega |
 | Razorpay webhook fail | Webhook URL galat env par point kar raha, ya secret mismatch |
 

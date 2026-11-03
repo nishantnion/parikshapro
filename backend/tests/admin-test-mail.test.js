@@ -21,7 +21,7 @@ require('../utils/email').sendMail = async (m) => { mailed.push(m); if (hang) re
 const M = require('../models');
 const { adminRouter } = require('../routes/misc');
 
-const TEMPLATES = ['otp', 'welcome', 'results', 'examReminder', 'invoice', 'resetPassword', 'accountDeleted', 'googleLinked'];
+const TEMPLATES = ['otp', 'invoice', 'resetPassword', 'accountDeleted', 'googleLinked'];
 let server, base, n = 0;
 const rnd = () => 1 + crypto.randomInt(250);
 const call = async (token, body) => {
@@ -44,8 +44,8 @@ after(async () => { server.close(); await M.sequelize.close(); try { fs.rmSync(s
 
 test('no token -> 401, a student -> 403, and nothing is sent', async () => {
   reset(); const s = await mk('student');
-  assert.strictEqual((await call(null, { template: 'results' })).status, 401);
-  assert.strictEqual((await call(s.token, { template: 'results' })).status, 403);
+  assert.strictEqual((await call(null, { template: 'googleLinked' })).status, 401);
+  assert.strictEqual((await call(s.token, { template: 'googleLinked' })).status, 403);
   assert.strictEqual(mailed.length, 0);
 });
 
@@ -68,7 +68,7 @@ test('admin and superadmin can send every template, each to their own address on
 test('a recipient in the body is ignored: the mail still goes only to the admin', async () => {
   reset(); const a = await mk('admin');
   for (const extra of [{ to: 'victim@example.com' }, { email: 'victim@example.com' }, { recipient: 'victim@example.com', cc: 'v@example.com', bcc: 'v@example.com' }]) {
-    const r = await call(a.token, { template: 'welcome', ...extra });
+    const r = await call(a.token, { template: 'googleLinked', ...extra });
     assert.strictEqual(r.status, 200);
   }
   assert.strictEqual(mailed.length, 3);
@@ -100,9 +100,7 @@ test('samples are obviously fake: dummy OTP and reset token, TEST-0001 invoice, 
   assert.ok(got.resetPassword.html.includes('token=sample-token-not-valid') && got.resetPassword.text.includes('token=sample-token-not-valid'));
   assert.ok(got.otp.text.includes('000000'));
   assert.ok(got.invoice.html.includes('TEST-0001') && got.invoice.subject.includes('TEST-0001'));
-  assert.ok(got.results.html.includes('JEE Main Mock Test'));
-  assert.ok(got.welcome.html.includes('SAMPLE-CODE'));
-  assert.ok(got.results.html.includes('/my-tests') && !/\/results\//.test(got.results.html), 'result button must not link to a real attempt');
+  assert.deepStrictEqual(Object.keys(got).sort(), [...TEMPLATES].sort(), 'no welcome / results / examReminder sample any more');
   const afterRow = (await M.User.findByPk(a.id)).get({ plain: true });
   assert.deepStrictEqual(afterRow, before, 'sending test mails changes nothing on the user row');
   assert.strictEqual(await M.GeneratedExam.count(), 0);
@@ -140,14 +138,14 @@ test('rate limit: 10 per hour per admin, the 11th is 429 and sends nothing; anot
 test('the audit row is written after the send and records what happened, not just the request', async () => {
   reset(); const a = await mk('admin');
   outcome = { sent: false, reason: 'not_configured' }; await call(a.token, { template: 'otp' });
-  outcome = new Error('boom'); await call(a.token, { template: 'welcome' });
+  outcome = new Error('boom'); await call(a.token, { template: 'googleLinked' });
   const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id }, order: [['created_at', 'ASC']] });
-  assert.deepStrictEqual(rows.map(r => r.changes), [{ template: [null, 'otp'], outcome: [null, 'not_configured'] }, { template: [null, 'welcome'], outcome: [null, 'send_failed'] }]);
+  assert.deepStrictEqual(rows.map(r => r.changes), [{ template: [null, 'otp'], outcome: [null, 'not_configured'] }, { template: [null, 'googleLinked'], outcome: [null, 'send_failed'] }]);
 });
 
 test('the admin full name is passed to the template, like the real mails', async () => {
   reset(); const a = await mk('admin', { name: 'Priya Kumari Sharma' });
-  await call(a.token, { template: 'results' });
+  await call(a.token, { template: 'googleLinked' });
   assert.ok(mailed[0].text.includes('Hi Priya Kumari Sharma,'), mailed[0].text.slice(0, 80));
 });
 
@@ -233,8 +231,8 @@ test('TEST_MAIL_TO set but malformed: nothing is sent anywhere, 500 bad_test_mai
 test('neither the audit row nor the server log carries the full address (an SMTP error quoting it is redacted)', async () => {
   reset(); const a = await mk('admin'); const log = console.error, lines = [];
   console.error = (...x) => lines.push(x.join(' '));
-  try { await withTo(FIXED, async () => { outcome = new Error(`550 5.1.1 <${FIXED}> recipient rejected`); assert.strictEqual((await call(a.token, { template: 'welcome' })).status, 502); }); } finally { console.error = log; }
-  assert.ok(lines.some(l => l.includes('[test-mail] welcome') && l.includes('***')), lines.join('|'));
+  try { await withTo(FIXED, async () => { outcome = new Error(`550 5.1.1 <${FIXED}> recipient rejected`); assert.strictEqual((await call(a.token, { template: 'googleLinked' })).status, 502); }); } finally { console.error = log; }
+  assert.ok(lines.some(l => l.includes('[test-mail] googleLinked') && l.includes('***')), lines.join('|'));
   assert.ok(!lines.join('|').includes(FIXED));
   const rows = await M.AdminAuditLog.findAll({ where: { actor_id: a.id } });
   assert.ok(rows.length === 1 && !JSON.stringify(rows[0].toJSON()).includes('founder.inbox') && !JSON.stringify(rows[0].toJSON()).includes(a.email));
