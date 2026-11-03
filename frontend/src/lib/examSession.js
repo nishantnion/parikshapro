@@ -26,6 +26,7 @@ export const abandonLeftTest = async (api, wait = 5000) => {
   const id = ls.get();
   const body = UUID.test(String(id)) ? { attempt_id: id } : {};
   let timer;
-  const call = api.abandon(body).then((r) => { if (r?.data?.abandoned) ls.del(); return true; }   // 0 = still live elsewhere (or already closed): keep the marker, a stale id is a harmless no-op, () => false);
+  // 0 closed = still live elsewhere (or already closed): keep the marker, a stale id is a harmless no-op.
+  const call = api.abandon(body).then((r) => { if (r?.data?.abandoned) ls.del(); return true; }, () => false);
   return Promise.race([call, new Promise(r => { timer = setTimeout(() => r(false), wait); })]).finally(() => clearTimeout(timer));
 };
