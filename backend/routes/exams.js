@@ -610,7 +610,12 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
       answers: { ...clean, __marked: cleanMarked, ...(Object.keys(conf).length ? { __conf: conf } : {}), __time_left: time_left_seconds },
       ...(Number.isInteger(tab_switches) ? { tab_switches: Math.max(0, tab_switches) } : {}),
     }, { where: { id: attempt.id, user_id: req.user.id, status: 'in_progress' } });
-    if (!saved) return res.status(400).json({ error: 'Already submitted' });
+    if (!saved) {
+      // MySQL/TiDB report CHANGED rows, so an identical autosave in the same second also returns 0. Only a closed (or gone) attempt is an error.
+      const now = await ExamAttempt.findOne({ where: { id: attempt.id, user_id: req.user.id }, attributes: ['id', 'status'] });
+      if (!now) return res.status(404).json({ error: 'Attempt not found' });
+      if (now.status !== 'in_progress') return res.status(400).json({ error: 'Already submitted' });
+    }
 
     res.json({ saved: true });
   } catch (err) {
@@ -906,14 +911,15 @@ router.get('/attempts', auth, async (req, res) => {
     const { page = 1, limit = 10, exam_id } = req.query;
     const where = { user_id: req.user.id, status: 'submitted' };
     if (exam_id) where.exam_category_id = exam_id;
+    const pageSize = Math.min(50, Math.max(1, parseInt(limit) || 10));
 
     const attempts = await ExamAttempt.findAndCountAll({
       where, order: [['submitted_at', 'DESC']],
-      limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
+      limit: pageSize, offset: (Math.max(1, parseInt(page) || 1) - 1) * pageSize,
       attributes: { exclude: ['answers', 'ai_analysis'] },
     });
     // raw_score / raw_percentage: the signed marks (the stored score / percentage are floored at 0 for rankings); null if unreadable, then use the stored ones.
-    res.json({ attempts: await attachRaw(attempts.rows.map(r => r.toJSON())), total: attempts.count, page: parseInt(page) });
+    res.json({ attempts: await attachRaw(attempts.rows.map(r => r.toJSON())), total: attempts.count, page: Math.max(1, parseInt(page) || 1) });
   } catch (err) {
     (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }

@@ -202,3 +202,28 @@ test('history carries the signed marks: dashboard recent_attempts and /attempts 
   const z = (await dashboard(zero.token)).json.recent_attempts[0];
   assert.strictEqual(z.raw_score, 0); assert.strictEqual(z.raw_percentage, 0);
 });
+
+test('the same autosave twice back to back is saved both times (a live attempt is never told Already submitted)', async () => {
+  const { token, id } = await open();
+  const a = answersOf({ right: 3, wrong: 1 });
+  for (let i = 0; i < 3; i++) { const r = await progress(token, id, a, { time_left_seconds: 100 }); assert.strictEqual(r.status, 200, JSON.stringify(r.json)); }
+});
+
+test('MySQL-style 0 changed rows on a still-open attempt is a success; on a closed attempt 400; on a missing one 404', async () => {
+  const { token, id } = await open();
+  const real = M.ExamAttempt.update;
+  M.ExamAttempt.update = async () => [0];   // FOUND_ROWS off: identical content reports 0 changed
+  try {
+    const live = await progress(token, id, answersOf({ right: 1, wrong: 0 }));
+    assert.strictEqual(live.status, 200); assert.deepStrictEqual(live.json, { saved: true });
+    await M.ExamAttempt.sequelize.query("UPDATE exam_attempts SET status = 'submitted' WHERE id = :id", { replacements: { id } });
+    const closed = await progress(token, id, answersOf({ right: 1, wrong: 0 }));
+    assert.strictEqual(closed.status, 400); assert.match(closed.json.error, /already submitted/i);
+  } finally { M.ExamAttempt.update = real; }
+  assert.strictEqual((await progress(token, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f', {})).status, 404);
+});
+
+test('/attempts clamps limit and page: abc is not a 500, huge is capped', async () => {
+  const { token } = await newUser();
+  for (const q of ['limit=abc', 'limit=0', 'limit=-5', 'limit=100000', 'page=abc', 'page=-3']) assert.strictEqual((await call(token, 'GET', `${urls.exams}/attempts?${q}`)).status, 200, q);
+});
