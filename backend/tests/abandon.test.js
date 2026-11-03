@@ -172,7 +172,7 @@ test('/start on a paper whose attempt was left finishes it (no resume), and spar
   assert.strictEqual(await statusOf(id), 'in_progress');
   await age(id);
   const gone = await call(token, 'POST', `${urls.exams}/${sx.id}/start`);
-  assert.strictEqual(gone.status, 400); assert.ok(!gone.json.attempt_id);
+  assert.strictEqual(gone.status, 400); assert.strictEqual(gone.json.attempt_id, id, 'names the finished attempt so the app can open its result');
   const a = await M.ExamAttempt.findByPk(id);
   assert.strictEqual(a.status, 'submitted'); assert.strictEqual(a.score, 8);
   assert.strictEqual(await notes(u), 1);
