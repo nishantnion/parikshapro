@@ -274,7 +274,7 @@ const startServer = async () => {
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
     // Off by default on a sleeping test instance (ENABLE_CRON=false) so it
-    // never fires reminder emails at real users.
+    // never fires reminder pushes at real users.
     const cronEnabled = process.env.ENABLE_CRON !== 'false';
     const schedule = (expr, fn, opts) => { if (cronEnabled) cron.schedule(expr, fn, opts); };
     console.log(cronEnabled ? '⏱️  Cron jobs enabled' : '⏸️  Cron jobs disabled (ENABLE_CRON=false)');

@@ -15,7 +15,7 @@ const MAIL_CONFIGURED = () => !!(process.env.EMAIL_USER && process.env.EMAIL_PAS
 // It used to return nothing, so a caller could not tell "delivered" from "skipped because
 // EMAIL_USER/EMAIL_PASS are not set", and /auth/resend-otp answered "OTP sent" either way.
 // A student waiting on a code that was never going to arrive had no way to know. Callers
-// that do not care (a welcome mail) can still ignore the result; callers that do (the
+// that do not care (a notice mail) can still ignore the result; callers that do (the
 // verification code) now can say so.
 //
 // Still throws on an SMTP failure, as before, so existing .catch() handlers keep working.
@@ -79,8 +79,6 @@ const CSS = '@media (prefers-color-scheme:dark){.pg{background:#0E1522!important
   + '.sf{background:#1E2D52!important;border-color:#3A5088!important}.i1{color:#E8EDF5!important}.i2{color:#AAB6C9!important}.i3{color:#9AA8C2!important}.bl{color:#93C5FD!important}.ln{border-color:#28344F!important}'
   + '.bt,.mk{background:#3B82F6!important}.ba,.mk{color:#0B1220!important}}'
   + '@media (max-width:480px){.pd{padding:24px 20px!important}.bt-t{width:100%!important}.ba{display:block!important}}';
-// Mirrors routes/auth.js: a referred sign-up starts with 7 free tests instead of 5; the referrer gets +1 when that friend verifies
-// their email (not added if the referrer's paid pack has ended).
 const NOTE = 'Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
 
 // Every value interpolated into HTML goes through `h`, which escapes it unless it is already Safe markup

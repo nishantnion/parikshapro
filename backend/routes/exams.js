@@ -685,7 +685,7 @@ const finishAttempt = async (attempt, opts) => {
   // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
   const rawScore = Math.round(score * 100) / 100;
   // score / percentage are STORED floored at 0: rankings (AVG percentage), badges, the dashboard average and the adaptive level read them.
-  // The student is told rawScore / rawPercentage (the notification, the mail, the result screen).
+  // The student is told rawScore / rawPercentage (the notification and push, the result screen).
   score = Math.max(0, rawScore);
   const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
   const rawPercentage = attempt.max_score > 0 ? Math.round((rawScore / attempt.max_score) * 100) || 0 : 0;
