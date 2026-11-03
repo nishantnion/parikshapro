@@ -490,6 +490,11 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     // No resume. An attempt that autosave has touched belongs to a session that was left: it is finished with the answers saved so far
     // (the app does the same on its next cold start, POST /active/abandon). One touched in the last minute may be live on another
     // device, so it is not closed from under that student. An attempt autosave never touched is this same request retried (double tap).
+    // Past its deadline (started_at + duration + grace) it is finished here whatever the idle state, with what autosave stored.
+    if (attempt && pastDeadline(attempt, Number(generated.exam_data.duration_minutes) * 60)) {
+      await finishAttempt(attempt, { saved: true });
+      return res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });
+    }
     if (attempt && hasSavedProgress(attempt)) {
       if (!isIdle(attempt)) return res.status(409).json({ error: 'This test is open in another window or was just left. Open it there, or wait a minute and it will be submitted with your saved answers.', reason: 'attempt_open' });
       await finishAttempt(attempt, { saved: true });
@@ -548,6 +553,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       exam_data: forCandidate(generated.exam_data),
       started_at: attempt.started_at,
       duration_minutes: generated.exam_data.duration_minutes,
+      time_left_seconds: timeLeftSeconds(attempt, Number(generated.exam_data.duration_minutes) * 60),   // from the server's started_at: a second /start never restarts the clock
     });
   } catch (err) {
     console.error('[exams/start]', err);
@@ -578,6 +584,8 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
     const attempt = await ExamAttempt.findOne({ where: { id: req.params.id, user_id: req.user.id } });
     if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
     if (attempt.status === 'submitted') return res.status(400).json({ error: 'Already submitted' });
+    // Past the deadline nothing more is saved: the last autosave before it is what gets scored.
+    if (pastDeadline(attempt, await durationSeconds(attempt.generated_exam_id))) return res.status(400).json({ error: 'The time for this exam is over', reason: 'time_over' });
 
     // Only real question keys, and never more than the paper has. Without this
     // one account could push a multi-megabyte blob of junk keys into the JSON
@@ -635,19 +643,39 @@ const IDLE_ABANDON_MS = 60 * 1000;
 // Autosave has touched it: the student was in the room. A paper never opened (answers still NULL) is NOT a left test.
 const hasSavedProgress = (attempt) => !!attempt.answers && typeof attempt.answers === 'object' && !Array.isArray(attempt.answers);
 const isIdle = (attempt) => Date.now() - new Date(attempt.updated_at).getTime() >= IDLE_ABANDON_MS;
+// The server owns the exam clock. The attempt row is created on the first /start, so started_at is when the paper first reached the student.
+// Hard deadline = started_at + the paper's duration + EXAM_GRACE_SECONDS (network latency and clock skew). Past it nothing the client sends
+// counts: /progress is refused, /submit scores only what autosave stored, /start and the abandon sweep close the attempt without the idle wait.
+const EXAM_GRACE_SECONDS = 90;
+const durCache = new Map();   // generated_exam_id -> seconds; a paper's duration never changes once stored
+const durationSeconds = async (generatedId) => {
+  if (durCache.has(generatedId)) return durCache.get(generatedId);
+  const g = await GeneratedExam.findByPk(generatedId, { attributes: ['id', 'exam_data'] });
+  const raw = g && g.exam_data, d = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  const sec = Math.round(Number(d && d.duration_minutes) * 60);
+  const out = Number.isFinite(sec) && sec > 0 ? sec : 0;   // 0: unknown, no deadline is enforced
+  if (out) { if (durCache.size > 500) durCache.clear(); durCache.set(generatedId, out); }
+  return out;
+};
+const elapsedSeconds = (attempt) => attempt.started_at ? Math.max(0, Math.round((Date.now() - new Date(attempt.started_at).getTime()) / 1000)) : 0;
+const timeLeftSeconds = (attempt, dur) => dur > 0 ? Math.max(0, dur - elapsedSeconds(attempt)) : null;
+const pastDeadline = (attempt, dur) => dur > 0 && !!attempt.started_at && Date.now() > new Date(attempt.started_at).getTime() + (dur + EXAM_GRACE_SECONDS) * 1000;
 const finishAttempt = async (attempt, opts) => {
   const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
   const rawExamData = generated.exam_data;
   const examData = typeof rawExamData === 'string' ? JSON.parse(rawExamData) : rawExamData;
-  const saved = opts.saved ? savedProgress(attempt) : null;
+  // A submit that arrives after the deadline is scored from the autosave, never from its body (nor its tab count or confidence tags).
+  const dur = Number(examData.duration_minutes) * 60;
+  const late = !opts.saved && pastDeadline(attempt, dur);
+  const saved = opts.saved || late ? savedProgress(attempt) : null;
   const answers = saved ? saved.answers : opts.answers;
   const confidence = saved ? saved.confidence : opts.confidence;
-  let tabSwitches = opts.tab_switches || 0, timeTaken = opts.time_taken_seconds || 0;
+  // time_taken_seconds is server time: since started_at, clamped to the paper's length. The client's number is accepted but never read.
+  let tabSwitches = opts.tab_switches || 0, timeTaken = dur > 0 ? Math.min(dur, elapsedSeconds(attempt)) : elapsedSeconds(attempt);
   if (saved) {
     // Time actually worked: the paper's length less the clock the last autosave saw; else time since start, never more than the paper allows.
     tabSwitches = attempt.tab_switches || 0;
-    const dur = Number(examData.duration_minutes) * 60, left = Number(saved.time_left_seconds);
-    const elapsed = Math.max(0, Math.round((Date.now() - new Date(attempt.started_at).getTime()) / 1000));
+    const left = Number(saved.time_left_seconds), elapsed = elapsedSeconds(attempt);
     timeTaken = dur > 0 ? (saved.time_left_seconds != null && Number.isFinite(left) ? Math.min(dur, Math.max(0, Math.round(dur - left))) : Math.min(dur, elapsed)) : elapsed;
   }
 
@@ -723,6 +751,7 @@ const finishAttempt = async (attempt, opts) => {
     score, raw_score: rawScore, max_score: attempt.max_score, percentage, raw_percentage: rawPercentage,
     correct, wrong, skipped,
     total_questions: attempt.total_questions,
+    ...(late ? { late: true } : {}),
   };
 };
 
@@ -763,9 +792,14 @@ router.post('/active/abandon', auth, [body('attempt_id').optional({ nullable: tr
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid attempt id' });
   try {
-    const where = { user_id: req.user.id, status: 'in_progress', updated_at: { [Op.lt]: new Date(Date.now() - IDLE_ABANDON_MS) } };
+    // Candidates: idle (as before) OR past the exam deadline, which needs no idle wait and no autosave to count as left.
+    const where = { user_id: req.user.id, status: 'in_progress' };
     if (req.body.attempt_id) where.id = req.body.attempt_id;
-    const open = (await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 20 })).filter(a => req.body.attempt_id || hasSavedProgress(a)).slice(0, 5);
+    const open = [];
+    for (const a of await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 20 })) {
+      if (pastDeadline(a, await durationSeconds(a.generated_exam_id)) || (isIdle(a) && (req.body.attempt_id || hasSavedProgress(a)))) open.push(a);
+      if (open.length >= 5) break;
+    }
     const ids = [];
     for (const attempt of open) if (await finishAttempt(attempt, { saved: true })) ids.push(attempt.id);
     res.json({ abandoned: ids.length, attempt_ids: ids });
