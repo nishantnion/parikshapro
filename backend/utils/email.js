@@ -136,12 +136,12 @@ const emailTemplates = {
   otp: (name, otp) => ({
     subject: 'RankDesk — Verify your email',
     ...render({
-      pre: `Your RankDesk verification code is ${t(otp)}. It is valid for 10 minutes.`,
+      pre: `Your RankDesk verification code is ${t(otp)}. Enter it in the app within 10 minutes.`,
       title: 'Verify your email',
-      body: [para(h`Hi ${who(name)}, enter this code in RankDesk to verify your email address.`),
+      body: [para(h`Hi ${who(name)}, enter this code in RankDesk to verify your email address and finish setting up your account.`),
         box(h`<div class="bl" style="font:800 38px/46px ${raw(MONO)};letter-spacing:8px;color:${raw(BLUE)};">${t(otp)}</div><div class="i2" style="font:400 14px/20px ${raw(FONT)};color:${raw(INK2)};padding-top:6px;">Valid for 10 minutes</div>`),
         small('Never share this code with anyone. If you did not request it, you can ignore this email.')],
-      text: [`Hi ${who(name)},`, '', `Your RankDesk verification code is: ${t(otp)}`, 'It is valid for 10 minutes.', '', 'Never share this code with anyone. If you did not request it, you can ignore this email.'],
+      text: [`Hi ${who(name)},`, '', 'Enter this code in RankDesk to verify your email address and finish setting up your account.', `Your RankDesk verification code is: ${t(otp)}`, 'It is valid for 10 minutes.', '', 'Never share this code with anyone. If you did not request it, you can ignore this email.'],
     }),
   }),
 
@@ -201,12 +201,12 @@ const emailTemplates = {
   welcome: (name, referralCode) => ({
     subject: 'Welcome to RankDesk',
     ...render({
-      pre: 'Your account is ready. Your free mock tests are waiting in your dashboard.',
+      pre: 'Your email is verified and your account is ready. Your free mock tests are waiting in your dashboard.',
       title: 'Welcome to RankDesk',
-      body: [para(h`Hi ${who(name)}, your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.`),
+      body: [para(h`Hi ${who(name)}, your account is ready, with free mock tests added to it. Your email is verified. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.`),
         referralCode ? box(h`<div class="i2" style="font:400 14px/20px ${raw(FONT)};color:${raw(INK2)};">Your referral code</div><div class="bl" style="font:800 26px/34px ${raw(MONO)};letter-spacing:3px;color:${raw(BLUE)};padding-top:2px;">${t(referralCode)}</div>`) : '',
         ...(referralCode ? [small(REFERRAL)] : [])],
-      text: [`Hi ${who(name)},`, '', 'Your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, REFERRAL] : [])],
+      text: [`Hi ${who(name)},`, '', 'Your email is verified and your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, REFERRAL] : [])],
       cta: { label: 'Open RankDesk', url: base() },
     }),
   }),
