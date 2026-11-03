@@ -39,16 +39,28 @@ test('P0 old APK, real sequence: plain /start leaves opened_at NULL; 3 h later a
   assert.strictEqual(sub.json.late, true); assert.strictEqual(sub.json.correct, 1, 'only the first autosave');
 });
 
-test('old APK: instructions time costs nothing (plain /start, first progress 10 minutes later): time_taken and the deadline count from the first progress', async () => {
+test('old APK: instructions time costs nothing: plain /start leaves opened_at NULL, the first progress 10 minutes later starts the clock then, a later progress never moves it', async () => {
   const { token, id } = await oldClient();
-  const dur = await durOf(id);
   await M.ExamAttempt.update({ started_at: new Date(Date.now() - 600 * 1000), created_at: new Date(Date.now() - 600 * 1000) }, { where: { id }, silent: true });
+  assert.strictEqual(await openedAt(id), null, 'plain /start stamped nothing');
   await progress(token, id, answersOf({ right: 1, wrong: 0 }));
-  const o = (await openedAt(id)).getTime();
-  assert.ok(Date.now() - o < 5000, 'opened now, not 10 minutes ago');
+  const o = await openedAt(id);
+  assert.ok(o && Date.now() - o.getTime() < 5000, 'opened at the first progress, not 10 minutes ago');
+  const set = new Date(Date.now() - 300 * 1000);
+  await openedAgo(id, 300);
+  await progress(token, id, answersOf({ right: 2, wrong: 0 }));
+  assert.ok(Math.abs((await openedAt(id)).getTime() - set.getTime()) < 2000, 'an already set opened_at is not overwritten');
   const sub = await submitRaw(token, id, { answers: answersOf({ right: 2, wrong: 0 }) });
   assert.ok(!sub.json.late); assert.strictEqual(sub.json.correct, 2);
-  assert.ok((await M.ExamAttempt.findByPk(id)).time_taken_seconds < 10 && dur > 0);
+});
+
+test('submit of a never-clocked attempt (plain protocol, nothing autosaved, offline student): scored from the body, not late, time_taken is not 0', async () => {
+  const { token, id } = await oldClient();
+  await M.ExamAttempt.update({ started_at: new Date(Date.now() - 400 * 1000) }, { where: { id }, silent: true });
+  const r = await submitRaw(token, id, { answers: answersOf({ right: 3, wrong: 0 }), time_taken_seconds: 1 });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.json.correct, 3); assert.ok(!r.json.late);
+  const t = (await M.ExamAttempt.findByPk(id)).time_taken_seconds;
+  assert.ok(t >= 399 && t <= 405, `fell back to started_at, got ${t}`);
 });
 
 test('an old-protocol attempt delivered before the deploy (opened_at NULL, answers NULL) is handled sanely: no deadline, no crash, sweep leaves it, start re-serves it', async () => {
@@ -61,12 +73,16 @@ test('an old-protocol attempt delivered before the deploy (opened_at NULL, answe
   assert.ok(await openedAt(id));
 });
 
-test('never-delivered papers cannot fill the sweep batch: 25 of them do not stop an expired delivered attempt from being closed', async () => {
-  const { u, token } = await newUser();
-  for (let i = 0; i < 25; i++) { const sx = await sched(u); await call(token, 'POST', `${urls.exams}/${sx.id}/start`, { defer_paper: true }); await M.User.update({ tests_remaining: 5 }, { where: { id: u.id } }); }
-  const real = await M.ExamAttempt.findOne({ where: { user_id: u.id }, order: [['created_at', 'DESC']] });
-  await M.ExamAttempt.update({ opened_at: new Date(Date.now() - (await durOf(real.id) + GRACE + 5) * 1000) }, { where: { id: real.id }, silent: true });
-  assert.deepStrictEqual((await abandon(token, {})).json, { abandoned: 1, attempt_ids: [real.id] });
+test('never-delivered papers cannot fill the sweep batch: 25 older undelivered rows do not stop a left, autosaved test from being swept', async () => {
+  const { u, token, id } = await oldClient();
+  await progress(token, id, answersOf({ right: 1, wrong: 0 }));
+  const gid = (await M.ExamAttempt.findByPk(id)).generated_exam_id;
+  for (let i = 0; i < 25; i++) await M.ExamAttempt.create({ user_id: u.id, generated_exam_id: gid, exam_category_id: 'jee', exam_name: 'x', max_score: 60, total_questions: 15, status: 'in_progress', started_at: new Date() });
+  const old = new Date(Date.now() - 3 * 3600 * 1000);
+  await M.ExamAttempt.update({ created_at: old }, { where: { user_id: u.id, id: { [require('sequelize').Op.ne]: id } }, silent: true });
+  await M.sequelize.query('UPDATE exam_attempts SET updated_at = :t WHERE id = :id', { replacements: { t: new Date(Date.now() - 5 * 60 * 1000).toISOString().replace('T', ' ').replace('Z', ' +00:00'), id } });
+  assert.strictEqual(await M.ExamAttempt.count({ where: { user_id: u.id, status: 'in_progress' } }), 26);
+  assert.deepStrictEqual((await abandon(token, {})).json, { abandoned: 1, attempt_ids: [id] });
 });
 
 test('olympiad papers say so in the deferred outline (olympiad: true), ordinary ones olympiad: false', async () => {

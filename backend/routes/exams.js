@@ -701,6 +701,9 @@ const durationSeconds = async (generatedId) => {
   return out;
 };
 const elapsedSeconds = (attempt) => attempt.opened_at ? Math.max(0, Math.round((Date.now() - new Date(attempt.opened_at).getTime()) / 1000)) : 0;
+// Time on the paper for the stored time_taken. A never-clocked attempt (plain protocol, nothing autosaved, e.g. an offline student) has no opened_at; it
+// falls back to started_at (the generation time: an upper bound, clamped to the paper length by the callers) rather than recording 0:00. Not used for any deadline.
+const workedSeconds = (attempt) => elapsedSeconds(attempt.opened_at ? attempt : { opened_at: attempt.started_at });
 const timeLeftSeconds = (attempt, dur) => dur > 0 ? Math.max(0, dur - elapsedSeconds(attempt)) : null;
 const pastDeadline = (attempt, dur) => dur > 0 && !!attempt.opened_at && Date.now() > new Date(attempt.opened_at).getTime() + (dur + EXAM_GRACE_SECONDS) * 1000;
 // Start the clock, once. Conditional on opened_at IS NULL, so a second delivery (retry, second window) never moves it; if another request won, its
@@ -740,14 +743,14 @@ const finishAttempt = async (attempt, opts) => {
   const saved = opts.saved || late ? savedProgress(attempt) : null;
   const answers = saved ? saved.answers : opts.answers;
   const confidence = saved ? saved.confidence : opts.confidence;
-  // time_taken_seconds is server time: since opened_at (first delivery of the paper; 0 if it was never recorded), clamped to the paper's length.
+  // time_taken_seconds is server time: since opened_at (the exam clock; started_at if it was never clocked), clamped to the paper's length.
   // The client's number is accepted for compatibility but never read.
-  let tabSwitches = opts.tab_switches || 0, timeTaken = dur > 0 ? Math.min(dur, elapsedSeconds(attempt)) : elapsedSeconds(attempt);
+  let tabSwitches = opts.tab_switches || 0, timeTaken = dur > 0 ? Math.min(dur, workedSeconds(attempt)) : workedSeconds(attempt);
   if (saved) {
     // Time actually worked: the paper's length less the clock the last autosave saw; else time since the paper was opened, never more than the paper allows. (The autosaved clock is the client's own number: it only sets this display
     // figure, never the score or the deadline.)
     tabSwitches = attempt.tab_switches || 0;
-    const left = Number(saved.time_left_seconds), elapsed = elapsedSeconds(attempt);
+    const left = Number(saved.time_left_seconds), elapsed = workedSeconds(attempt);
     timeTaken = dur > 0 ? (saved.time_left_seconds != null && Number.isFinite(left) ? Math.min(dur, Math.max(0, Math.round(dur - left))) : Math.min(dur, elapsed)) : elapsed;
   }
 
