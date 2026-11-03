@@ -12,7 +12,7 @@ statements that were reviewed, not as whatever Sequelize decides the diff is.
 
 ## Order
 
-Apply in this order. 1-6, 9, 10, 11, 12, 13 and 14 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
+Apply in this order. 1-6, 9, 10, 11, 12, 13, 14 and 15 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
 
 | # | File | What it adds | Needed by | If it is skipped |
 |---|---|---|---|---|

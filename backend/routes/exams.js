@@ -85,8 +85,8 @@ const savedProgress = (attempt) => {
 const CANDIDATE_FIELDS = ['id', 'type', 'question', 'question_hi', 'options', 'options_hi', 'topic', 'difficulty', 'marks', 'negative'];
 
 // What the instructions screen needs before the paper is delivered: title, totals, section names and each question's marks. No question text, options or topic.
-const outlineOf = (examData) => ({
-  exam_title: examData.exam_title, total_marks: examData.total_marks, duration_minutes: examData.duration_minutes,
+const outlineOf = (examData, olympiad) => ({
+  olympiad: !!olympiad, exam_title: examData.exam_title, total_marks: examData.total_marks, duration_minutes: examData.duration_minutes,
   sections: (examData.sections || []).map(sec => ({ name: sec.name, questions: (sec.questions || []).map(q => ({ marks: q.marks, negative: q.negative })) })),
 });
 
@@ -546,18 +546,19 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
     const dur = Number(generated.exam_data.duration_minutes) * 60;
     // defer_paper (new clients, the generating call): attempt meta only. No questions leave the server and the clock does not start;
-    // POST /attempts/:id/begin delivers the paper when the student presses Start Test. Without the flag (old clients) this IS the delivery.
+    // POST /attempts/:id/begin delivers the paper when the student presses Start Test. Without the flag (old clients) this hands the paper over but does not start the clock (see below).
     if (req.body && req.body.defer_paper === true) {
-      return res.json({ attempt_id: attempt.id, scheduled_exam_id: scheduled.id, deferred: true, outline: outlineOf(generated.exam_data), started_at: attempt.started_at, duration_minutes: generated.exam_data.duration_minutes, time_left_seconds: dur > 0 ? timeLeftSeconds(attempt, dur) : null });   // full duration while the clock has not started; not authoritative, begin returns the real one
+      return res.json({ attempt_id: attempt.id, scheduled_exam_id: scheduled.id, deferred: true, outline: outlineOf(generated.exam_data, generated.source === 'bank'), started_at: attempt.started_at, duration_minutes: generated.exam_data.duration_minutes, time_left_seconds: dur > 0 ? timeLeftSeconds(attempt, dur) : null });   // full duration while the clock has not started; not authoritative, begin returns the real one
     }
-    await openClock(attempt);
+    // Plain /start (old clients) does NOT start the clock: an installed APK calls it when the paper is generated, long before the student presses
+    // Start Test. Its clock starts at its first autosave (/progress), which the old room sends within 15 s of mounting. /begin and /translate stamp it too.
     res.json({
       attempt_id: attempt.id,
       scheduled_exam_id: scheduled.id,   // which Scheduled row this test is, so Home can offer Return to test on that row only
       exam_data: forCandidate(generated.exam_data),
       started_at: attempt.started_at,
       duration_minutes: generated.exam_data.duration_minutes,
-      time_left_seconds: timeLeftSeconds(attempt, dur),   // from the server's opened_at (first delivery): a second /start never restarts the clock
+      time_left_seconds: timeLeftSeconds(attempt, dur),   // from the server's opened_at once it exists: a second /start never restarts the clock; before that, the full duration
     });
   } catch (err) {
     console.error('[exams/start]', err);
@@ -681,9 +682,10 @@ const IDLE_ABANDON_MS = 60 * 1000;
 const hasSavedProgress = (attempt) => !!attempt.answers && typeof attempt.answers === 'object' && !Array.isArray(attempt.answers);
 const isIdle = (attempt) => Date.now() - new Date(attempt.updated_at).getTime() >= IDLE_ABANDON_MS;
 // The server owns the exam clock. It starts when the question paper is FIRST DELIVERED to a client (opened_at), not when the attempt row is
-// created: a paper can be generated and left waiting under Scheduled for hours, and the instructions screen is not exam time. Delivery
-// happens in /start (old clients, and new ones without defer_paper), in /attempts/:id/begin and in /translate; each stamps opened_at once
-// (openClock). A first autosave stamps it too if nothing did, so the clock always exists once answers exist. opened_at NULL = never
+// created: a paper can be generated and left waiting under Scheduled for hours, and the instructions screen is not exam time. It is stamped once
+// (openClock) by /attempts/:id/begin (new clients), /translate, and the first autosave (/progress), which is how the old protocol's clock starts:
+// an installed APK calls plain /start at generation, so /start itself stamps nothing. Accepted gap: a scripted client on the plain protocol that
+// never autosaves has no deadline. opened_at NULL = never
 // delivered = no deadline: it is never closed by pastDeadline or by the abandon sweep's deadline rule.
 // Hard deadline = opened_at + the paper's duration + EXAM_GRACE_SECONDS (network latency and clock skew). Past it nothing the client sends
 // counts: /progress is refused, /submit scores only what autosave stored, /start, /begin and /active/abandon close the attempt without the idle wait.
@@ -865,7 +867,8 @@ router.post('/active/abandon', auth, [body('attempt_id').optional({ nullable: tr
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid attempt id' });
   try {
-    const where = { user_id: req.user.id, status: 'in_progress' };
+    // Never-delivered papers (no opened_at, no autosave) can never be closed here, so they are kept out of the batch where they could fill the limit.
+    const where = { user_id: req.user.id, status: 'in_progress', [Op.or]: [{ opened_at: { [Op.ne]: null } }, { answers: { [Op.ne]: null } }] };
     if (req.body.attempt_id) where.id = req.body.attempt_id;
     const open = [];
     for (const a of await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 20 })) {

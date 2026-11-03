@@ -19,17 +19,65 @@ const generatedAgo = (id, sec) => M.ExamAttempt.update({ opened_at: null, starte
 const oldClient = async () => { const { u, token } = await newUser(); const sx = await sched(u); const st = await start(token, sx.id); assert.strictEqual(st.status, 200, JSON.stringify(st.json)); return { u, token, sx, id: st.json.attempt_id, st }; };
 const newClient = async () => { const { u, token } = await newUser(); const sx = await sched(u); const st = await call(token, 'POST', `${urls.exams}/${sx.id}/start`, { defer_paper: true }); assert.strictEqual(st.status, 200, JSON.stringify(st.json)); return { u, token, sx, id: st.json.attempt_id, st }; };
 
-test('P0: generated 3 h ago and never delivered: abandon closes 0 of them; the old-protocol /start delivers the full duration and stamps opened_at', async () => {
+test('P0 old APK, real sequence: plain /start leaves opened_at NULL; 3 h later a second plain /start returns the paper with the full time, the sweep closes 0, the first /progress starts the clock, then the deadline applies', async () => {
   const { token, sx, id } = await oldClient();
   const dur = await durOf(id);
-  await generatedAgo(id, 3 * 3600);
-  assert.deepStrictEqual((await abandon(token, {})).json, { abandoned: 0, attempt_ids: [] });
-  assert.deepStrictEqual((await abandon(token, { attempt_id: id })).json, { abandoned: 0, attempt_ids: [] }, 'with the id too: nothing was delivered');
-  assert.strictEqual((await M.ExamAttempt.findByPk(id)).status, 'in_progress');
+  assert.strictEqual(await openedAt(id), null, 'plain /start does not start the clock');
+  await M.ExamAttempt.update({ created_at: new Date(Date.now() - 3 * 3600 * 1000), started_at: new Date(Date.now() - 3 * 3600 * 1000) }, { where: { id }, silent: true });
   const r = await start(token, sx.id);
   assert.strictEqual(r.status, 200, JSON.stringify(r.json)); assert.strictEqual(r.json.attempt_id, id); assert.ok(r.json.exam_data);
   assert.ok(r.json.time_left_seconds >= dur - 5, `full duration, got ${r.json.time_left_seconds}`);
-  assert.ok(await openedAt(id), 'old protocol: first delivery stamps opened_at');
+  assert.strictEqual(await openedAt(id), null);
+  assert.deepStrictEqual((await abandon(token, {})).json, { abandoned: 0, attempt_ids: [] });
+  assert.deepStrictEqual((await abandon(token, { attempt_id: id })).json, { abandoned: 0, attempt_ids: [] });
+  assert.strictEqual((await M.ExamAttempt.findByPk(id)).status, 'in_progress');
+  assert.strictEqual((await progress(token, id, answersOf({ right: 1, wrong: 0 }))).status, 200);
+  assert.ok(await openedAt(id), 'the first autosave starts the clock');
+  await openedAgo(id, dur + GRACE + 5);
+  assert.strictEqual((await progress(token, id, answersOf({ right: 9, wrong: 0 }))).json.reason, 'time_over');
+  const sub = await submitRaw(token, id, { answers: answersOf({ right: 15, wrong: 0 }) });
+  assert.strictEqual(sub.json.late, true); assert.strictEqual(sub.json.correct, 1, 'only the first autosave');
+});
+
+test('old APK: instructions time costs nothing (plain /start, first progress 10 minutes later): time_taken and the deadline count from the first progress', async () => {
+  const { token, id } = await oldClient();
+  const dur = await durOf(id);
+  await M.ExamAttempt.update({ started_at: new Date(Date.now() - 600 * 1000), created_at: new Date(Date.now() - 600 * 1000) }, { where: { id }, silent: true });
+  await progress(token, id, answersOf({ right: 1, wrong: 0 }));
+  const o = (await openedAt(id)).getTime();
+  assert.ok(Date.now() - o < 5000, 'opened now, not 10 minutes ago');
+  const sub = await submitRaw(token, id, { answers: answersOf({ right: 2, wrong: 0 }) });
+  assert.ok(!sub.json.late); assert.strictEqual(sub.json.correct, 2);
+  assert.ok((await M.ExamAttempt.findByPk(id)).time_taken_seconds < 10 && dur > 0);
+});
+
+test('an old-protocol attempt delivered before the deploy (opened_at NULL, answers NULL) is handled sanely: no deadline, no crash, sweep leaves it, start re-serves it', async () => {
+  const { token, sx, id } = await oldClient();
+  await M.ExamAttempt.update({ opened_at: null, answers: null, started_at: new Date(Date.now() - 9 * 3600 * 1000) }, { where: { id }, silent: true });
+  assert.strictEqual((await abandon(token, {})).json.abandoned, 0);
+  const r = await start(token, sx.id);
+  assert.strictEqual(r.status, 200); assert.ok(r.json.exam_data);
+  assert.strictEqual((await progress(token, id, answersOf({ right: 1, wrong: 0 }))).status, 200);
+  assert.ok(await openedAt(id));
+});
+
+test('never-delivered papers cannot fill the sweep batch: 25 of them do not stop an expired delivered attempt from being closed', async () => {
+  const { u, token } = await newUser();
+  for (let i = 0; i < 25; i++) { const sx = await sched(u); await call(token, 'POST', `${urls.exams}/${sx.id}/start`, { defer_paper: true }); await M.User.update({ tests_remaining: 5 }, { where: { id: u.id } }); }
+  const real = await M.ExamAttempt.findOne({ where: { user_id: u.id }, order: [['created_at', 'DESC']] });
+  await M.ExamAttempt.update({ opened_at: new Date(Date.now() - (await durOf(real.id) + GRACE + 5) * 1000) }, { where: { id: real.id }, silent: true });
+  assert.deepStrictEqual((await abandon(token, {})).json, { abandoned: 1, attempt_ids: [real.id] });
+});
+
+test('olympiad papers say so in the deferred outline (olympiad: true), ordinary ones olympiad: false', async () => {
+  const { st } = await newClient();
+  assert.strictEqual(st.json.outline.olympiad, false);
+  const { u, token } = await newUser(); const sx = await sched(u);
+  await M.GeneratedExam.update({ source: 'bank' }, { where: { scheduled_exam_id: sx.id } }).catch(() => {});
+  const gen = await call(token, 'POST', `${urls.exams}/${sx.id}/start`, { defer_paper: true });
+  await M.GeneratedExam.update({ source: 'bank' }, { where: { scheduled_exam_id: sx.id } });
+  const again = await call(token, 'POST', `${urls.exams}/${sx.id}/start`, { defer_paper: true });
+  assert.strictEqual(gen.status, 200); assert.strictEqual(again.json.outline.olympiad, true);
 });
 
 test('P0: the same via the new protocol: begin on an attempt generated 3 h ago returns about the full duration', async () => {
@@ -40,11 +88,6 @@ test('P0: the same via the new protocol: begin on an attempt generated 3 h ago r
   const b = await begin(token, id);
   assert.strictEqual(b.status, 200, JSON.stringify(b.json));
   assert.ok(b.json.time_left_seconds >= dur - 5, `got ${b.json.time_left_seconds}`);
-});
-
-test('the old-protocol /start stamps opened_at on a brand new attempt', async () => {
-  const { id } = await oldClient();
-  assert.ok(await openedAt(id));
 });
 
 test('defer_paper /start: attempt meta only, no questions, no clock; the credit is charged once', async () => {
@@ -120,12 +163,12 @@ test('curl cheater, new protocol: begin, look answers up, submit 3 h later -> la
   assert.strictEqual((await M.ExamAttempt.findByPk(id)).time_taken_seconds, await durOf(id));
 });
 
-test('curl cheater, old protocol: /start delivers and starts the clock; submit 3 h later is late', async () => {
+test('curl cheater, old protocol: plain /start, one autosave starts the clock, submit 3 h later is late (a client that never autosaves has no deadline: documented gap)', async () => {
   const { token, id } = await oldClient();
-  assert.ok(await openedAt(id), 'delivery started the clock');
+  await progress(token, id, answersOf({ right: 1, wrong: 0 }));
   await openedAgo(id, 3 * 3600);
   const r = await submitRaw(token, id, { answers: answersOf({ right: 15, wrong: 0 }), time_taken_seconds: 900 });
-  assert.strictEqual(r.json.late, true); assert.strictEqual(r.json.correct, 0);
+  assert.strictEqual(r.json.late, true); assert.strictEqual(r.json.correct, 1);
 });
 
 test('time_taken counts from delivery, not from generation (generated 3 h ago, opened 2 minutes ago)', async () => {

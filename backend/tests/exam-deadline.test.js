@@ -1,4 +1,4 @@
-// The server owns the exam clock: deadline = started_at + paper duration + grace. Nothing the client says about time is trusted.
+// The server owns the exam clock: deadline = opened_at (first delivery of the paper) + paper duration + grace. Nothing the client says about time is trusted.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const f = require('./exam-fixture');

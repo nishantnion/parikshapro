@@ -13,7 +13,7 @@ export const writeStore = (v) => { mem = { scheduledId: mem?.scheduledId, ...v }
 export const clearStore = () => { mem = null; ls.del(); };
 // Called when /start has just handed the paper to the room. Only an armed attempt may open the room: router state survives a reload, memory does not.
 export const armExam = (attemptId, scheduledId) => { if (mem?.attemptId !== attemptId) mem = { attemptId, scheduledId }; else if (scheduledId) mem.scheduledId = scheduledId; if (UUID.test(String(attemptId))) ls.set(attemptId); };
-// Absolute end of the exam on this device's clock. The server's remaining seconds (time_left_seconds, from its own started_at) win, so a second
+// Absolute end of the exam on this device's clock. The server's remaining seconds (time_left_seconds, from its own opened_at clock) win, so a second
 // /start or a reload cannot restart the clock; an old API response without it falls back to the full duration from now.
 // `kept` is a deadline this attempt already had in memory: the earlier of the two is used, never a later one.
 export const examDeadline = (now, durationMinutes, serverTimeLeft, kept) => {
