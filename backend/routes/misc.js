@@ -123,7 +123,7 @@ userRouter.get('/dashboard', auth, async (req, res) => {
       }
     }
 
-    res.json({ user: userView(user), recent_attempts: attempts, scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
+    res.json({ user: userView(user), recent_attempts: await require('../utils/rawScore').attachRaw(attempts.map(t => t.toJSON())), scheduled_exams: scheduledExams, avg_score: avgScore, unread_notifications: notifications.length, last_wrong_topics: lastWrongTopics.slice(0, 3), last_wrong_all: lastWrongTopics, last_wrong_other: lastWrongOther, last_wrong_total: lastWrongTotal, contests_enabled: await contestsEnabled(), mentorship_enabled: await mentorshipEnabled(), olympiad_enabled: olympiadOn });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 

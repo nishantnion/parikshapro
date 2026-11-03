@@ -511,39 +511,5 @@ function ScheduleForm() {
   );
 }
 
-// A paper in progress lives in localStorage (pp_active_exam), and starting another
-// overwrites it: the first attempt's local answers and the Resume card are gone, with
-// the credit already spent. Home hides its start button during a live test, but this
-// screen is one tap from the sidebar, the roadmap, the rankings, results and more, so
-// the guard belongs here — in front of the form, not on each way in.
-const hasLiveSession = () => {
-  try {
-    const v = JSON.parse(localStorage.getItem('pp_active_exam') || 'null');
-    return !!(v && v.attemptId && v.examData);
-  } catch { return false; }
-};
-
-export default function ScheduleExam() {
-  const navigate = useNavigate();
-  if (!hasLiveSession()) return <ScheduleForm />;
-  return (
-    <div className="cs-screen">
-      <div style={{ padding: 'calc(var(--safe-top) + 24px) 16px 16px' }}>
-        <div style={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 'var(--rad-lg)', padding: 16 }}>
-          <div style={{ fontSize: 'var(--f-h2)', fontWeight: 700, color: 'var(--ink)' }}>You have a test in progress</div>
-          <div style={{ marginTop: 6, fontSize: 'var(--f-sub)', color: 'var(--ink-3)', lineHeight: 1.5 }}>
-            Starting another paper would replace it and your answers so far would be lost.
-            Finish or submit it first.
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate('/exam')}
-            style={{ marginTop: 14, width: '100%', minHeight: 48, border: 'none', borderRadius: 'var(--rad)', background: 'var(--blue)', color: 'var(--blue-ink)', font: 'inherit', fontWeight: 600, cursor: 'pointer' }}
-          >
-            Resume test
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+// No "test in progress" guard: a test that is left is finished (lib/examSession.js), so there is never an open one to protect.
+export default ScheduleForm;

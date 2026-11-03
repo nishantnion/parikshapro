@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { examAPI } from '../api';
 import { examLabel, difficultyText } from './shared';
 import { useCatalogue } from '../lib/catalogue';
+import { shownPct } from '../lib/resultScore';
 import '../styles/screens-home.css';
 
 // Tests (design-system-v2 section 11).
@@ -168,7 +169,7 @@ export default function MyTests() {
                         {[dayLabel(a.submitted_at), examLabel(a.exam_category_id), difficultyText(a)].filter(Boolean).join(' · ')}
                       </span>
                       <span className="tt-row-sub">
-                        {a.total_questions} question{a.total_questions === 1 ? '' : 's'} · {Math.round(Number(a.percentage) || 0)}% score
+                        {a.total_questions} question{a.total_questions === 1 ? '' : 's'} · {shownPct(a)}% score
                       </span>
                     </span>
                     <ChevronRight size={20} aria-hidden="true" />

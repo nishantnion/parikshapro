@@ -164,7 +164,7 @@ export default function AIAnalysis({ attemptId }) {
 
   const weaknesses = list(analysis?.weaknesses);
   const recommendations = list(analysis?.recommendations);
-  const lost = attempt?.max_score != null ? Math.max(0, Math.round(attempt.max_score - (attempt.score || 0))) : null;
+  const lost = attempt?.max_score != null ? Math.max(0, Math.round(attempt.max_score - (typeof attempt.raw_score === 'number' ? attempt.raw_score : (attempt.score || 0)))) : null;
   const nothing = !analysis?.overall && !weaknesses.length && !recommendations.length && !analysis?.study_plan && misses.length === 0;
 
   return (

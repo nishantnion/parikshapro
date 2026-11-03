@@ -1,4 +1,4 @@
-// Scheduled and event-driven notifications: paper ready, unfinished test, exam
+// Scheduled and event-driven notifications: paper ready, exam
 // reminders, plan expiry. Everything goes through notify()/notifyMany(), so the
 // in-app row and the push can never disagree.
 //
@@ -19,8 +19,6 @@ const { testsLeft } = require('./packTests');
 const MIN = 60000, HOUR = 60 * MIN;
 const MAX_PAPER_MS = 6 * HOUR;       // no paper runs longer; bounds every attempt query
 const UNKNOWN_PAPER_MS = 3 * HOUR;   // duration unreadable: assume the exam may still be live
-const IDLE_MS = 5 * MIN;             // autosave fires every 15s while a student is in the exam
-const NUDGE_MIN_LEFT_MS = 5 * MIN;   // no point nudging someone back into the last few minutes
 const PLAN_NOTICE_MS = 3 * 24 * HOUR;
 
 // Loosest first. The tightest tier an exam has crossed is the only one sent.
@@ -148,42 +146,6 @@ const runReminders = async () => {
   return sendReminders(exams);
 };
 
-// 2. Unfinished test. "Not in it" is read from autosave: ExamRoom saves every
-// 15s while open, so an attempt untouched for IDLE_MS is one the student has left
-// (backgrounded, killed, closed). That is the one exemption from the live-exam
-// rule, and it is scoped tightly: only a user's most recent open attempt is a
-// candidate, and a user who has ANY other attempt saving within IDLE_MS is
-// treated as sitting that one and skipped. Once per attempt: a test_unfinished
-// row carrying its attempt_id.
-const runUnfinishedNudge = () => serial(async () => {
-  const now = Date.now();
-  const olyOn = await olympiadEnabled();
-  const open = (await openAttempts({})).filter(a => a.live_until > now && (olyOn || !isOlympiad(a.exam_category_id)));
-  if (!open.length) return 0;
-  const byUser = {};
-  open.forEach(a => { (byUser[a.user_id] = byUser[a.user_id] || []).push(a); });
-  const candidates = [];
-  for (const list of Object.values(byUser)) {
-    if (list.some(a => now - a.active_at < IDLE_MS)) continue;
-    const latest = list.sort((a, b) => b.started - a.started)[0];
-    if (latest.ends && latest.ends - now >= NUDGE_MIN_LEFT_MS && latest.scheduled_exam_id) candidates.push(latest);
-  }
-  if (!candidates.length) return 0;
-  const ids = candidates.map(a => a.user_id);
-  // /start refuses these two states, so a nudge to resume would open an error.
-  const [users, prior] = await Promise.all([
-    // test_mode is no longer a gate (the daily quota replaced it), so requiring it left
-    // every new signup out of the nudge. Credits are still required: /start refuses a resume with none.
-    User.findAll({ where: { id: ids, tests_remaining: { [Op.gt]: 0 } }, attributes: ['id'] }),
-    Notification.findAll({ where: { type: 'test_unfinished', user_id: ids }, attributes: ['metadata'] }),
-  ]);
-  const ok = new Set(users.map(u => u.id));
-  const done = new Set(prior.map(n => n.metadata?.attempt_id));
-  const todo = candidates.filter(a => ok.has(a.user_id) && !done.has(a.id));
-  await notifyMany(todo.map(a => ({ user_id: a.user_id, type: 'test_unfinished', title: `Your ${a.exam_name || 'mock test'} is unfinished`, body: 'You still have time left on it. Pick up where you stopped.', metadata: { attempt_id: a.id, scheduled_exam_id: a.scheduled_exam_id } })));
-  return todo.length;
-});
-
 // 4. Plan expiring. Once per distinct plan_expiry value, so a renewal (new
 // expiry) is eligible again. Window is "within 3 days", not "exactly 3", so a
 // run that skipped someone mid-exam still catches them the next day.
@@ -204,4 +166,4 @@ const runPlanExpiry = () => serial(async () => {
   return todo.length;
 });
 
-module.exports = { examNameOf, notifyExamReady, runReminders, runUnfinishedNudge, runPlanExpiry, liveUserIds, pickTier, openAttempts };
+module.exports = { examNameOf, notifyExamReady, runReminders, runPlanExpiry, liveUserIds, pickTier, openAttempts };

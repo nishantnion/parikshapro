@@ -47,3 +47,24 @@ test('/results raw_score is null, not a wrong number, when the stored answers do
   await M.ExamAttempt.update({ answers: [] }, { where: { id: st.json.attempt_id } });
   assert.strictEqual((await results(token, st.json.attempt_id)).json.attempt.raw_score, null);
 });
+
+test('signed shape: negative / zero / positive carry the real percentage next to the floored stored one, and the notification tells the truth', async () => {
+  const cases = [
+    { right: 2, wrong: 13, raw: -5, rawPct: -8, stored: 0 },   // -5 / 60
+    { right: 0, wrong: 0, raw: 0, rawPct: 0, stored: 0 },
+    { right: 10, wrong: 2, raw: 38, rawPct: 63, stored: 63 },
+  ];
+  for (const c of cases) {
+    const { u, token } = await newUser();
+    const st = await start(token, (await sched(u)).id);
+    const sub = await submit(token, st.json.attempt_id, answersOf({ right: c.right, wrong: c.wrong }));
+    assert.strictEqual(sub.json.raw_score, c.raw);
+    assert.strictEqual(sub.json.raw_percentage, c.rawPct);
+    assert.ok(!Object.is(sub.json.raw_percentage, -0));
+    assert.strictEqual(sub.json.percentage, c.stored, 'the stored percentage (rank, badges, averages) stays floored');
+    const row = await M.ExamAttempt.findByPk(st.json.attempt_id);
+    assert.strictEqual(row.percentage, c.stored); assert.ok(row.score >= 0);
+    const note = await M.Notification.findOne({ where: { user_id: u.id, type: 'result_ready' } });
+    assert.ok(note.body.includes(`You scored ${c.rawPct}% (${c.raw}/60)`), note.body);
+  }
+});

@@ -62,9 +62,9 @@ api.interceptors.response.use(
         // Only the auth keys — localStorage.clear() also threw away the theme
         localStorage.removeItem('pp_access_token');
         localStorage.removeItem('pp_refresh_token');
-        // As logout() does, a paper in progress must not go to the next person on this device — but only when the server
-        // really rejected the session (401). A network error, timeout, 5xx or refresh-rotation race must not wipe a student's local answers mid-exam.
-        if (e?.response?.status === 401) localStorage.removeItem('pp_active_exam');
+        // As logout() does, the open-attempt marker must not go to the next person on this device — but only when the server
+        // really rejected the session (401); a network error, timeout or 5xx keeps it so the next cold start can still finish the test.
+        if (e?.response?.status === 401) { localStorage.removeItem('pp_active_exam'); localStorage.removeItem('pp_exam_open'); }
         if (!isPublicPath(window.location.pathname)) {
           // replace, not assign: assigning leaves the page that just lost its session as the Back target.
           // The page they were on rides along as ?next= (Login validates it), so re-signing-in lands back there.
@@ -122,6 +122,8 @@ export const examAPI = {
   submit: (id, d) => api.post(`/exams/attempts/${id}/submit`, d),
   // Autosave during an exam. Best-effort and deliberately quiet — a failed save
   // must never interrupt the candidate.
+  // Cold start: finish the caller's left-open test with its saved answers (no resume). Body: { attempt_id? }. 200 { abandoned, attempt_ids } or a no-op.
+  abandon: (d) => api.post('/exams/active/abandon', d || {}, { timeout: 15000 }),
   progress: (id, d) => api.patch(`/exams/attempts/${id}/progress`, d, { timeout: 10000 }),
   results: id => api.get(`/exams/attempts/${id}/results`),
   analyze: id => api.post(`/exams/attempts/${id}/analyze`),

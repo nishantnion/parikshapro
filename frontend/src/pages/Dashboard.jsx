@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, ChevronRight, ArrowRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap, Target, RotateCcw } from 'lucide-react';
+import { Bell, ChevronRight, ArrowUp, ArrowDown, Minus, Plus, WifiOff, CircleAlert, RefreshCw, LoaderCircle, ClipboardList, Sparkles, BookOpen, Trophy, UsersRound, Milestone, Lock, GraduationCap, Target, RotateCcw } from 'lucide-react';
 import useRankSummary from '../hooks/useRankSummary';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth';
@@ -10,6 +10,9 @@ import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE, MIN_RANK_COHORT } from '../config';
 import { freeExpiry, formatStamp, packExpired, paidActive, testsLeft as effectiveTests } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
+import { scheduleInfo } from '../lib/scheduleInfo';
+import { shownPct } from '../lib/resultScore';
+import { liveTest } from '../lib/examSession';
 import { excludeParam, dueKeys } from '../lib/mistakes';
 import MathText from '../components/MathText';
 import '../styles/screens-home.css';
@@ -20,12 +23,7 @@ let lastMistakesAt = 0;   // module-level: survives Home remounts within a sessi
 // dashboard endpoint actually returns; what the mockup shows but the backend
 // cannot produce (weekly goal, per-subject scores, streak) is left out.
 
-const ACTIVE_EXAM = 'pp_active_exam';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-const readActiveExam = () => {
-  try { return JSON.parse(localStorage.getItem(ACTIVE_EXAM) || 'null'); } catch { return null; }
-};
 
 const greeting = () => { const h = new Date().getHours(); return h >= 5 && h < 12 ? 'Good morning,' : h >= 12 && h < 17 ? 'Good afternoon,' : h >= 17 && h < 21 ? 'Good evening,' : 'Hello,'; };   // 9 pm to 5 am is neither morning nor a greeting for the evening
 const pct = (n) => Math.round(Number(n) || 0);
@@ -83,7 +81,7 @@ function perExam(attempts) {
   }
   return [...rows.values()].map(r => ({
     ...r,
-    delta: r.prev ? pct(r.latest.percentage) - pct(r.prev.percentage) : null,
+    delta: r.prev ? shownPct(r.latest) - shownPct(r.prev) : null,
   }));
 }
 
@@ -123,29 +121,6 @@ function StatePanel({ offline, onRetry, title, sub }) {
         <button type="button" className="ui-btn" onClick={onRetry}><RefreshCw size={18} /> Retry</button>
       </div>
     </div>
-  );
-}
-
-function ResumeCard({ session, now, onResume }) {
-  const total = (session.examData?.sections || []).reduce((n, s) => n + (s.questions?.length || 0), 0);
-  const msLeft = (session.deadline || 0) - now;
-  const timeUp = msLeft <= 0;
-  const mins = Math.max(1, Math.ceil(msLeft / 60000));
-  const sections = (session.examData?.sections || []).map(s => s.name).filter(Boolean).join(' · ');
-  return (
-    <button type="button" className="hm-resume" onClick={onResume}>
-      <div className="hm-resume-title">Continue Test</div>
-      <div className="hm-resume-line">{session.examData?.exam_title || 'Your test'}</div>
-      {sections && <div className="hm-resume-line">{sections}</div>}
-      <div className="hm-resume-foot">
-        <div className="hm-resume-meta">
-          {total > 0 && `${total} question${total === 1 ? '' : 's'}`}
-          {total > 0 && ' · '}
-          {timeUp ? 'Time is up' : `${mins} min left`}
-        </div>
-        <span className="hm-resume-cta">{timeUp ? 'Submit' : 'Resume'} <ArrowRight size={18} aria-hidden="true" /></span>
-      </div>
-    </button>
   );
 }
 
@@ -279,7 +254,7 @@ function LastTestCard({ attempt, delta, wrong, other, onOpen, onNotes }) {
             <div className="hm-last-when">{relative(attempt.submitted_at)}</div>
           </div>
           <div className="hm-last-score">
-            <div className="hm-last-pct">{pct(attempt.percentage)}%</div>
+            <div className="hm-last-pct">{shownPct(attempt)}%</div>
             <Delta value={delta} />
           </div>
         </div>
@@ -381,8 +356,7 @@ export default function Dashboard() {
   const [toFix, setToFix] = useState(0);   // wrong answers not yet fixed on this device; the card shows only when > 0
   const [dueN, setDueN] = useState(0);     // revisions due today (1-3-7-21) that the server still returns as mistakes; the card shows only when > 0
   const [starting, setStarting] = useState(null);
-  const [active, setActive] = useState(readActiveExam);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());   // ticks each minute so "Starts in 2h" stays true
   const ranks = useRankSummary();
 
   const load = useCallback(() => {
@@ -402,11 +376,10 @@ export default function Dashboard() {
 
   useEffect(() => {
     load();
-    // A phone backgrounds the app constantly; refetching on resume is what
-    // keeps the Continue card correct after coming back from another app.
+    // A phone backgrounds the app constantly; refetching on resume keeps Home current after coming back from another app.
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
-      load(); setActive(readActiveExam()); setNow(Date.now());
+      load(); setNow(Date.now());
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -420,10 +393,9 @@ export default function Dashboard() {
   }, [online, load]);
 
   useEffect(() => {
-    if (!active?.attemptId) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 30000);
+    const t = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(t);
-  }, [active?.attemptId]);
+  }, []);
 
   const startScheduled = async (id) => {
     if (starting) return;
@@ -437,7 +409,10 @@ export default function Dashboard() {
       navigate('/exam', { state: openExamState(res.data) });
     } catch (err) {
       toast.dismiss(toastId);
+      // The test was already finished (sat, or left and submitted from its saved answers): refresh Home, and open its result when the server named it.
+      const done = err.response?.status === 400 && /already completed/i.test(err.response?.data?.error || '');
       toast.error(err.response?.data?.error || 'Could not start this test.');
+      if (done) { load(); const rid = err.response?.data?.attempt_id; if (/^[0-9a-f-]{36}$/i.test(rid || '')) navigate(`/results/${rid}`); }
       // An olympiad paper whose bank is not ready cannot be started, and the row would sit here as
       // a Start button that always fails. Drop it, as the Generating screen does, and reload.
       if (err.response?.status === 409 && err.response?.data?.reason === 'bank_not_ready') {
@@ -457,7 +432,6 @@ export default function Dashboard() {
   const unread = data?.unread_notifications || 0;
   const week = weekStats(attempts);
   const rows = perExam(attempts).slice(0, 5);
-  const hasSession = !!(active?.attemptId && active?.examData);
   const open = canGenerate(me);
   const wrongTopics = Array.isArray(data?.last_wrong_all) ? data.last_wrong_all : Array.isArray(data?.last_wrong_topics) ? data.last_wrong_topics : [];
   const wrongOther = Number(data?.last_wrong_other) || 0;   // wrong answers with no usable topic; 0 from a backend that predates the field
@@ -518,17 +492,6 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Local state, so it shows offline too, and only when a test truly is in progress. */}
-        {hasSession && (
-          <ResumeCard
-            session={active}
-            now={now}
-            // No router state on purpose: ExamRoom falls back to its own stored
-            // copy, which is fresher than anything rebuilt here.
-            onResume={() => navigate('/exam')}
-          />
-        )}
-
         {showStaleBanner && (
           <div className="ui-banner" role="status">
             <span>{online ? "Couldn't refresh. Showing your last results." : "You're offline. Showing your last results."}</span>
@@ -554,7 +517,7 @@ export default function Dashboard() {
             )}
 
             {/* Own wrong answers, untimed, no credit and no AI. Nothing at all when there are none to fix. */}
-            {!hasSession && (toFix > 0 || dueN > 0) && (
+            {(toFix > 0 || dueN > 0) && (
               <section className="ui-card" aria-label="Practise your mistakes">
                 <ul className="hm-start">
                   {dueN > 0 && <li><LinkRow icon={RotateCcw} title={`Aaj revise karne ke liye ${dueN}\u00a0sawal`} sub="Galtiyon ki revision. Progress is saved on this device." onClick={() => navigate('/mistakes')} /></li>}
@@ -563,32 +526,33 @@ export default function Dashboard() {
               </section>
             )}
 
-            {/* Nothing that starts a paper while one is in progress: a second paper
-                overwrites the saved copy of the first, which loses the Resume card and
-                every local answer, with the credit already spent. */}
-            {!hasSession && (
-              <StartCard first={!last} exam={target} testsLeft={testsLeft} packEnded={packExpired(me)} expiredCount={Number(me?.tests_expired) || 0} onPack={paidActive(me)} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions}   /* undefined until the live response: the card then names no count */ open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
-            )}
+            <StartCard first={!last} exam={target} testsLeft={testsLeft} packEnded={packExpired(me)} expiredCount={Number(me?.tests_expired) || 0} onPack={paidActive(me)} freeEnds={freeExpiry(me)} paperQuestions={(catalogue.categories || []).find(c => c.id === target)?.paper_questions}   /* undefined until the live response: the card then names no count */ open={open} verified={me?.is_verified} onStart={() => navigate('/schedule')} onVerify={() => navigate('/verify-email')} />
 
-            {/* Hidden while a test is in progress. A start-now test stays 'active' until it
-                is submitted, so the very paper being taken would otherwise be listed here as a
-                second test telling the student to finish their current one. */}
-            {!hasSession && pending.length > 0 && (
+            {pending.length > 0 && (
               <section className="ui-card" aria-label="Scheduled tests">
                 <div className="ui-card-title">Scheduled</div>
-                {pending.slice(0, 3).map((s, i) => (
-                  <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
-                    <div className="hm-row-main">
-                      <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
-                      <div className="hm-row-sub">
-                        {relative(s.scheduled_at) + ' · ' + difficultyText(s)}
+                {pending.slice(0, 3).map((s, i) => {
+                  // Date and time in IST from scheduled_at, and the state from its status: upcoming / ready / preparing (the spinner).
+                  const info = scheduleInfo(s, now, starting === s.id);
+                  // The test this window is sitting (the room is still in memory) belongs to exactly one Scheduled row (its id came from /start): that row, and no other, offers Return to test.
+                  const lt = liveTest(), live = lt && lt.scheduledId && lt.scheduledId === s.id ? lt : null;
+                  return (
+                    <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
+                      <div className="hm-row-main">
+                        <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
+                        <div className="hm-row-sub">{[info.when, difficultyText(s)].filter(Boolean).join(' · ')}</div>
+                        {info.hint && <div className="hm-row-sub" role={info.state === 'preparing' ? 'status' : undefined}>{info.hint}</div>}
                       </div>
+                      {live ? (
+                        <button type="button" className="ui-btn-outline" onClick={() => navigate('/exam', { state: { attemptId: live.attemptId, examData: live.examData, duration: live.duration } })}>Return to test</button>
+                      ) : (
+                        <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
+                          {info.state === 'preparing' ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing your paper" /> : 'Start'}
+                        </button>
+                      )}
                     </div>
-                    <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
-                      {starting === s.id ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing" /> : 'Start'}
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </section>
             )}
 
@@ -634,7 +598,7 @@ export default function Dashboard() {
                           <span className="hm-row-title">{examLabel(r.id)}</span>
                           <span className="hm-row-sub">{relative(r.latest.submitted_at)}</span>
                         </span>
-                        <span className="hm-row-pct">{pct(r.latest.percentage)}%</span>
+                        <span className="hm-row-pct">{shownPct(r.latest)}%</span>
                         <Delta value={r.delta} />
                       </button>
                     </li>

@@ -11,6 +11,7 @@ import MathText from '../components/MathText';
 import { num2, difficultyText } from './shared';
 import { confidenceReport, confidenceLine } from '../lib/confidence';
 import { marksBreakdown } from '../lib/marksBreakdown';
+import { fmtMarks, resultFigures } from '../lib/resultScore';
 import { MULTI_LANGUAGE } from '../config';
 import '../styles/screens-result.css';
 
@@ -39,7 +40,7 @@ const duration = (secs) => {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
 };
 
-// A circular arc, drawn from the real percentage and animated in once.
+// A circular arc, drawn from the real percentage and animated in once. A negative percentage draws an empty arc; the figures in the middle stay signed.
 function ScoreRing({ pct, score, max }) {
   const R = 64;
   const len = 2 * Math.PI * R;
@@ -59,7 +60,7 @@ function ScoreRing({ pct, score, max }) {
 }
 
 // Waterfall on a 0..max scale: each bar is the slice of the maximum that step removed, offset by what was already gone. A paper that came to less than 0
-// marks is drawn down to 0 and says so; the stored score the ring shows is floored there.
+// marks has its bars drawn down to 0, and the last line states the real signed marks.
 function MarksWaterfall({ w }) {
   const pctOf = (v) => (w.max > 0 ? Math.min(100, Math.max(0, (v / w.max) * 100)) : 0);
   let left = w.max;
@@ -86,7 +87,7 @@ function MarksWaterfall({ w }) {
         <div className="rs-wf-row total">
           <div className="rs-wf-head"><span>Your marks</span><b>{w.score < 0 ? `−${num2(-w.score)}` : num2(w.score)}</b></div>
           <div className="rs-wf-track">{w.score > 0 && <span className="rs-wf-fill score" style={{ left: 0, width: `${pctOf(w.score)}%` }} />}</div>
-          {w.score < 0 && <div className="rs-wf-sub">These came to less than 0, so the bars stop at 0 and your score above is shown as 0.</div>}
+          {w.score < 0 && <div className="rs-wf-sub">Negative marking took you below 0, so the bars stop at 0.</div>}
         </div>
       </div>
       {w.hasNegative && (
@@ -240,9 +241,9 @@ export default function Results({ attemptId }) {
     );
   }
 
-  const pct = Math.round(attempt.percentage || 0);
+  // Signed: a paper that came to -0.96 reads -0.96, not 0. The stored score / percentage stay floored for rankings; the screen shows the real ones.
+  const { marks, pct } = resultFigures(attempt);
   const accuracy = attempt.answered_questions ? Math.round((attempt.correct_count / attempt.answered_questions) * 100) : null;
-  const negative = typeof attempt.raw_score === 'number' && attempt.raw_score < 0;
   const { sections, answers, bySection, strong, weak, sure, untagged, waterfall } = derived;
   const signed = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${num2(Math.abs(n))}`;
 
@@ -274,7 +275,7 @@ export default function Results({ attemptId }) {
           </div>
         </div>
 
-        <ScoreRing pct={pct} score={num2(attempt.score || 0)} max={num2(attempt.max_score)} />
+        <ScoreRing pct={pct} score={fmtMarks(marks)} max={num2(attempt.max_score)} />
         {/* The ring, Home and the leaderboard all use the score percentage, so this
             must too. It used to print correct-of-attempted here and called it
             "accuracy": the same test read 100% on this screen and 89% everywhere
@@ -282,11 +283,7 @@ export default function Results({ attemptId }) {
             attempted is still useful, so it stays — as a plainly worded second line. */}
         <div className="rs-accuracy">{pct}% of marks</div>
         {/* The ring is MARKS (right answers add, wrong ones subtract) and the line under it is QUESTIONS. They differ whenever
-            there is negative marking: 2 right of 16 attempted can be 0 marks. The stored score is floored at 0 (rankings
-            read it), so when the paper really came to less than 0 the screen says so rather than showing a bare 0. */}
-        {negative && (
-          <div className="rs-hero-sub">Negative marking: {attempt.correct_count || 0} right and {attempt.wrong_count || 0} wrong came to {num2(attempt.raw_score)} marks. Scores are shown as 0, not below.</div>
-        )}
+            there is negative marking: 2 right of 16 attempted can be negative marks, and then the ring says so (signed). */}
         {accuracy !== null && (
           <div className="rs-hero-sub">{attempt.correct_count} of {attempt.answered_questions} questions attempted were correct ({accuracy}% accuracy)</div>
         )}

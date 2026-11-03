@@ -41,9 +41,9 @@ export default function TestInstructions() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(!state?.start);
 
-  // A reload here would otherwise strand an attempt that has already cost a
-  // test credit. /start resumes rather than restarts, so re-calling it with the
-  // scheduled id hands the same paper back.
+  // A reload here (before Start Test) would otherwise strand an attempt that has already cost a
+  // test credit. Re-calling /start with the scheduled id hands the same untouched paper back
+  // (once the test has been sat and left, /start finishes it instead: no resume).
   // Kept free of synchronous setState so the mount effect can call it directly;
   // the retry button resets loading/error itself first.
   const recover = (id) => examAPI.start(id)
@@ -60,7 +60,7 @@ export default function TestInstructions() {
 
   useEffect(() => {
     if (state?.start) return;
-    // ?exam=<scheduled exam id> is how a push (exam_ready / test_unfinished) opens a test on a cold start.
+    // ?exam=<scheduled exam id> is how a push (exam_ready) opens a test on a cold start.
     const fromLink = new URLSearchParams(search).get('exam');
     const pending = /^[0-9a-f-]{36}$/i.test(fromLink || '') ? { id: fromLink } : readPending();
     if (!pending?.id) navigate('/schedule', { replace: true });

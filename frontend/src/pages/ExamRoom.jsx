@@ -7,15 +7,11 @@ import { setExamScreenGuard } from '../native';
 import MathText from '../components/MathText';
 import { plainText } from '../lib/mathSplit';
 import { CONF_LEVELS, pickAnswer } from '../lib/confidence';
+import { readStore, writeStore, clearStore, isArmed } from '../lib/examSession';
 
-// An exam survives a reload. The paper, the deadline and the answers are kept
-// in localStorage and mirrored to the server, because the test credit is spent
-// the moment the exam is generated — losing the tab used to cost the student a
-// paid attempt with no way back into it.
-const STORE = 'pp_active_exam';
-const readStore = () => { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { return null; } };
-const writeStore = (v) => { try { localStorage.setItem(STORE, JSON.stringify(v)); } catch { /* private mode */ } };
-const clearStore = () => { try { localStorage.removeItem(STORE); } catch { /* private mode */ } };
+// An exam does NOT survive a reload or a closed app: leaving a test ends it. The working copy (paper, deadline, answers) lives in memory only
+// (lib/examSession.js), so moving around the app keeps it, and the server copy (autosave below) is what the next cold start finishes and
+// scores (POST /exams/active/abandon, called at app init).
 // A tag only means something on an answered question; what is sent is trimmed to that (the server checks again).
 const onlyAnswered = (conf, answers) => Object.fromEntries(Object.entries(conf || {}).filter(([k]) => answers?.[k]));
 
@@ -23,18 +19,14 @@ export default function ExamRoom() {
   const navigate = useNavigate();
   const { state } = useLocation();
 
-  // Router state on a fresh start, localStorage after a reload.
+  // Router state from /start, and only while this attempt is armed in memory (openExamState arms it).
   //
-  // location.state SURVIVES a reload — React Router reads it back from
-  // window.history.state.usr, which the browser persists per history entry. So
-  // on F5 this branch runs again with the original navigation state, where
-  // `answers` is the empty object the exam started with. Taking it in
-  // preference to the stored copy meant a refresh wiped every answer and then
-  // wrote the empty set straight over the backup. The local copy is written on
-  // every keystroke and the server copy only every 15s, so local is the fresher
-  // of the two and wins whenever it belongs to this same attempt.
+  // location.state SURVIVES a reload — React Router reads it back from window.history.state.usr — but memory does not. So after a reload
+  // or a cold start the attempt is not armed, there is no session, and the screen below says the test has ended: no way back in.
+  // (The server finishes it; see the effect that sends the student on.) Within a session the in-memory copy wins over the router state,
+  // which only holds the empty answers the test started with.
   const [session] = useState(() => {
-    if (state?.attemptId && state?.examData) {
+    if (state?.attemptId && state?.examData && isArmed(state.attemptId)) {
       const saved = readStore();
       const resumed = saved && saved.attemptId === state.attemptId ? saved : null;
       const s = {
@@ -44,20 +36,23 @@ export default function ExamRoom() {
         // Absolute deadline, so the clock cannot be reset by reloading and does
         // not drift while the tab is backgrounded.
         deadline: resumed?.deadline
-          || Date.now() + ((state.timeLeftSeconds ?? (state.duration || 60) * 60) * 1000),
+          || Date.now() + ((state.duration || 60) * 60 * 1000),
         startedAt: resumed?.startedAt || Date.now(),
-        answers: resumed?.answers || state.answers || {},
-        marked: resumed?.marked || state.marked || {},
-        confidence: resumed?.confidence || state.confidence || {},
+        answers: resumed?.answers || {},
+        marked: resumed?.marked || {},
+        confidence: resumed?.confidence || {},
       };
       writeStore(s);
       return s;
     }
-    return readStore();
+    return null;
   });
 
   const attemptId = session?.attemptId;
   const examData = session?.examData;
+
+  // No armed test (a reload, a Back from Results onto this entry): nothing to show here. The server has finished any left test; go Home.
+  useEffect(() => { if (!session) navigate('/dashboard', { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState(session?.answers || {});
@@ -70,9 +65,8 @@ export default function ExamRoom() {
     session ? Math.max(0, Math.round((session.deadline - Date.now()) / 1000)) : 0);
   const [tabSwitches, setTabSwitches] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
-  // Set when a submit could not reach the server. The answers are still in the
-  // local store, so this is "not sent yet", never "lost" — and the student is
-  // told so, because a bare error toast reads as the opposite.
+  // Set when a submit could not reach the server. The answers are still on this screen, so this is "not sent yet", never "lost" - and the
+  // student is told so, because a bare error toast reads as the opposite.
   const [submitFailed, setSubmitFailed] = useState(false);
   // Frozen the first time a submit is attempted. It used to be computed when the
   // request was SENT, so a submit that failed offline and was retried an hour
@@ -139,8 +133,7 @@ export default function ExamRoom() {
     return () => clearInterval(timerRef.current);
   }, [session]);
 
-  // Keep the local copy current so a reload picks up where the student left off
-  // even when the network is down.
+  // Keep the in-memory copy current, so leaving this screen and coming back inside the same session loses nothing.
   useEffect(() => {
     if (!session) return;
     writeStore({ ...session, answers, marked, confidence });
@@ -151,18 +144,29 @@ export default function ExamRoom() {
   // before it may be killed.
   useEffect(() => {
     if (!attemptId) return undefined;
+    let id;
     const save = () => {
       const { answers: a, marked: m, confidence: c, tabSwitches: t, timeLeft: tl, submitting: s } = latest.current;
       if (s) return;
       examAPI.progress(attemptId, { answers: a, marked: m, confidence: onlyAnswered(c, a), time_left_seconds: tl, tab_switches: t })
-        .catch(() => { /* autosave is best-effort; localStorage already has it */ });
+        .catch((err) => {
+          // Autosave is best-effort for a network blip, but not for this: the server says the attempt is closed (it was submitted from another
+          // window, or finished after this one went idle). Stop the clock and the autosave, say so, and show the result.
+          const status = err.response?.status;
+          if (status !== 404 && !(status === 400 && /already submitted/i.test(err.response?.data?.error || ''))) return;
+          clearInterval(id); clearInterval(timerRef.current); clearStore();
+          setSubmitting(true);
+          if (status === 404) { toast.error('This attempt is no longer available.'); navigate('/dashboard', { replace: true }); return; }
+          toast.error('This test was already submitted, so it has ended here. Showing your result.', { duration: 6000 });
+          navigate(`/results/${attemptId}`, { replace: true });
+        });
     };
-    const id = setInterval(save, 15000);
+    id = setInterval(save, 15000);
     const onHide = () => { if (document.hidden) save(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', save);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', save); };
-  }, [attemptId]);
+  }, [attemptId, navigate]);
 
   // Block screenshots and screen recording for as long as this screen is open,
   // and release it on the way out so results stay shareable.
@@ -181,6 +185,27 @@ export default function ExamRoom() {
     window.addEventListener('android-back-during-exam', onBack);
     return () => window.removeEventListener('android-back-during-exam', onBack);
   }, []);
+
+  // Browser back / a back swipe on mobile web would leave the room with no warning. A flagged dummy history entry sits on top of the real one
+  // (pushed once: the flag stops React StrictMode or a remount stacking a second): Back pops it, the room stays mounted, the guard is put
+  // back, and the same submit confirmation the Android back button opens is shown (already open: it simply stays open).
+  // LIMIT of plain web: some browsers (Chrome's history-manipulation intervention) skip entries added without a tap, so two quick Backs
+  // before any interaction can still pop past the guard. That is a same-document navigation (a popstate to the previous in-app route), not a
+  // page unload, so beforeunload does NOT fire and there is no prompt. The test stays safe anyway: the room is still in memory with its clock
+  // running, and Home shows Return to test on its Scheduled row. Only a real unload (reload, closed tab) ends it, via the cold-start abandon.
+  useEffect(() => {
+    if (!attemptId) return undefined;
+    const guard = () => { if (!window.history.state?.examGuard) window.history.pushState({ ...(window.history.state || {}), examGuard: true }, ''); };
+    guard();
+    const onPop = () => {
+      if (window.location.pathname !== '/exam') return;   // already navigated elsewhere: nothing to guard
+      guard();
+      if (latest.current.paletteOpen) { setPaletteOpen(false); return; }
+      if (!latest.current.submitting) setShowSubmitModal(true);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [attemptId]);
 
   // Warn before a refresh or a tab close, so it takes a deliberate confirmation.
   useEffect(() => {
@@ -216,8 +241,7 @@ export default function ExamRoom() {
       const status = err.response?.status;
       // Already submitted: the answers are in, so show them. Gone or not ours:
       // this attempt can never be submitted from here, and the screen has no
-      // exit of its own — keeping the store would reopen the same dead exam on
-      // every reload, with beforeunload arguing about it on the way out.
+      // exit of its own.
       if (status === 404 || (status === 400 && /already submitted/i.test(msg))) {
         clearStore();
         if (status === 404) toast.error('This attempt is no longer available.');
@@ -225,8 +249,8 @@ export default function ExamRoom() {
         return;
       }
       // Network failure, timeout or a 5xx: nothing the student did wrong and
-      // nothing lost. Keep the store (it is the only copy that matters until this
-      // goes through) and say so plainly, with a way to retry and a way out.
+      // nothing lost while this screen stays open. Keep the answers and say so plainly, with a way to retry. If the app is
+      // closed instead, the server finishes the test from the last autosave.
       setSubmitFailed(true);
       setSubmitting(false);
       setShowSubmitModal(true);
@@ -241,7 +265,7 @@ export default function ExamRoom() {
         <div style={{ fontSize: 48 }}>❌</div>
         <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20 }}>NO EXAM OPEN</div>
         <div className="text-muted" style={{ maxWidth: 360 }}>
-          Open a test from your dashboard — an exam you already started will pick up where you left off.
+          A test cannot be reopened once you leave it. If you left one, it will be submitted with the answers saved so far: its result appears under My Tests. Start a new one from your dashboard.
         </div>
         <button className="btn btn-primary" onClick={() => navigate('/dashboard')}>Go to Dashboard</button>
       </div>
@@ -481,8 +505,8 @@ export default function ExamRoom() {
             </div>
             {submitFailed && (
               <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-                <strong>Couldn&apos;t submit right now.</strong> Your answers are saved on this phone and nothing is lost.
-                Check your connection and try again — or leave and come back, your test will be waiting on Home.
+                <strong>Couldn&apos;t submit right now.</strong> Check your connection and try again.
+                If you go to Home, the test stays open and the clock keeps running: tap Return to test there. If you close the app instead, the test ends and is submitted with the answers saved so far.
               </div>
             )}
             <div className="flex gap-10">
@@ -490,10 +514,9 @@ export default function ExamRoom() {
                 {submitting ? 'Submitting...' : submitFailed ? 'Try again' : 'Yes, Submit'}
               </button>
               {submitFailed ? (
-                // The store is deliberately NOT cleared here. Home's Resume card
-                // reads it, and reopening a test past its deadline goes straight
-                // to the auto-submit path, which retries.
-                <button className="btn btn-secondary" onClick={() => navigate('/dashboard', { replace: true })} disabled={submitting}>Submit later</button>
+                // The room stays in memory and its clock keeps running; Home offers Return to test. If the app is closed, the marker (lib/examSession.js)
+                // lets the next cold start finish it from the last autosave.
+                <button className="btn btn-secondary" onClick={() => navigate('/dashboard', { replace: true })} disabled={submitting}>Go to Home</button>
               ) : (
                 <button className="btn btn-secondary" onClick={() => setShowSubmitModal(false)} disabled={submitting}>Continue Exam</button>
               )}
