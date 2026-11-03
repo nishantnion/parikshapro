@@ -204,13 +204,7 @@ test('history carries the signed marks: dashboard recent_attempts and /attempts 
   assert.strictEqual(z.raw_score, 0); assert.strictEqual(z.raw_percentage, 0);
 });
 
-test('the same autosave twice back to back is saved both times (a live attempt is never told Already submitted)', async () => {
-  const { token, id } = await open();
-  const a = answersOf({ right: 3, wrong: 1 });
-  for (let i = 0; i < 3; i++) { const r = await progress(token, id, a, { time_left_seconds: 100 }); assert.strictEqual(r.status, 200, JSON.stringify(r.json)); }
-});
-
-test('MySQL-style 0 changed rows on a still-open attempt is a success; on a closed attempt 400; on a missing one 404', async () => {
+test('the /progress 0-rows guard: a still-open attempt is a success, a closed one 400, one deleted mid-request 404', async () => {
   const { token, id } = await open();
   const real = M.ExamAttempt.update;
   M.ExamAttempt.update = async () => [0];   // FOUND_ROWS off: identical content reports 0 changed
@@ -221,10 +215,24 @@ test('MySQL-style 0 changed rows on a still-open attempt is a success; on a clos
     const closed = await progress(token, id, answersOf({ right: 1, wrong: 0 }));
     assert.strictEqual(closed.status, 400); assert.match(closed.json.error, /already submitted/i);
   } finally { M.ExamAttempt.update = real; }
-  assert.strictEqual((await progress(token, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f', {})).status, 404);
+  // deleted between the first read and the write: the update reports 0 and the re-read finds nothing
+  const gone = await open();
+  M.ExamAttempt.update = async () => { await M.ExamAttempt.destroy({ where: { id: gone.id } }); return [0]; };
+  try { assert.strictEqual((await progress(gone.token, gone.id, answersOf({ right: 1, wrong: 0 }))).status, 404); } finally { M.ExamAttempt.update = real; }
 });
 
-test('/attempts clamps limit and page: abc is not a 500, huge is capped', async () => {
-  const { token } = await newUser();
-  for (const q of ['limit=abc', 'limit=0', 'limit=-5', 'limit=100000', 'page=abc', 'page=-3']) assert.strictEqual((await call(token, 'GET', `${urls.exams}/attempts?${q}`)).status, 200, q);
+test('/attempts clamps limit (max 100) and page: abc is not a 500, huge is capped, page -3 is page 1', async () => {
+  const { u, token } = await newUser();
+  const st = await start(token, (await sched(u)).id);
+  const gid = (await M.ExamAttempt.findByPk(st.json.attempt_id)).generated_exam_id;
+  await M.ExamAttempt.destroy({ where: { user_id: u.id } });
+  const now = Date.now();
+  await M.ExamAttempt.bulkCreate(Array.from({ length: 101 }, (_, i) => ({ user_id: u.id, generated_exam_id: gid, exam_category_id: 'jee', exam_name: 'x', status: 'submitted', score: 0, percentage: 0, max_score: 60, wrong_count: 0, submitted_at: new Date(now - i * 1000) })));
+  const get = (q) => call(token, 'GET', `${urls.exams}/attempts?${q}`);
+  for (const q of ['limit=abc', 'limit=0', 'limit=-5', 'page=abc']) { const r = await get(q); assert.strictEqual(r.status, 200, q); assert.ok(r.json.attempts.length >= 1 && r.json.attempts.length <= 10, q); }
+  assert.strictEqual((await get('limit=100000')).json.attempts.length, 100);
+  assert.strictEqual((await get('limit=100')).json.attempts.length, 100);
+  const neg = await get('page=-3&limit=100');
+  assert.strictEqual(neg.status, 200); assert.strictEqual(neg.json.page, 1); assert.strictEqual(neg.json.attempts.length, 100);
+  assert.strictEqual((await get('page=2&limit=100')).json.attempts.length, 1);
 });

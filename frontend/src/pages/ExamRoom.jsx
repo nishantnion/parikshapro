@@ -190,13 +190,15 @@ export default function ExamRoom() {
   // (pushed once: the flag stops React StrictMode or a remount stacking a second): Back pops it, the room stays mounted, the guard is put
   // back, and the same submit confirmation the Android back button opens is shown (already open: it simply stays open).
   // LIMIT of plain web: some browsers (Chrome's history-manipulation intervention) skip entries added without a tap, so two quick Backs
-  // before any interaction can still leave the page. That leave is not silent: it is a page unload, which the beforeunload prompt below
-  // intercepts, and a left test is submitted from its saved answers either way.
+  // before any interaction can still pop past the guard. That is a same-document navigation (a popstate to the previous in-app route), not a
+  // page unload, so beforeunload does NOT fire and there is no prompt. The test stays safe anyway: the room is still in memory with its clock
+  // running, and Home shows Return to test on its Scheduled row. Only a real unload (reload, closed tab) ends it, via the cold-start abandon.
   useEffect(() => {
     if (!attemptId) return undefined;
     const guard = () => { if (!window.history.state?.examGuard) window.history.pushState({ ...(window.history.state || {}), examGuard: true }, ''); };
     guard();
     const onPop = () => {
+      if (window.location.pathname !== '/exam') return;   // already navigated elsewhere: nothing to guard
       guard();
       if (latest.current.paletteOpen) { setPaletteOpen(false); return; }
       if (!latest.current.submitting) setShowSubmitModal(true);

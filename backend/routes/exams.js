@@ -613,7 +613,8 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
       ...(Number.isInteger(tab_switches) ? { tab_switches: Math.max(0, tab_switches) } : {}),
     }, { where: { id: attempt.id, user_id: req.user.id, status: 'in_progress' } });
     if (!saved) {
-      // MySQL/TiDB report CHANGED rows, so an identical autosave in the same second also returns 0. Only a closed (or gone) attempt is an error.
+      // Defensive guard: mysql2 normally reports matched rows (FOUND_ROWS), so 0 means the attempt was closed or deleted since the read above. If a
+      // driver setting ever reports CHANGED rows instead, an identical autosave also lands here and must still succeed. Only a closed or gone attempt is an error.
       const now = await ExamAttempt.findOne({ where: { id: attempt.id, user_id: req.user.id }, attributes: ['id', 'status'] });
       if (!now) return res.status(404).json({ error: 'Attempt not found' });
       if (now.status !== 'in_progress') return res.status(400).json({ error: 'Already submitted' });
@@ -913,7 +914,7 @@ router.get('/attempts', auth, async (req, res) => {
     const { page = 1, limit = 10, exam_id } = req.query;
     const where = { user_id: req.user.id, status: 'submitted' };
     if (exam_id) where.exam_category_id = exam_id;
-    const pageSize = Math.min(50, Math.max(1, parseInt(limit) || 10));
+    const pageSize = Math.min(100, Math.max(1, parseInt(limit) || 10));
 
     const attempts = await ExamAttempt.findAndCountAll({
       where, order: [['submitted_at', 'DESC']],
