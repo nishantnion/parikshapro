@@ -1,0 +1,51 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { armExam, isArmed, readStore, writeStore, clearStore, abandonLeftTest } from '../examSession.js';
+
+const mk = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), _m: m }; };
+const ID = '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f';
+beforeEach(() => { globalThis.localStorage = mk(); clearStore(); });
+
+test('only an armed attempt may open the room; a reload (fresh memory) is not armed', () => {
+  assert.equal(isArmed(ID), false);
+  armExam(ID);
+  assert.equal(isArmed(ID), true);
+  assert.equal(isArmed('another'), false);
+  assert.equal(isArmed(undefined), false);
+  writeStore({ attemptId: ID, answers: { '0-0': 'A' } });
+  assert.deepEqual(readStore().answers, { '0-0': 'A' });
+  clearStore();
+  assert.equal(isArmed(ID), false);
+  assert.equal(localStorage.getItem('pp_exam_open'), null);
+});
+
+test('arming writes only the attempt id to disk, never answers', () => {
+  armExam(ID); writeStore({ attemptId: ID, answers: { '0-0': 'A' } });
+  assert.deepEqual([...localStorage._m.entries()], [['pp_exam_open', ID]]);
+});
+
+test('cold start sends the marked attempt, clears the marker on success, drops the old resumable copy', async () => {
+  armExam(ID); localStorage.setItem('pp_active_exam', '{"x":1}');
+  const calls = [];
+  assert.equal(await abandonLeftTest({ abandon: async (b) => { calls.push(b); return {}; } }), true);
+  assert.deepEqual(calls, [{ attempt_id: ID }]);
+  assert.equal(localStorage.getItem('pp_exam_open'), null);
+  assert.equal(localStorage.getItem('pp_active_exam'), null);
+});
+
+test('no marker: still asks (the server sweeps idle attempts) with an empty body; a junk marker is never sent', async () => {
+  const calls = [];
+  const api = { abandon: async (b) => { calls.push(b); return {}; } };
+  await abandonLeftTest(api);
+  localStorage.setItem('pp_exam_open', 'not-a-uuid; drop table');
+  await abandonLeftTest(api);
+  assert.deepEqual(calls, [{}, {}]);
+});
+
+test('a failure or a slow network keeps the marker (retried next start) and never throws or hangs', async () => {
+  armExam(ID);
+  assert.equal(await abandonLeftTest({ abandon: async () => { throw new Error('offline'); } }), false);
+  assert.equal(localStorage.getItem('pp_exam_open'), ID);
+  assert.equal(await abandonLeftTest({ abandon: () => new Promise(() => {}) }, 20), false);
+  assert.equal(localStorage.getItem('pp_exam_open'), ID);
+});

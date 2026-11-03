@@ -122,6 +122,8 @@ export const examAPI = {
   submit: (id, d) => api.post(`/exams/attempts/${id}/submit`, d),
   // Autosave during an exam. Best-effort and deliberately quiet — a failed save
   // must never interrupt the candidate.
+  // Cold start: finish the caller's left-open test with its saved answers (no resume). Body: { attempt_id? }. 200 { abandoned, attempt_ids } or a no-op.
+  abandon: (d) => api.post('/exams/active/abandon', d || {}, { timeout: 15000 }),
   progress: (id, d) => api.patch(`/exams/attempts/${id}/progress`, d, { timeout: 10000 }),
   results: id => api.get(`/exams/attempts/${id}/results`),
   analyze: id => api.post(`/exams/attempts/${id}/analyze`),

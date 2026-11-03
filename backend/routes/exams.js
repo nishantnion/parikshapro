@@ -63,9 +63,9 @@ const cleanConf = (raw, answered) => {
 };
 const storedConf = (attempt) => { const raw = attempt.answers; return raw && !Array.isArray(raw) && typeof raw === 'object' ? raw.__conf : undefined; };
 
-// Autosaved progress, unpacked for the exam player. The raw answer map shares
-// the `answers` column with three bookkeeping keys, which the UI shouldn't see.
-const resumeState = (attempt) => {
+// Autosaved progress, unpacked. The raw answer map shares the `answers` column with three bookkeeping keys. There is no resume: a test that
+// was left is finished from this (finishAttempt with saved: true), never handed back to the student.
+const savedProgress = (attempt) => {
   const raw = attempt.answers;
   if (!raw || Array.isArray(raw) || typeof raw !== 'object') return { answers: {}, marked: {}, confidence: {}, time_left_seconds: null };
   const { __marked, __time_left, __conf, ...answers } = raw;
@@ -496,6 +496,15 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       order: [['created_at', 'DESC']],
     });
 
+    // No resume. An attempt that autosave has touched belongs to a session that was left: it is finished with the answers saved so far
+    // (the app does the same on its next cold start, POST /active/abandon). One touched in the last minute may be live on another
+    // device, so it is not closed from under that student. An attempt autosave never touched is this same request retried (double tap).
+    if (attempt && attempt.answers && typeof attempt.answers === 'object' && !Array.isArray(attempt.answers)) {
+      if (!isIdle(attempt)) return res.status(409).json({ error: 'This test was just open. Give it a minute, then try again.', reason: 'attempt_open' });
+      await finishAttempt(attempt, { saved: true });
+      return res.status(400).json({ error: 'Exam already completed' });
+    }
+
     if (!attempt) {
       // Already sat and submitted, with the scheduled row left behind (the "mark completed" step after a submit did not land,
       // or the row is older than that step). Starting it again would charge a second credit for a paper already taken.
@@ -546,10 +555,6 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       exam_data: forCandidate(generated.exam_data),
       started_at: attempt.started_at,
       duration_minutes: generated.exam_data.duration_minutes,
-      // Whatever autosave has stored so far, so a reload resumes instead of
-      // starting over. After submit this column holds the scored array, so
-      // only a plain object is progress.
-      ...resumeState(attempt),
     });
   } catch (err) {
     console.error('[exams/start]', err);
@@ -619,6 +624,109 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
   }
 });
 
+// ── SCORE AND CLOSE ONE ATTEMPT ───────────────────────────────────────────────
+// Shared by /submit and /active/abandon so both score, notify and badge identically. opts.saved: use the progress autosave stored (answers,
+// confidence, tab switches, time left) instead of a request body. Returns the result, or null if the attempt was no longer in_progress.
+// The close is a conditional UPDATE on status 'in_progress': when a real submit and an abandon (or two submits) race, exactly one wins,
+// and only the winner notifies, mails and awards badges.
+const IDLE_ABANDON_MS = 60 * 1000;
+const isIdle = (attempt) => Date.now() - new Date(attempt.updated_at).getTime() >= IDLE_ABANDON_MS;
+const finishAttempt = async (attempt, opts) => {
+  const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
+  const rawExamData = generated.exam_data;
+  const examData = typeof rawExamData === 'string' ? JSON.parse(rawExamData) : rawExamData;
+  const saved = opts.saved ? savedProgress(attempt) : null;
+  const answers = saved ? saved.answers : opts.answers;
+  const confidence = saved ? saved.confidence : opts.confidence;
+  let tabSwitches = opts.tab_switches || 0, timeTaken = opts.time_taken_seconds || 0;
+  if (saved) {
+    // Time actually worked: the paper's length less the clock the last autosave saw; else time since start, never more than the paper allows.
+    tabSwitches = attempt.tab_switches || 0;
+    const dur = Number(examData.duration_minutes) * 60, left = Number(saved.time_left_seconds);
+    const elapsed = Math.max(0, Math.round((Date.now() - new Date(attempt.started_at).getTime()) / 1000));
+    timeTaken = dur > 0 ? (saved.time_left_seconds != null && Number.isFinite(left) ? Math.min(dur, Math.max(0, Math.round(dur - left))) : Math.min(dur, elapsed)) : elapsed;
+  }
+
+  // Calculate score
+  let score = 0;
+  let correct = 0, wrong = 0, skipped = 0;
+  const processedAnswers = [];
+  // Only a short string is an answer, the same rule /progress applies: an object or a number in the body must not reach the stored row.
+  const ans = {};
+  for (const [k, v] of Object.entries(answers)) if (/^\d+-\d+$/.test(k) && typeof v === 'string' && v.length <= 8) ans[k] = v;
+  // Confidence tags: the ones sent with the submit, else the last autosaved. Metadata beside the score, never an input to it.
+  const conf = cleanConf(confidence === undefined ? storedConf(attempt) : confidence, ans);
+
+  examData.sections.forEach((section, si) => {
+    section.questions.forEach((q, qi) => {
+      const key = `${si}-${qi}`;
+      const userAnswer = ans[key];
+      const isAnswered = !!userAnswer;
+      const isCorrect = isAnswered && userAnswer === q.correct;
+
+      if (isCorrect) { score += q.marks; correct++; }
+      else if (isAnswered) { score += (q.negative || 0); wrong++; }
+      else skipped++;
+
+      processedAnswers.push({
+        questionId: q.id, userAnswer, correctAnswer: q.correct,
+        isCorrect, answered: isAnswered, topic: q.topic,
+        section: section.name, marks: q.marks,
+        bankId: q.bank_id, // olympiad papers only: what flagging and anti-repeat selection key on
+        ...(isAnswered && conf[key] ? { conf: conf[key] } : {}),
+      });
+    });
+  });
+
+  // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
+  const rawScore = Math.round(score * 100) / 100;
+  // score / percentage are STORED floored at 0: rankings (AVG percentage), badges, the dashboard average and the adaptive level read them.
+  // The student is told rawScore / rawPercentage (the notification, the mail, the result screen).
+  score = Math.max(0, rawScore);
+  const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
+  const rawPercentage = attempt.max_score > 0 ? Math.round((rawScore / attempt.max_score) * 100) || 0 : 0;
+
+  const [closed] = await ExamAttempt.update({
+    answers: processedAnswers,
+    score, percentage,
+    answered_questions: correct + wrong,
+    correct_count: correct, wrong_count: wrong, skipped_count: skipped,
+    submitted_at: new Date(),
+    status: 'submitted',
+    tab_switches: tabSwitches,
+    time_taken_seconds: timeTaken,
+  }, { where: { id: attempt.id, status: 'in_progress' } });
+  if (!closed) return null;
+
+  // Mark scheduled exam as completed
+  const scheduled = await ScheduledExam.findOne({ where: { id: { [Op.ne]: null } }, include: [{ model: GeneratedExam, where: { id: generated.id } }] });
+  if (scheduled) await scheduled.update({ status: 'completed' });
+
+  // Notification
+  await notify({
+    user_id: attempt.user_id,
+    type: 'result_ready',
+    title: `📊 ${attempt.exam_name} Results Ready`,
+    body: `You scored ${rawPercentage}% (${rawScore}/${attempt.max_score}). View your detailed analysis now!`,
+    metadata: { attempt_id: attempt.id },
+  });
+
+  // Send result email (non-blocking)
+  const user = await User.findByPk(attempt.user_id);
+  sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, rawScore, rawPercentage, attempt.id) })
+    .catch(e => console.error('[Result email]', e.message));
+
+  // Check badges (olympiad practice papers are never ranked, and do not earn badges either)
+  if (!Object.prototype.hasOwnProperty.call(SERIES, attempt.exam_category_id)) await checkAndAwardBadges(attempt.user_id, percentage);
+
+  return {
+    attempt_id: attempt.id,
+    score, raw_score: rawScore, max_score: attempt.max_score, percentage, raw_percentage: rawPercentage,
+    correct, wrong, skipped,
+    total_questions: attempt.total_questions,
+  };
+};
+
 // ── SUBMIT EXAM ───────────────────────────────────────────────────────────────
 router.post('/attempts/:id/submit', auth, async (req, res) => {
   try {
@@ -634,89 +742,35 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
     if (attempt.status === 'submitted') return res.status(400).json({ error: 'Already submitted' });
 
-    const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
-    const rawExamData = generated.exam_data;
-    const examData = typeof rawExamData === 'string' ? JSON.parse(rawExamData) : rawExamData;
-
-    // Calculate score
-    let score = 0;
-    let correct = 0, wrong = 0, skipped = 0;
-    const processedAnswers = [];
-    // Only a short string is an answer, the same rule /progress applies: an object or a number in the body must not reach the stored row.
-    const ans = {};
-    for (const [k, v] of Object.entries(answers)) if (/^\d+-\d+$/.test(k) && typeof v === 'string' && v.length <= 8) ans[k] = v;
-    // Confidence tags: the ones sent with the submit, else the last autosaved. Metadata beside the score, never an input to it.
-    const conf = cleanConf(confidence === undefined ? storedConf(attempt) : confidence, ans);
-
-    examData.sections.forEach((section, si) => {
-      section.questions.forEach((q, qi) => {
-        const key = `${si}-${qi}`;
-        const userAnswer = ans[key];
-        const isAnswered = !!userAnswer;
-        const isCorrect = isAnswered && userAnswer === q.correct;
-
-        if (isCorrect) { score += q.marks; correct++; }
-        else if (isAnswered) { score += (q.negative || 0); wrong++; }
-        else skipped++;
-
-        processedAnswers.push({
-          questionId: q.id, userAnswer, correctAnswer: q.correct,
-          isCorrect, answered: isAnswered, topic: q.topic,
-          section: section.name, marks: q.marks,
-          bankId: q.bank_id, // olympiad papers only: what flagging and anti-repeat selection key on
-          ...(isAnswered && conf[key] ? { conf: conf[key] } : {}),
-        });
-      });
-    });
-
-    // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
-    const rawScore = Math.round(score * 100) / 100;
-    score = Math.max(0, rawScore);
-    const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
-    // The signed percentage the student is told (notification, mail, result screen). The floored one above is what is stored and ranked on.
-    const rawPercentage = attempt.max_score > 0 ? Math.round((rawScore / attempt.max_score) * 100) || 0 : 0;
-
-    await attempt.update({
-      answers: processedAnswers,
-      score, percentage,
-      answered_questions: correct + wrong,
-      correct_count: correct, wrong_count: wrong, skipped_count: skipped,
-      submitted_at: new Date(),
-      status: 'submitted',
-      tab_switches: tab_switches || 0,
-      time_taken_seconds: time_taken_seconds || 0,
-    });
-
-    // Mark scheduled exam as completed
-    const scheduled = await ScheduledExam.findOne({ where: { id: { [Op.ne]: null } }, include: [{ model: GeneratedExam, where: { id: generated.id } }] });
-    if (scheduled) await scheduled.update({ status: 'completed' });
-
-    // Notification
-    await notify({
-      user_id: req.user.id,
-      type: 'result_ready',
-      title: `📊 ${attempt.exam_name} Results Ready`,
-      body: `You scored ${rawPercentage}% (${rawScore}/${attempt.max_score}). View your detailed analysis now!`,
-      metadata: { attempt_id: attempt.id },
-    });
-
-    // Send result email (non-blocking)
-    const user = await User.findByPk(req.user.id);
-    sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, rawScore, rawPercentage, attempt.id) })
-      .catch(e => console.error('[Result email]', e.message));
-
-    // Check badges (olympiad practice papers are never ranked, and do not earn badges either)
-    if (!Object.prototype.hasOwnProperty.call(SERIES, attempt.exam_category_id)) await checkAndAwardBadges(req.user.id, percentage);
-
-    res.json({
-      attempt_id: attempt.id,
-      score, raw_score: rawScore, max_score: attempt.max_score, percentage, raw_percentage: rawPercentage,
-      correct, wrong, skipped,
-      total_questions: attempt.total_questions,
-    });
+    const out = await finishAttempt(attempt, { answers, confidence, tab_switches, time_taken_seconds });
+    if (!out) return res.status(400).json({ error: 'Already submitted' });
+    res.json(out);
   } catch (err) {
     console.error(err);
     (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
+  }
+});
+
+// ── LEAVING A TEST ENDS IT ────────────────────────────────────────────────────
+// There is no resume. The app calls this on its next cold start (before any screen renders): the caller's own open attempt is finished with
+// the answers autosave stored and scored like a normal submit. With attempt_id (the one this device last opened) that attempt is closed
+// now; without it, only attempts untouched for IDLE_ABANDON_MS, so opening the site on a second device cannot close a test being sat on
+// the first. Always the caller's own rows (user_id from the token); someone else's id matches nothing, so it is an indistinguishable no-op.
+// Idempotent: nothing open -> 200 { abandoned: 0 }.
+router.post('/active/abandon', auth, [body('attempt_id').optional({ nullable: true }).isUUID()], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid attempt id' });
+  try {
+    const where = { user_id: req.user.id, status: 'in_progress' };
+    if (req.body.attempt_id) where.id = req.body.attempt_id;
+    else where.updated_at = { [Op.lt]: new Date(Date.now() - IDLE_ABANDON_MS) };
+    const open = await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 5 });
+    const ids = [];
+    for (const attempt of open) if (await finishAttempt(attempt, { saved: true })) ids.push(attempt.id);
+    res.json({ abandoned: ids.length, attempt_ids: ids });
+  } catch (err) {
+    console.error('[exams/abandon]', err);
+    res.status(500).json({ error: 'Something went wrong' });
   }
 });
 

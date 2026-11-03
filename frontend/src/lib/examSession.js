@@ -1,0 +1,26 @@
+// A test that is left is finished, not resumed. The exam room keeps its working copy (answers, clock) in MEMORY only: it survives
+// moving around the app, and dies with a reload, a closed tab or a killed app. All that is written to disk is the id of the attempt
+// that is open, so the next cold start (app init, before any route renders) can ask the server to finish exactly that attempt with
+// the answers autosave saved: POST /exams/active/abandon.
+let mem = null;
+const OPEN = 'pp_exam_open';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ls = { get: () => { try { return localStorage.getItem(OPEN); } catch { return null; } }, set: (v) => { try { localStorage.setItem(OPEN, v); } catch { /* private mode */ } }, del: () => { try { localStorage.removeItem(OPEN); } catch { /* private mode */ } } };
+
+export const readStore = () => mem;
+export const writeStore = (v) => { mem = v; };
+// The exam is over for this device (submitted, or gone): forget it.
+export const clearStore = () => { mem = null; ls.del(); };
+// Called when /start has just handed the paper to the room. Only an armed attempt may open the room: router state survives a reload, memory does not.
+export const armExam = (attemptId) => { mem = { attemptId }; if (UUID.test(String(attemptId))) ls.set(attemptId); };
+export const isArmed = (attemptId) => !!attemptId && mem?.attemptId === attemptId;
+
+// Cold start. Waits at most `wait` ms so a slow or offline network never holds the app on its splash; a failure is silent (the server
+// also finishes a left test on the next /start, and the next cold start asks again because the marker is only cleared on success).
+export const abandonLeftTest = async (api, wait = 5000) => {
+  try { localStorage.removeItem('pp_active_exam'); } catch { /* private mode */ }   // the old resumable copy
+  const id = ls.get();
+  const body = UUID.test(String(id)) ? { attempt_id: id } : {};
+  const call = api.abandon(body).then(() => { ls.del(); return true; }, () => false);
+  return Promise.race([call, new Promise(r => setTimeout(() => r(false), wait))]);
+};

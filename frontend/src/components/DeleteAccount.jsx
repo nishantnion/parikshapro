@@ -14,7 +14,7 @@ import '../styles/delete-account.css';
 //
 // Its own file, one import + one JSX line in Profile.jsx, so other Profile work does not collide.
 
-// Every key this app writes is `pp_`-prefixed: tokens, the paper in progress (pp_active_exam),
+// Every key this app writes is `pp_`-prefixed: tokens, the open-attempt marker (pp_exam_open),
 // roadmap ticks (pp_roadmap_v1_*), pp_catalogue_v1, the last exam/note, onboarding/intro flags,
 // theme, the push token, and the pending start in sessionStorage. A deleted account leaves none
 // of them on a shared phone.

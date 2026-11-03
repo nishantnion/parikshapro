@@ -301,11 +301,7 @@ const startServer = async () => {
       } catch (e) { console.error('Cron error:', e.message); }
     });
 
-    // Nudge a student who walked out of a test with time still on the clock. Own
-    // job so a failure here cannot stop the reminders or the status sweeps.
-    schedule('*/5 * * * *', async () => {
-      try { await require('./utils/notifyJobs').runUnfinishedNudge(); } catch (e) { console.error('[cron] unfinished nudge:', e.message); }
-    });
+    // (No "unfinished test" nudge any more: a test that is left is finished, not resumable - see POST /api/exams/active/abandon.)
 
     // Plan ending within 3 days, once per expiry date. Daily at 10:00 IST, not
     // hourly - nobody wants this at 3am.

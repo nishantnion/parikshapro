@@ -11,19 +11,18 @@ const submitWith = (token, id, body) => call(token, 'POST', `${urls.exams}/attem
 const open = async (opts) => { const { u, token } = await newUser(opts); const st = await start(token, (await sched(u)).id); return { u, token, id: st.json.attempt_id, st }; };
 const rowsOf = async (id) => (await M.ExamAttempt.findByPk(id)).answers;
 
-test('autosave stores the tags, resume gives them back separate from the answers', async () => {
+test('autosave stores the tags, and a left test (abandon) scores with them on the rows; /start gives nothing back', async () => {
   const { token, id } = await open();
   const a = answersOf({ right: 3, wrong: 1 });   // 0-0 0-1 0-2 right, 0-3 wrong
   const r = await progress(token, id, { answers: a, confidence: { '0-0': 'p', '0-1': 'h', '0-3': 'g' }, time_left_seconds: 100 });
   assert.strictEqual(r.status, 200);
   const stored = await rowsOf(id);
   assert.deepStrictEqual(stored.__conf, { '0-0': 'p', '0-1': 'h', '0-3': 'g' });
-  const sx = await M.ScheduledExam.findOne({ where: { user_id: (await M.ExamAttempt.findByPk(id)).user_id } });
-  const resumed = await start(token, sx.id);
-  assert.strictEqual(resumed.status, 200);
-  assert.deepStrictEqual(resumed.json.confidence, { '0-0': 'p', '0-1': 'h', '0-3': 'g' });
-  assert.deepStrictEqual(Object.keys(resumed.json.answers).sort(), ['0-0', '0-1', '0-2', '0-3'], 'no bookkeeping key leaks into answers');
-  assert.deepStrictEqual(resumed.json.marked, {});
+  const ab = await call(token, 'POST', `${urls.exams}/active/abandon`, { attempt_id: id });
+  assert.strictEqual(ab.json.abandoned, 1);
+  const rows = await rowsOf(id);
+  assert.deepStrictEqual(rows.filter(x => x.conf).map(x => x.conf), ['p', 'h', 'g']);
+  assert.strictEqual((await M.ExamAttempt.findByPk(id)).score, 11);   // 3 x 4 - 1
 });
 
 test('the server validates: only the three values, only real keys, only answered questions, nothing bigger than the answers', async () => {

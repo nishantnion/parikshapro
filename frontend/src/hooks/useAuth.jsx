@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI } from '../api';
+import { authAPI, examAPI } from '../api';
 import { initPush, unregisterPush } from '../native';
+import { abandonLeftTest, clearStore } from '../lib/examSession';
 
 const AuthContext = createContext(null);
 
@@ -24,7 +25,10 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const token = localStorage.getItem('pp_access_token');
     if (token) {
-      authAPI.me().then(({ data }) => {
+      authAPI.me().then(async ({ data }) => {
+        // Cold start: a test left open is finished here with its saved answers (no resume), BEFORE any route renders (loading stays true).
+        // Bounded and silent: offline or slow never holds the app up.
+        await abandonLeftTest(examAPI);
         setUser(normalize(data.user));
         // App start with an already-signed-in user — no-ops on web / iOS.
         initPush().catch(() => {});
@@ -75,9 +79,8 @@ export function AuthProvider({ children }) {
     try { await authAPI.logout(); } catch {}
     localStorage.removeItem('pp_access_token');
     localStorage.removeItem('pp_refresh_token');
-    // An exam in progress is stored locally so a reload can resume it. Leaving
-    // it behind on a shared device would hand the next person the previous
-    // student's paper, and any submit from it would hit their attempt.
+    // The open-attempt marker (and the old resumable copy) must not outlive the session on a shared device.
+    clearStore();
     localStorage.removeItem('pp_active_exam');
     setSignedOut(true);
     setUser(null);
