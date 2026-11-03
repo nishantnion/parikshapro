@@ -494,15 +494,16 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     if (attempt && hasSavedProgress(attempt)) {
       if (!isIdle(attempt)) return res.status(409).json({ error: 'This test is open in another window or was just left. Open it there, or wait a minute and it will be submitted with your saved answers.', reason: 'attempt_open' });
       await finishAttempt(attempt, { saved: true });
-      return res.status(400).json({ error: 'Exam already completed' });
+      return res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });   // attempt_id: the app can open its result
     }
 
     if (!attempt) {
       // Already sat and submitted, with the scheduled row left behind (the "mark completed" step after a submit did not land,
       // or the row is older than that step). Starting it again would charge a second credit for a paper already taken.
-      if (await ExamAttempt.count({ where: { user_id: user.id, generated_exam_id: generated.id, status: 'submitted' } })) {
+      const sat = await ExamAttempt.findOne({ where: { user_id: user.id, generated_exam_id: generated.id, status: 'submitted' }, attributes: ['id'], order: [['submitted_at', 'DESC']] });
+      if (sat) {
         await ScheduledExam.update({ status: 'completed' }, { where: { id: scheduled.id } });
-        return res.status(400).json({ error: 'Exam already completed' });
+        return res.status(400).json({ error: 'Exam already completed', attempt_id: sat.id });
       }
 
       attempt = await ExamAttempt.create({

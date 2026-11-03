@@ -409,7 +409,10 @@ export default function Dashboard() {
       navigate('/exam', { state: openExamState(res.data) });
     } catch (err) {
       toast.dismiss(toastId);
+      // The test was already finished (sat, or left and submitted from its saved answers): refresh Home, and open its result when the server named it.
+      const done = err.response?.status === 400 && /already completed/i.test(err.response?.data?.error || '');
       toast.error(err.response?.data?.error || 'Could not start this test.');
+      if (done) { load(); const rid = err.response?.data?.attempt_id; if (/^[0-9a-f-]{36}$/i.test(rid || '')) navigate(`/results/${rid}`); }
       // An olympiad paper whose bank is not ready cannot be started, and the row would sit here as
       // a Start button that always fails. Drop it, as the Generating screen does, and reload.
       if (err.response?.status === 409 && err.response?.data?.reason === 'bank_not_ready') {

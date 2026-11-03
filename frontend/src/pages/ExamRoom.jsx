@@ -51,6 +51,9 @@ export default function ExamRoom() {
   const attemptId = session?.attemptId;
   const examData = session?.examData;
 
+  // No armed test (a reload, a Back from Results onto this entry): nothing to show here. The server has finished any left test; go Home.
+  useEffect(() => { if (!session) navigate('/dashboard', { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState(session?.answers || {});
   const [marked, setMarked] = useState(session?.marked || {});
@@ -183,13 +186,18 @@ export default function ExamRoom() {
     return () => window.removeEventListener('android-back-during-exam', onBack);
   }, []);
 
-  // Browser back / a back swipe on mobile web would leave the room with no warning and end the test. There is a dummy history entry on top of the
-  // real one: Back pops it, the room stays mounted, and the same submit confirmation the Android back button opens is shown.
+  // Browser back / a back swipe on mobile web would leave the room with no warning. A flagged dummy history entry sits on top of the real one
+  // (pushed once: the flag stops React StrictMode or a remount stacking a second): Back pops it, the room stays mounted, the guard is put
+  // back, and the same submit confirmation the Android back button opens is shown (already open: it simply stays open).
+  // LIMIT of plain web: some browsers (Chrome's history-manipulation intervention) skip entries added without a tap, so two quick Backs
+  // before any interaction can still leave the page. That leave is not silent: it is a page unload, which the beforeunload prompt below
+  // intercepts, and a left test is submitted from its saved answers either way.
   useEffect(() => {
     if (!attemptId) return undefined;
-    window.history.pushState(window.history.state, '');
+    const guard = () => { if (!window.history.state?.examGuard) window.history.pushState({ ...(window.history.state || {}), examGuard: true }, ''); };
+    guard();
     const onPop = () => {
-      window.history.pushState(window.history.state, '');
+      guard();
       if (latest.current.paletteOpen) { setPaletteOpen(false); return; }
       if (!latest.current.submitting) setShowSubmitModal(true);
     };
@@ -496,7 +504,7 @@ export default function ExamRoom() {
             {submitFailed && (
               <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
                 <strong>Couldn&apos;t submit right now.</strong> Check your connection and try again.
-                If you leave instead, the test ends: it is submitted with the answers saved so far the next time the app opens.
+                If you go to Home, the test stays open and the clock keeps running: tap Return to test there. If you close the app instead, the test ends and is submitted with the answers saved so far.
               </div>
             )}
             <div className="flex gap-10">
@@ -504,8 +512,9 @@ export default function ExamRoom() {
                 {submitting ? 'Submitting...' : submitFailed ? 'Try again' : 'Yes, Submit'}
               </button>
               {submitFailed ? (
-                // Leaving ends the test. The marker (lib/examSession.js) stays, so the next cold start finishes it from the last autosave.
-                <button className="btn btn-secondary" onClick={() => navigate('/dashboard', { replace: true })} disabled={submitting}>Leave test</button>
+                // The room stays in memory and its clock keeps running; Home offers Return to test. If the app is closed, the marker (lib/examSession.js)
+                // lets the next cold start finish it from the last autosave.
+                <button className="btn btn-secondary" onClick={() => navigate('/dashboard', { replace: true })} disabled={submitting}>Go to Home</button>
               ) : (
                 <button className="btn btn-secondary" onClick={() => setShowSubmitModal(false)} disabled={submitting}>Continue Exam</button>
               )}
