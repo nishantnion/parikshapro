@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { auth } = require('../middleware/auth');
 const { sequelize, User, ExamCategory, ScheduledExam, GeneratedExam, ExamAttempt, QuestionBank } = require('../models');
-const { body, validationResult } = require('express-validator');
+const { body, param, validationResult } = require('express-validator');
 const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, seriesAvailability, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
 const { withTimeout } = require('../utils/withTimeout');
@@ -10,7 +10,7 @@ const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
-const { startLimiter } = require('../middleware/limiters');
+const { startLimiter, beginLimiter } = require('../middleware/limiters');
 const { paidActive, freeTestsExpired, paymentsLive } = require('./payments');
 const { packExpired, packLive } = require('../utils/packTests');
 const { rawScoreOf, attachRaw } = require('../utils/rawScore');
@@ -490,16 +490,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     // No resume. An attempt that autosave has touched belongs to a session that was left: it is finished with the answers saved so far
     // (the app does the same on its next cold start, POST /active/abandon). One touched in the last minute may be live on another
     // device, so it is not closed from under that student. An attempt autosave never touched is this same request retried (double tap).
-    // Past its deadline (started_at + duration + grace) it is finished here whatever the idle state, with what autosave stored.
-    if (attempt && pastDeadline(attempt, Number(generated.exam_data.duration_minutes) * 60)) {
-      await finishAttempt(attempt, { saved: true });
-      return res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });
-    }
-    if (attempt && hasSavedProgress(attempt)) {
-      if (!isIdle(attempt)) return res.status(409).json({ error: 'This test is open in another window or was just left. Open it there, or wait a minute and it will be submitted with your saved answers.', reason: 'attempt_open' });
-      await finishAttempt(attempt, { saved: true });
-      return res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });   // attempt_id: the app can open its result
-    }
+    if (attempt && await closedGate(attempt, Number(generated.exam_data.duration_minutes) * 60, res)) return;
 
     if (!attempt) {
       // Already sat and submitted, with the scheduled row left behind (the "mark completed" step after a submit did not land,
@@ -547,13 +538,20 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
       }
     }
 
+    const dur = Number(generated.exam_data.duration_minutes) * 60;
+    // defer_paper (new clients, the generating call): attempt meta only. No questions leave the server and the clock does not start;
+    // POST /attempts/:id/begin delivers the paper when the student presses Start Test. Without the flag (old clients) this IS the delivery.
+    if (req.body && req.body.defer_paper === true) {
+      return res.json({ attempt_id: attempt.id, scheduled_exam_id: scheduled.id, deferred: true, started_at: attempt.started_at, duration_minutes: generated.exam_data.duration_minutes, time_left_seconds: dur > 0 ? timeLeftSeconds(attempt, dur) : null });   // full duration while the clock has not started; not authoritative, begin returns the real one
+    }
+    await openClock(attempt);
     res.json({
       attempt_id: attempt.id,
       scheduled_exam_id: scheduled.id,   // which Scheduled row this test is, so Home can offer Return to test on that row only
       exam_data: forCandidate(generated.exam_data),
       started_at: attempt.started_at,
       duration_minutes: generated.exam_data.duration_minutes,
-      time_left_seconds: timeLeftSeconds(attempt, Number(generated.exam_data.duration_minutes) * 60),   // from the server's started_at: a second /start never restarts the clock
+      time_left_seconds: timeLeftSeconds(attempt, dur),   // from the server's opened_at (first delivery): a second /start never restarts the clock
     });
   } catch (err) {
     console.error('[exams/start]', err);
@@ -566,6 +564,37 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     // Hand the row back so a retry is not told to wait for a request that is over. Only if still 'generating':
     // a paper that was built set 'active' itself, and a completed row must stay completed.
     if (restore) await ScheduledExam.update({ status: restore }, { where: { id: req.params.id, status: 'generating' } }).catch(() => {});
+  }
+});
+
+// ── BEGIN: DELIVER THE PAPER AND START THE CLOCK ──────────────────────────────
+// For clients that sent defer_paper to /start. The paper (same shape /start returns) is handed out here, when the student presses Start Test,
+// and opened_at is stamped once. Idempotent: a second call returns the paper again with the time left on the EXISTING clock, never a new one.
+// Past the deadline it finishes the attempt like /start. Owner only (someone else's id is a 404).
+router.post('/attempts/:id/begin', beginLimiter, auth, [param('id').isUUID()], async (req, res) => {
+  if (!validationResult(req).isEmpty()) return res.status(400).json({ error: 'Invalid attempt id' });
+  try {
+    const attempt = await ExamAttempt.findOne({ where: { id: req.params.id, user_id: req.user.id } });
+    if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
+    if (attempt.status !== 'in_progress') return res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });
+    const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
+    if (!generated) return res.status(404).json({ error: 'Exam not found' });
+    const examData = typeof generated.exam_data === 'string' ? JSON.parse(generated.exam_data) : generated.exam_data;
+    const dur = Number(examData.duration_minutes) * 60;
+    if (await closedGate(attempt, dur, res)) return;
+    await openClock(attempt);
+    const scheduled = await ScheduledExam.findOne({ where: { id: generated.scheduled_exam_id, user_id: req.user.id }, attributes: ['id'] });
+    res.json({
+      attempt_id: attempt.id,
+      scheduled_exam_id: scheduled ? scheduled.id : generated.scheduled_exam_id,
+      exam_data: forCandidate(examData),
+      started_at: attempt.started_at,
+      duration_minutes: examData.duration_minutes,
+      time_left_seconds: timeLeftSeconds(attempt, dur),
+    });
+  } catch (err) {
+    console.error('[exams/begin]', err);
+    res.status(500).json({ error: 'Could not open the exam' });
   }
 });
 
@@ -584,6 +613,8 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
     const attempt = await ExamAttempt.findOne({ where: { id: req.params.id, user_id: req.user.id } });
     if (!attempt) return res.status(404).json({ error: 'Attempt not found' });
     if (attempt.status === 'submitted') return res.status(400).json({ error: 'Already submitted' });
+    // An autosave from an attempt whose paper was never recorded as delivered (an old or odd client): the clock starts now, so it always exists once answers do.
+    await openClock(attempt);
     // Past the deadline nothing more is saved: the last autosave before it is what gets scored.
     if (pastDeadline(attempt, await durationSeconds(attempt.generated_exam_id))) return res.status(400).json({ error: 'The time for this exam is over', reason: 'time_over' });
 
@@ -643,9 +674,13 @@ const IDLE_ABANDON_MS = 60 * 1000;
 // Autosave has touched it: the student was in the room. A paper never opened (answers still NULL) is NOT a left test.
 const hasSavedProgress = (attempt) => !!attempt.answers && typeof attempt.answers === 'object' && !Array.isArray(attempt.answers);
 const isIdle = (attempt) => Date.now() - new Date(attempt.updated_at).getTime() >= IDLE_ABANDON_MS;
-// The server owns the exam clock. The attempt row is created on the first /start, so started_at is when the paper first reached the student.
-// Hard deadline = started_at + the paper's duration + EXAM_GRACE_SECONDS (network latency and clock skew). Past it nothing the client sends
-// counts: /progress is refused, /submit scores only what autosave stored, /start and the abandon sweep close the attempt without the idle wait.
+// The server owns the exam clock. It starts when the question paper is FIRST DELIVERED to a client (opened_at), not when the attempt row is
+// created: a paper can be generated and left waiting under Scheduled for hours, and the instructions screen is not exam time. Delivery
+// happens in /start (old clients, and new ones without defer_paper), in /attempts/:id/begin and in /translate; each stamps opened_at once
+// (openClock). A first autosave stamps it too if nothing did, so the clock always exists once answers exist. opened_at NULL = never
+// delivered = no deadline: it is never closed by pastDeadline or by the abandon sweep's deadline rule.
+// Hard deadline = opened_at + the paper's duration + EXAM_GRACE_SECONDS (network latency and clock skew). Past it nothing the client sends
+// counts: /progress is refused, /submit scores only what autosave stored, /start, /begin and /active/abandon close the attempt without the idle wait.
 const EXAM_GRACE_SECONDS = 90;
 const durCache = new Map();   // generated_exam_id -> seconds; a paper's duration never changes once stored
 const durationSeconds = async (generatedId) => {
@@ -657,9 +692,36 @@ const durationSeconds = async (generatedId) => {
   if (out) { if (durCache.size > 500) durCache.clear(); durCache.set(generatedId, out); }
   return out;
 };
-const elapsedSeconds = (attempt) => attempt.started_at ? Math.max(0, Math.round((Date.now() - new Date(attempt.started_at).getTime()) / 1000)) : 0;
+const elapsedSeconds = (attempt) => attempt.opened_at ? Math.max(0, Math.round((Date.now() - new Date(attempt.opened_at).getTime()) / 1000)) : 0;
 const timeLeftSeconds = (attempt, dur) => dur > 0 ? Math.max(0, dur - elapsedSeconds(attempt)) : null;
-const pastDeadline = (attempt, dur) => dur > 0 && !!attempt.started_at && Date.now() > new Date(attempt.started_at).getTime() + (dur + EXAM_GRACE_SECONDS) * 1000;
+const pastDeadline = (attempt, dur) => dur > 0 && !!attempt.opened_at && Date.now() > new Date(attempt.opened_at).getTime() + (dur + EXAM_GRACE_SECONDS) * 1000;
+// Start the clock, once. Conditional on opened_at IS NULL, so a second delivery (retry, second window) never moves it; if another request won, its
+// value is read back. silent: the idle guards read updated_at and a delivery is not an autosave.
+const openClock = async (attempt) => {
+  if (attempt.opened_at) return;
+  const now = new Date();
+  const [n] = await ExamAttempt.update({ opened_at: now }, { where: { id: attempt.id, opened_at: null, status: 'in_progress' }, silent: true });
+  if (n) { attempt.opened_at = now; return; }
+  const cur = await ExamAttempt.findByPk(attempt.id, { attributes: ['id', 'opened_at'] });
+  if (cur) attempt.opened_at = cur.opened_at;
+};
+// The gate every delivery goes through (/start, /begin) before the paper is handed out. Returns true if it already answered.
+// Past the deadline: finished here with what autosave stored. Autosaved progress: there is no resume (see savedProgress), so a live other window
+// gets 409 and an idle one is finished.
+const closedGate = async (attempt, dur, res) => {
+  if (pastDeadline(attempt, dur)) {
+    await finishAttempt(attempt, { saved: true });
+    res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });   // attempt_id: the app can open its result
+    return true;
+  }
+  if (hasSavedProgress(attempt)) {
+    if (!isIdle(attempt)) { res.status(409).json({ error: 'This test is open in another window or was just left. Open it there, or wait a minute and it will be submitted with your saved answers.', reason: 'attempt_open' }); return true; }
+    await finishAttempt(attempt, { saved: true });
+    res.status(400).json({ error: 'Exam already completed', attempt_id: attempt.id });
+    return true;
+  }
+  return false;
+};
 const finishAttempt = async (attempt, opts) => {
   const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
   const rawExamData = generated.exam_data;
@@ -670,10 +732,12 @@ const finishAttempt = async (attempt, opts) => {
   const saved = opts.saved || late ? savedProgress(attempt) : null;
   const answers = saved ? saved.answers : opts.answers;
   const confidence = saved ? saved.confidence : opts.confidence;
-  // time_taken_seconds is server time: since started_at, clamped to the paper's length. The client's number is accepted but never read.
+  // time_taken_seconds is server time: since opened_at (first delivery of the paper; 0 if it was never recorded), clamped to the paper's length.
+  // The client's number is accepted for compatibility but never read.
   let tabSwitches = opts.tab_switches || 0, timeTaken = dur > 0 ? Math.min(dur, elapsedSeconds(attempt)) : elapsedSeconds(attempt);
   if (saved) {
-    // Time actually worked: the paper's length less the clock the last autosave saw; else time since start, never more than the paper allows.
+    // Time actually worked: the paper's length less the clock the last autosave saw; else time since the paper was opened, never more than the paper allows. (The autosaved clock is the client's own number: it only sets this display
+    // figure, never the score or the deadline.)
     tabSwitches = attempt.tab_switches || 0;
     const left = Number(saved.time_left_seconds), elapsed = elapsedSeconds(attempt);
     timeTaken = dur > 0 ? (saved.time_left_seconds != null && Number.isFinite(left) ? Math.min(dur, Math.max(0, Math.round(dur - left))) : Math.min(dur, elapsed)) : elapsed;
@@ -784,20 +848,22 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
 // the answers autosave stored and scored like a normal submit. Two guards, both server-side so no client can skip them:
 //   - IDLE: nothing that autosave touched in the last IDLE_ABANDON_MS is closed. The room autosaves every 15s, so a test live in another tab
 //     or on another device is never closed by someone's cold start.
-//   - With attempt_id (the one this device last opened): that attempt, if idle. Without it: only attempts autosave has touched (hasSavedProgress)
-//     that are idle. A paper that was generated but never opened (Generating says "you can leave, it will wait under Scheduled") is never closed here.
+//   - With attempt_id (the one this device last opened): that attempt, if idle and its paper was delivered (opened_at) or autosave touched it. Without
+//     it: only attempts autosave has touched (hasSavedProgress) that are idle. A paper that was generated but never delivered (Generating says "you can
+//     leave, it will wait under Scheduled"; opened_at NULL, no autosave) is never closed here.
+//   - DEADLINE: an attempt past opened_at + duration + EXAM_GRACE_SECONDS is closed with no idle wait, even if autosave never touched it. Its
+//     clock exists only because the paper was delivered, so this can never close a paper the student has not seen.
 // Always the caller's own rows (user_id from the token); someone else's id matches nothing, so it is an indistinguishable no-op.
 // Idempotent: nothing to close -> 200 { abandoned: 0 }.
 router.post('/active/abandon', auth, [body('attempt_id').optional({ nullable: true }).isUUID()], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid attempt id' });
   try {
-    // Candidates: idle (as before) OR past the exam deadline, which needs no idle wait and no autosave to count as left.
     const where = { user_id: req.user.id, status: 'in_progress' };
     if (req.body.attempt_id) where.id = req.body.attempt_id;
     const open = [];
     for (const a of await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 20 })) {
-      if (pastDeadline(a, await durationSeconds(a.generated_exam_id)) || (isIdle(a) && (req.body.attempt_id || hasSavedProgress(a)))) open.push(a);
+      if (pastDeadline(a, await durationSeconds(a.generated_exam_id)) || (isIdle(a) && (hasSavedProgress(a) || (req.body.attempt_id && a.opened_at)))) open.push(a);
       if (open.length >= 5) break;
     }
     const ids = [];
@@ -866,6 +932,7 @@ router.post('/attempts/:id/translate', auth, async (req, res) => {
     // The answer key stays hidden until the paper has been submitted, same as
     // at /start — otherwise switching to Hindi mid-exam would hand it over.
     const visible = (data) => attempt.status === 'submitted' ? data : forCandidate(data);
+    if (attempt.status === 'in_progress') await openClock(attempt);   // this hands the questions out too: delivery always starts the clock
 
     // Already done — never pay for the same paper twice
     if (questions.every(q => q.question_hi)) return res.json({ exam_data: visible(examData), cached: true });

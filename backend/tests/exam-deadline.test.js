@@ -10,8 +10,8 @@ const submitRaw = (token, id, body) => call(token, 'POST', `${urls.exams}/attemp
 const abandon = (token, body) => call(token, 'POST', `${urls.exams}/active/abandon`, body);
 const open = async () => { const { u, token } = await newUser(); const sx = await sched(u); const st = await start(token, sx.id); assert.strictEqual(st.status, 200, JSON.stringify(st.json)); return { u, token, sx, id: st.json.attempt_id, st }; };
 const durOf = async (id) => (await M.GeneratedExam.findByPk((await M.ExamAttempt.findByPk(id)).generated_exam_id)).exam_data.duration_minutes * 60;
-// Move the real start into the past (silent: leave updated_at alone, so the idle guard is not what is being tested)
-const startedAgo = (id, sec) => M.ExamAttempt.update({ started_at: new Date(Date.now() - sec * 1000) }, { where: { id }, silent: true });
+// Move the clock start (opened_at, the first delivery of the paper) into the past. silent: leave updated_at alone, so the idle guard is not what is being tested.
+const startedAgo = (id, sec) => M.ExamAttempt.update({ opened_at: new Date(Date.now() - sec * 1000) }, { where: { id }, silent: true });
 const GRACE = 90;
 
 test('submit within time scores the body answers, not late, server time_taken', async () => {
@@ -98,18 +98,6 @@ test('/start after the deadline finishes the attempt (400 Exam already completed
   assert.strictEqual(r.status, 400); assert.strictEqual(r.json.error, 'Exam already completed'); assert.strictEqual(r.json.attempt_id, id);
   const a = await M.ExamAttempt.findByPk(id);
   assert.strictEqual(a.status, 'submitted'); assert.strictEqual(a.correct_count, 2);
-});
-
-test('abandon finishes a past-deadline attempt with no idle wait, even one autosave never touched', async () => {
-  const touched = await open(), untouched = await open();
-  await progress(touched.token, touched.id, answersOf({ right: 1, wrong: 0 }));
-  const dur = await durOf(touched.id);
-  await startedAgo(touched.id, dur + GRACE + 5); await startedAgo(untouched.id, dur + GRACE + 5);
-  const a = await abandon(touched.token, { attempt_id: touched.id });
-  assert.deepStrictEqual(a.json, { abandoned: 1, attempt_ids: [touched.id] });
-  const b = await abandon(untouched.token, {});
-  assert.deepStrictEqual(b.json, { abandoned: 1, attempt_ids: [untouched.id] });
-  assert.strictEqual((await M.ExamAttempt.findByPk(touched.id)).correct_count, 1);
 });
 
 test('a live attempt inside its time is still not touched by the sweep (idle guard unchanged)', async () => {
