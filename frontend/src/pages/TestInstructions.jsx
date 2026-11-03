@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, FileText, Clock, Target, Check, TriangleAlert } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { examAPI } from '../api';
 import { openExamState, num2 } from './shared';
 import { guessRule } from '../lib/marksBreakdown';
@@ -9,13 +10,15 @@ import '../styles/screens-create.css';
 
 // Test instructions — design-system-v2 §5.
 //
-// Everything on this screen is read off the paper that /start returned. The
+// Everything on this screen is read off the paper that /start returned (or, when /start deferred the paper, its `outline`: marks per question,
+// no question text). The
 // mockup's "+4 / −1" is JEE's scheme; UPSC is +2/−0.67 and IBPS is +1/−0.25,
 // so the tiles are derived from the questions' own marks/negative fields
 // (both are in the candidate-visible allow-list in backend/routes/exams.js).
 //
-// The clock is not running yet: ExamRoom sets its deadline from Date.now() on
-// mount, not from the server's started_at, so reading this costs no exam time.
+// The exam clock is not running while this screen is open. The server starts it when the paper is delivered: Start Test calls POST
+// /exams/attempts/:id/begin and the room runs on the time_left_seconds of THAT response, so reading this costs no exam time. (A server or
+// a response without defer support delivered the paper in /start; then its own time_left_seconds, from that moment, is all there is.)
 
 const readPending = () => {
   try { return JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; }
@@ -46,28 +49,38 @@ export default function TestInstructions() {
   // (once the test has been sat and left, /start finishes it instead: no resume).
   // Kept free of synchronous setState so the mount effect can call it directly;
   // the retry button resets loading/error itself first.
-  const recover = (id) => examAPI.start(id)
+  // Already finished (sat, or left and closed by the server): go to its result, as begin does.
+  const toResult = (err) => {
+    try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ }
+    navigate(err.response.data.attempt_id ? `/results/${err.response.data.attempt_id}` : '/dashboard', { replace: true });
+  };
+  const finished = (err) => err.response?.status === 400 && /already completed/i.test(err.response?.data?.error || '');
+  const recover = (id) => examAPI.start(id, { defer: true })
     .then(res => { setStart(res.data); setError(null); })
-    .catch(err => setError(err.response?.data?.error || 'Could not reopen this test.'))
+    .catch(err => { if (finished(err)) toResult(err); else setError(err.response?.data?.error || 'Could not reopen this test.'); })
     .finally(() => setLoading(false));
 
+  // Which scheduled exam this screen is for: the push link (?exam=), else the pending marker, else the one /start named. Never lost on a retry.
+  const scheduledId = () => {
+    const fromLink = new URLSearchParams(search).get('exam');
+    return /^[0-9a-f-]{36}$/i.test(fromLink || '') ? fromLink : (readPending()?.id || start?.scheduled_exam_id || null);
+  };
   const retry = () => {
-    const pending = readPending();
-    if (!pending?.id) { navigate('/schedule', { replace: true }); return; }
+    const id = scheduledId();
+    if (!id) { navigate('/schedule', { replace: true }); return; }
     setLoading(true); setError(null);
-    recover(pending.id);
+    recover(id);
   };
 
   useEffect(() => {
     if (state?.start) return;
     // ?exam=<scheduled exam id> is how a push (exam_ready) opens a test on a cold start.
-    const fromLink = new URLSearchParams(search).get('exam');
-    const pending = /^[0-9a-f-]{36}$/i.test(fromLink || '') ? { id: fromLink } : readPending();
-    if (!pending?.id) navigate('/schedule', { replace: true });
-    else recover(pending.id);
+    const id = scheduledId();
+    if (!id) navigate('/schedule', { replace: true });
+    else recover(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const paper = start?.exam_data;
+  const paper = start?.exam_data || start?.outline;
   const sections = useMemo(() => (paper?.sections || []).map(s => ({ name: s.name, count: (s.questions || []).length })), [paper]);
   const questions = useMemo(() => (paper?.sections || []).flatMap(s => s.questions || []), [paper]);
   const totalQ = questions.length;
@@ -82,9 +95,27 @@ export default function TestInstructions() {
   const raw = state?.difficulty || readPending()?.difficulty;
   const difficulty = DIFFICULTY_LABEL[raw] || raw;
 
-  const begin = () => {
+  const [beginning, setBeginning] = useState(false);
+  const [beginError, setBeginError] = useState(null);   // a failed begin keeps the paper and Start Test: pressing it again retries
+  const begin = async () => {
+    if (beginning) return;
+    let delivered = start;
+    if (!start?.exam_data) {
+      // The paper was deferred: fetch it now. This is the moment the server starts the clock.
+      setBeginning(true); setBeginError(null);
+      try { delivered = (await examAPI.begin(start.attempt_id)).data; }
+      catch (err) {
+        setBeginning(false);
+        const msg = err.response?.data?.error;
+        if (finished(err)) { toResult(err); return; }
+        // Gone (deleted, or not this account's): retrying the same id can never work. Say so and go Home, which reloads what is really scheduled.
+        if (err.response?.status === 404) { try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ } toast.error(msg || 'This test is no longer available.'); navigate('/dashboard', { replace: true }); return; }
+        setBeginError(msg || 'Could not open the test. Check your connection and press Start Test again.');
+        return;
+      }
+    }
     try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ }
-    navigate('/exam', { replace: true, state: openExamState(start) });
+    navigate('/exam', { replace: true, state: openExamState(delivered) });
   };
 
   return (
@@ -170,8 +201,8 @@ export default function TestInstructions() {
                 <div className="ti-check"><Check size={18} strokeWidth={2.4} />Questions cannot be changed after submission</div>
                 <div className="ti-check"><Check size={18} strokeWidth={2.4} />Timer starts immediately</div>
                 <div className="ti-check"><Check size={18} strokeWidth={2.4} />Your answers are saved automatically</div>
-                {/* Olympiad bank papers carry difficulty 'Olympiad' on every question (utils/olympiad.js). */}
-                {questions.some(q => q.difficulty === 'Olympiad') && (
+                {/* Olympiad bank papers: the deferred outline says olympiad: true; a delivered paper carries difficulty 'Olympiad' on every question (utils/olympiad.js). */}
+                {(paper.olympiad || questions.some(q => q.difficulty === 'Olympiad')) && (
                   <div className="ti-check"><Check size={18} strokeWidth={2.4} />Practice paper: written by AI and checked by a second AI. You can report a mistake after the test.</div>
                 )}
               </div>
@@ -190,8 +221,14 @@ export default function TestInstructions() {
         )}
       </div>
 
+      {beginError && (
+        <div className="cs-banner bad" role="alert" style={{ margin: '0 16px 8px' }}>
+          <TriangleAlert size={18} />
+          <div className="cs-banner-body">{beginError}</div>
+        </div>
+      )}
       <footer className="cs-foot">
-        <button type="button" className="cs-btn cs-btn-primary" disabled={loading || !!error || !paper} onClick={begin}>
+        <button type="button" className="cs-btn cs-btn-primary" disabled={loading || beginning || !!error || !paper} onClick={begin}>
           Start Test
         </button>
       </footer>

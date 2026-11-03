@@ -267,6 +267,7 @@ const startServer = async () => {
     await checkTable('QuestionFlag');
     await checkTable('ScheduledExam', ['class_level', 'paper_variant']);
     await checkTable('ExamAttempt', ['class_level', 'paper_variant']);
+    await checkTable('ExamAttempt', ['opened_at'], '         Apply docs/migrations/2026-11-exam-opened-at.sql (not DB_SYNC=alter) BEFORE this code runs. Until then every exam route (start, progress, submit, results) returns 500.');
     await checkTable('GeneratedExam', ['source']);
     await checkTable('User', ['google_sub'], '         Apply docs/migrations/2026-10-google-login.sql (not DB_SYNC=alter) BEFORE this code runs. Until then EVERY authenticated route and login return 500.');
     // Admin audit log: user PATCH (role / plan / credits / verified) FAILS CLOSED without it, so those admin actions return 500.

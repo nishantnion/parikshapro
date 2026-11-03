@@ -183,7 +183,7 @@ export default function Generating() {
       }
 
       setPhase('generating');
-      const started = await examAPI.start(scheduledId.current);
+      const started = await examAPI.start(scheduledId.current, { defer: true });
       await refreshUser().catch(() => {});
       setPhase('done');
 

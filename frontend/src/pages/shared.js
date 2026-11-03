@@ -44,7 +44,7 @@ export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d
 // left is finished by the server (see lib/examSession.js). Calling this arms the room for this attempt; call it right before navigating.
 export const openExamState = (d) => {
   armExam(d.attempt_id, d.scheduled_exam_id);
-  return { attemptId: d.attempt_id, examData: d.exam_data, duration: d.duration_minutes };
+  return { attemptId: d.attempt_id, examData: d.exam_data, duration: d.duration_minutes, timeLeft: d.time_left_seconds };
 };
 
 // Score-band colour, derived from the §6.2 token set instead of each screen

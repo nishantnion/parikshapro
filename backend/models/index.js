@@ -97,6 +97,7 @@ const ExamAttempt = sequelize.define('ExamAttempt', {
   class_level: { type: DataTypes.TINYINT, allowNull: true },
   paper_variant: { type: DataTypes.STRING(30), allowNull: true },
   started_at: { type: DataTypes.DATE },
+  opened_at: { type: DataTypes.DATE, allowNull: true, defaultValue: null },   // first delivery of the paper; the exam clock. NULL = never delivered = no deadline (docs/migrations/2026-11-exam-opened-at.sql)
   submitted_at: { type: DataTypes.DATE },
   answers: { type: DataTypes.JSON },
   score: { type: DataTypes.FLOAT, defaultValue: 0 },

@@ -7,7 +7,7 @@ import { setExamScreenGuard } from '../native';
 import MathText from '../components/MathText';
 import { plainText } from '../lib/mathSplit';
 import { CONF_LEVELS, pickAnswer } from '../lib/confidence';
-import { readStore, writeStore, clearStore, isArmed } from '../lib/examSession';
+import { readStore, writeStore, clearStore, isArmed, examDeadline } from '../lib/examSession';
 
 // An exam does NOT survive a reload or a closed app: leaving a test ends it. The working copy (paper, deadline, answers) lives in memory only
 // (lib/examSession.js), so moving around the app keeps it, and the server copy (autosave below) is what the next cold start finishes and
@@ -35,8 +35,7 @@ export default function ExamRoom() {
         duration: state.duration,
         // Absolute deadline, so the clock cannot be reset by reloading and does
         // not drift while the tab is backgrounded.
-        deadline: resumed?.deadline
-          || Date.now() + ((state.duration || 60) * 60 * 1000),
+        deadline: examDeadline(Date.now(), state.duration, state.timeLeft, resumed?.deadline),   // the server's remaining time wins (it owns the clock)
         startedAt: resumed?.startedAt || Date.now(),
         answers: resumed?.answers || {},
         marked: resumed?.marked || {},
@@ -153,6 +152,7 @@ export default function ExamRoom() {
           // Autosave is best-effort for a network blip, but not for this: the server says the attempt is closed (it was submitted from another
           // window, or finished after this one went idle). Stop the clock and the autosave, say so, and show the result.
           const status = err.response?.status;
+          if (status === 400 && err.response?.data?.reason === 'time_over') { submitRef.current?.(true); return; }   // the server's deadline passed: submit now, it scores the last autosave
           if (status !== 404 && !(status === 400 && /already submitted/i.test(err.response?.data?.error || ''))) return;
           clearInterval(id); clearInterval(timerRef.current); clearStore();
           setSubmitting(true);
@@ -231,10 +231,10 @@ export default function ExamRoom() {
         frozenTimeTaken.current = Math.max(0, Math.floor((end - startTime.current) / 1000));
       }
       const timeTaken = frozenTimeTaken.current;
-      await examAPI.submit(attemptId, { answers: cur.answers, confidence: onlyAnswered(cur.confidence, cur.answers), tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
+      const sub = await examAPI.submit(attemptId, { answers: cur.answers, confidence: onlyAnswered(cur.confidence, cur.answers), tab_switches: cur.tabSwitches, time_taken_seconds: timeTaken });
       clearStore();
       setSubmitFailed(false);
-      toast.success('Exam submitted');
+      if (sub?.data?.late) toast('The time was over; your saved answers were scored.', { duration: 6000 }); else toast.success('Exam submitted');
       navigate(`/results/${attemptId}`, { replace: true });
     } catch (err) {
       const msg = err.response?.data?.error || err.message;
@@ -505,7 +505,7 @@ export default function ExamRoom() {
             </div>
             {submitFailed && (
               <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-                <strong>Couldn&apos;t submit right now.</strong> Check your connection and try again.
+                <strong>Couldn&apos;t submit right now.</strong> Check your connection and try again straight away: once the exam time is over (a short grace after the timer), only the answers already saved are scored, not the ones on this screen.
                 If you go to Home, the test stays open and the clock keeps running: tap Return to test there. If you close the app instead, the test ends and is submitted with the answers saved so far.
               </div>
             )}

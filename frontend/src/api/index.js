@@ -118,7 +118,9 @@ export const examAPI = {
   deleteScheduled: id => api.delete(`/exams/scheduled/${id}`),
   // A real-size paper is 6-23 provider calls and the server allows it up to 8 minutes (routes/exams.js GENERATION_TIMEOUT_MAX_MS), so the default
   // 120s would abort a healthy request. If it still aborts (a proxy in the middle), the retry is safe: it picks the paper up, never builds a second.
-  start: id => api.post(`/exams/${id}/start`, null, { timeout: 9 * 60 * 1000 }),
+  // defer: true -> body { defer_paper: true }: the server generates and charges as ever but returns the attempt meta and an outline, not the questions; begin() delivers the paper and starts the exam clock.
+  start: (id, opts) => api.post(`/exams/${id}/start`, opts?.defer ? { defer_paper: true } : null, { timeout: 9 * 60 * 1000 }),
+  begin: id => api.post(`/exams/attempts/${id}/begin`),
   submit: (id, d) => api.post(`/exams/attempts/${id}/submit`, d),
   // Autosave during an exam. Best-effort and deliberately quiet — a failed save
   // must never interrupt the candidate.

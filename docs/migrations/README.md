@@ -12,7 +12,7 @@ statements that were reviewed, not as whatever Sequelize decides the diff is.
 
 ## Order
 
-Apply in this order. 1-6, 9, 10, 11, 12, 13 and 14 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
+Apply in this order. 1-6, 9, 10, 11, 12, 13, 14 and 15 are additive and safe to run on a live database; none rewrite data. 7 is idempotent catalogue data (it upserts, and corrects the 11 existing rows). 8 is a one-off data cleanup that deletes rows and runs after the deploy.
 
 | # | File | What it adds | Needed by | If it is skipped |
 |---|---|---|---|---|
@@ -30,6 +30,7 @@ Apply in this order. 1-6, 9, 10, 11, 12, 13 and 14 are additive and safe to run 
 | 12 | `2026-10-free-expiry.sql` | `users.free_tests_expire_at` (nullable `DATETIME`), then a data statement that sets it to `UTC_TIMESTAMP() + 30 DAY` for every existing `plan_type = 'free'` user. Statement 1 is a no-op on re-run (`IF NOT EXISTS`); the backfill only touches rows still `NULL` | **free-test expiry** (`feat/pricing-v2`). Run statement 1 **before deploying that code** | **500 on every authenticated route, login included** (`Unknown column`: the model selects it on every user load). If only the backfill is skipped nothing breaks: a `NULL` deadline means no expiry (tests usable, tutor open), so those users just never expire until the go-live UPDATE below. Run the backfill once, right before or after the deploy |
 | 13 | `2026-10-plan-plus.sql` | `'plus'` appended to the `users.plan_type` ENUM (one `ALTER ... MODIFY COLUMN`; every existing value kept, in the same order) | **Monthly Plus** (`feat/pricing-v2`): buying it, and an admin setting `plan_type = 'plus'`. Run it **before deploying that code** | **buying Monthly Plus fails after the payment is taken** (the plan write is rejected: invalid enum value) and the admin PATCH to `plus` fails; every other plan and route is unaffected. Safe to run early and safe to re-run |
 | 14 | `2026-10-google-login.sql` | `users.google_sub` (nullable `VARCHAR(64)`) and a unique index `uq_users_google_sub`. No data change, nothing backfilled | **"Continue with Google"** (`feat/google-login`). Run it on the **test cluster first**, and on each cluster **BEFORE deploying that code** | **500 on every authenticated route, login included** (`Unknown column`: the model selects it on every user load). Statement 1 alone is enough to stop that; without the index the code works but two accounts could end up with one Google identity, so run both. Safe to run early and safe to re-run |
+| 15 | `2026-11-exam-opened-at.sql` | `exam_attempts.opened_at` (nullable `DATETIME`, default `NULL`): when the question paper was first delivered, the start of the server-owned exam clock. One `ALTER`, no data change. Existing in-progress attempts stay `NULL` = no deadline until they are next delivered or autosaved | **server-side exam deadline** (`fix/server-exam-deadline`). Run it on the **test cluster first**, and on each cluster **BEFORE deploying that code** | **500 on every exam route** (`Unknown column`: the model selects it on every attempt load). Safe to run early and safe to re-run |
 
 ## Before deploying `feat/pricing-v2`: close pending plan orders
 
