@@ -152,3 +152,9 @@ test('results mail states only the score it was given, with no promises', () => 
   assert.ok(!/guarantee|improve|rank up|selected|best/i.test(m.html + m.text));
   assert.ok(!/#(10B981|EF4444|F59E0B|047857|B91C1C|B45309)/i.test(m.html.replace(/<style>[\s\S]*?<\/style>/, '')), 'the headline number is ink, never red/green/amber');
 });
+
+test('results mail renders a negative score and percentage as given, not as 0', () => {
+  const m = T.results('Asha', 'JEE Main', -0.96, -6, null);
+  assert.ok(m.html.includes('-6%') && m.html.includes('-0.96'));
+  assert.ok(m.text.includes('-6% (score: -0.96)'));
+});

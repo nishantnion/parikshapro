@@ -673,6 +673,8 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
     const rawScore = Math.round(score * 100) / 100;
     score = Math.max(0, rawScore);
     const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
+    // The signed percentage the student is told (notification, mail, result screen). The floored one above is what is stored and ranked on.
+    const rawPercentage = attempt.max_score > 0 ? Math.round((rawScore / attempt.max_score) * 100) || 0 : 0;
 
     await attempt.update({
       answers: processedAnswers,
@@ -694,13 +696,13 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
       user_id: req.user.id,
       type: 'result_ready',
       title: `📊 ${attempt.exam_name} Results Ready`,
-      body: `You scored ${percentage}% (${score}/${attempt.max_score}). View your detailed analysis now!`,
+      body: `You scored ${rawPercentage}% (${rawScore}/${attempt.max_score}). View your detailed analysis now!`,
       metadata: { attempt_id: attempt.id },
     });
 
     // Send result email (non-blocking)
     const user = await User.findByPk(req.user.id);
-    sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, score, percentage, attempt.id) })
+    sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, rawScore, rawPercentage, attempt.id) })
       .catch(e => console.error('[Result email]', e.message));
 
     // Check badges (olympiad practice papers are never ranked, and do not earn badges either)
@@ -708,7 +710,7 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
 
     res.json({
       attempt_id: attempt.id,
-      score, raw_score: rawScore, max_score: attempt.max_score, percentage,
+      score, raw_score: rawScore, max_score: attempt.max_score, percentage, raw_percentage: rawPercentage,
       correct, wrong, skipped,
       total_questions: attempt.total_questions,
     });
