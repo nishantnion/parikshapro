@@ -84,6 +84,12 @@ const savedProgress = (attempt) => {
 // language: 'hi'. A field added to the generator later would leak the same way.
 const CANDIDATE_FIELDS = ['id', 'type', 'question', 'question_hi', 'options', 'options_hi', 'topic', 'difficulty', 'marks', 'negative'];
 
+// What the instructions screen needs before the paper is delivered: title, totals, section names and each question's marks. No question text, options or topic.
+const outlineOf = (examData) => ({
+  exam_title: examData.exam_title, total_marks: examData.total_marks, duration_minutes: examData.duration_minutes,
+  sections: (examData.sections || []).map(sec => ({ name: sec.name, questions: (sec.questions || []).map(q => ({ marks: q.marks, negative: q.negative })) })),
+});
+
 const forCandidate = (examData) => ({
   ...examData,
   sections: (examData.sections || []).map(section => ({
@@ -542,7 +548,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     // defer_paper (new clients, the generating call): attempt meta only. No questions leave the server and the clock does not start;
     // POST /attempts/:id/begin delivers the paper when the student presses Start Test. Without the flag (old clients) this IS the delivery.
     if (req.body && req.body.defer_paper === true) {
-      return res.json({ attempt_id: attempt.id, scheduled_exam_id: scheduled.id, deferred: true, started_at: attempt.started_at, duration_minutes: generated.exam_data.duration_minutes, time_left_seconds: dur > 0 ? timeLeftSeconds(attempt, dur) : null });   // full duration while the clock has not started; not authoritative, begin returns the real one
+      return res.json({ attempt_id: attempt.id, scheduled_exam_id: scheduled.id, deferred: true, outline: outlineOf(generated.exam_data), started_at: attempt.started_at, duration_minutes: generated.exam_data.duration_minutes, time_left_seconds: dur > 0 ? timeLeftSeconds(attempt, dur) : null });   // full duration while the clock has not started; not authoritative, begin returns the real one
     }
     await openClock(attempt);
     res.json({

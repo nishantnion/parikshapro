@@ -51,6 +51,8 @@ test('defer_paper /start: attempt meta only, no questions, no clock; the credit 
   const { u, id, st } = await newClient();
   assert.ok(!('exam_data' in st.json)); assert.strictEqual(st.json.deferred, true); assert.ok(st.json.duration_minutes > 0);
   assert.ok(!JSON.stringify(st.json).includes('"question"'));
+  assert.ok(st.json.outline.sections.length && st.json.outline.sections[0].questions.every(q => Object.keys(q).every(k => ['marks', 'negative'].includes(k))), 'outline: marks only');
+  assert.ok(!JSON.stringify(st.json).includes('"options"') && !JSON.stringify(st.json).includes('"correct"'));
   assert.strictEqual(await openedAt(id), null);
   assert.strictEqual((await M.User.findByPk(u.id)).tests_remaining, 4);
 });

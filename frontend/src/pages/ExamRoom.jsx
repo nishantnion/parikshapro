@@ -505,7 +505,7 @@ export default function ExamRoom() {
             </div>
             {submitFailed && (
               <div role="alert" style={{ marginBottom: 14, padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5, background: 'var(--blue-soft)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-                <strong>Couldn&apos;t submit right now.</strong> Check your connection and try again.
+                <strong>Couldn&apos;t submit right now.</strong> Check your connection and try again straight away: once the exam time is over (a short grace after the timer), only the answers already saved are scored, not the ones on this screen.
                 If you go to Home, the test stays open and the clock keeps running: tap Return to test there. If you close the app instead, the test ends and is submitted with the answers saved so far.
               </div>
             )}

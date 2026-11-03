@@ -9,13 +9,15 @@ import '../styles/screens-create.css';
 
 // Test instructions — design-system-v2 §5.
 //
-// Everything on this screen is read off the paper that /start returned. The
+// Everything on this screen is read off the paper that /start returned (or, when /start deferred the paper, its `outline`: marks per question,
+// no question text). The
 // mockup's "+4 / −1" is JEE's scheme; UPSC is +2/−0.67 and IBPS is +1/−0.25,
 // so the tiles are derived from the questions' own marks/negative fields
 // (both are in the candidate-visible allow-list in backend/routes/exams.js).
 //
-// The clock is not running yet: ExamRoom sets its deadline from Date.now() on
-// mount, not from the server's started_at, so reading this costs no exam time.
+// The exam clock is not running while this screen is open. The server starts it when the paper is delivered: Start Test calls POST
+// /exams/attempts/:id/begin and the room runs on the time_left_seconds of THAT response, so reading this costs no exam time. (A server or
+// a response without defer support delivered the paper in /start; then its own time_left_seconds, from that moment, is all there is.)
 
 const readPending = () => {
   try { return JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; }
@@ -46,7 +48,7 @@ export default function TestInstructions() {
   // (once the test has been sat and left, /start finishes it instead: no resume).
   // Kept free of synchronous setState so the mount effect can call it directly;
   // the retry button resets loading/error itself first.
-  const recover = (id) => examAPI.start(id)
+  const recover = (id) => examAPI.start(id, { defer: true })
     .then(res => { setStart(res.data); setError(null); })
     .catch(err => setError(err.response?.data?.error || 'Could not reopen this test.'))
     .finally(() => setLoading(false));
@@ -67,7 +69,7 @@ export default function TestInstructions() {
     else recover(pending.id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const paper = start?.exam_data;
+  const paper = start?.exam_data || start?.outline;
   const sections = useMemo(() => (paper?.sections || []).map(s => ({ name: s.name, count: (s.questions || []).length })), [paper]);
   const questions = useMemo(() => (paper?.sections || []).flatMap(s => s.questions || []), [paper]);
   const totalQ = questions.length;
@@ -82,9 +84,24 @@ export default function TestInstructions() {
   const raw = state?.difficulty || readPending()?.difficulty;
   const difficulty = DIFFICULTY_LABEL[raw] || raw;
 
-  const begin = () => {
+  const [beginning, setBeginning] = useState(false);
+  const begin = async () => {
+    if (beginning) return;
+    let delivered = start;
+    if (!start?.exam_data) {
+      // The paper was deferred: fetch it now. This is the moment the server starts the clock.
+      setBeginning(true);
+      try { delivered = (await examAPI.begin(start.attempt_id)).data; }
+      catch (err) {
+        setBeginning(false);
+        const msg = err.response?.data?.error;
+        if (err.response?.status === 400 && /already completed/i.test(msg || '')) { try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ } navigate(err.response.data.attempt_id ? `/results/${err.response.data.attempt_id}` : '/dashboard', { replace: true }); return; }
+        setError(msg || 'Could not open the test. Check your connection and press Start Test again.');
+        return;
+      }
+    }
     try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ }
-    navigate('/exam', { replace: true, state: openExamState(start) });
+    navigate('/exam', { replace: true, state: openExamState(delivered) });
   };
 
   return (
@@ -191,7 +208,7 @@ export default function TestInstructions() {
       </div>
 
       <footer className="cs-foot">
-        <button type="button" className="cs-btn cs-btn-primary" disabled={loading || !!error || !paper} onClick={begin}>
+        <button type="button" className="cs-btn cs-btn-primary" disabled={loading || beginning || !!error || !paper} onClick={begin}>
           Start Test
         </button>
       </footer>
