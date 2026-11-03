@@ -14,6 +14,7 @@ const { reserve, release, nextReset } = require('../utils/quota');
 const { startLimiter } = require('../middleware/limiters');
 const { paidActive, freeTestsExpired, paymentsLive } = require('./payments');
 const { packExpired, packLive } = require('../utils/packTests');
+const { rawScoreOf, attachRaw } = require('../utils/rawScore');
 
 // Paper size: one size for everyone. PAPER_QUESTIONS_CAP caps every non-olympiad paper at that many questions; UNSET (or empty, or not a number) means
 // 15, the test-paper size, because a real-size paper costs several times as much (see DEPLOYMENT.md): real size has to be asked for with an explicit
@@ -70,15 +71,6 @@ const savedProgress = (attempt) => {
   if (!raw || Array.isArray(raw) || typeof raw !== 'object') return { answers: {}, marked: {}, confidence: {}, time_left_seconds: null };
   const { __marked, __time_left, __conf, ...answers } = raw;
   return { answers, marked: __marked || {}, confidence: __conf || {}, time_left_seconds: __time_left ?? null };
-};
-
-// Marks before the floor at 0. score / percentage are stored floored (rankings, badges and the dashboard average read them), so a
-// paper that came to -5 shows 0. This is what it really came to, recomputed from the stored paper so attempts submitted before
-// raw_score existed have it too. The scored rows are in paper order; null if they do not line up with the paper.
-const rawScoreOf = (examData, scored) => {
-  const qs = (examData?.sections || []).flatMap(s => s.questions || []);
-  if (!Array.isArray(scored) || scored.length !== qs.length) return null;
-  return Math.round(qs.reduce((t, q, i) => t + (scored[i]?.isCorrect ? q.marks : scored[i]?.answered ? (q.negative || 0) : 0), 0) * 100) / 100;
 };
 
 // The paper as the candidate is allowed to see it. The stored exam_data carries
@@ -499,8 +491,8 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
     // No resume. An attempt that autosave has touched belongs to a session that was left: it is finished with the answers saved so far
     // (the app does the same on its next cold start, POST /active/abandon). One touched in the last minute may be live on another
     // device, so it is not closed from under that student. An attempt autosave never touched is this same request retried (double tap).
-    if (attempt && attempt.answers && typeof attempt.answers === 'object' && !Array.isArray(attempt.answers)) {
-      if (!isIdle(attempt)) return res.status(409).json({ error: 'This test was just open. Give it a minute, then try again.', reason: 'attempt_open' });
+    if (attempt && hasSavedProgress(attempt)) {
+      if (!isIdle(attempt)) return res.status(409).json({ error: 'This test is open in another window or was just left. Open it there, or wait a minute and it will be submitted with your saved answers.', reason: 'attempt_open' });
       await finishAttempt(attempt, { saved: true });
       return res.status(400).json({ error: 'Exam already completed' });
     }
@@ -612,10 +604,13 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
 
     // While in progress this column holds the raw answer map; submit replaces it
     // with the scored array.
-    attempt.set('answers', { ...clean, __marked: cleanMarked, ...(Object.keys(conf).length ? { __conf: conf } : {}), __time_left: time_left_seconds });
-    attempt.changed('answers', true);
-    if (Number.isInteger(tab_switches)) attempt.tab_switches = Math.max(0, tab_switches);
-    await attempt.save();
+    // Conditional write: an autosave that lands after the attempt was closed (a submit or an abandon won) must not overwrite the scored rows.
+    // A static update also stamps updated_at on every call, which is what the idle guards read.
+    const [saved] = await ExamAttempt.update({
+      answers: { ...clean, __marked: cleanMarked, ...(Object.keys(conf).length ? { __conf: conf } : {}), __time_left: time_left_seconds },
+      ...(Number.isInteger(tab_switches) ? { tab_switches: Math.max(0, tab_switches) } : {}),
+    }, { where: { id: attempt.id, user_id: req.user.id, status: 'in_progress' } });
+    if (!saved) return res.status(400).json({ error: 'Already submitted' });
 
     res.json({ saved: true });
   } catch (err) {
@@ -630,6 +625,8 @@ router.patch('/attempts/:id/progress', auth, async (req, res) => {
 // The close is a conditional UPDATE on status 'in_progress': when a real submit and an abandon (or two submits) race, exactly one wins,
 // and only the winner notifies, mails and awards badges.
 const IDLE_ABANDON_MS = 60 * 1000;
+// Autosave has touched it: the student was in the room. A paper never opened (answers still NULL) is NOT a left test.
+const hasSavedProgress = (attempt) => !!attempt.answers && typeof attempt.answers === 'object' && !Array.isArray(attempt.answers);
 const isIdle = (attempt) => Date.now() - new Date(attempt.updated_at).getTime() >= IDLE_ABANDON_MS;
 const finishAttempt = async (attempt, opts) => {
   const generated = await GeneratedExam.findByPk(attempt.generated_exam_id);
@@ -752,19 +749,21 @@ router.post('/attempts/:id/submit', auth, async (req, res) => {
 });
 
 // ── LEAVING A TEST ENDS IT ────────────────────────────────────────────────────
-// There is no resume. The app calls this on its next cold start (before any screen renders): the caller's own open attempt is finished with
-// the answers autosave stored and scored like a normal submit. With attempt_id (the one this device last opened) that attempt is closed
-// now; without it, only attempts untouched for IDLE_ABANDON_MS, so opening the site on a second device cannot close a test being sat on
-// the first. Always the caller's own rows (user_id from the token); someone else's id matches nothing, so it is an indistinguishable no-op.
-// Idempotent: nothing open -> 200 { abandoned: 0 }.
+// There is no resume. The app calls this on its next cold start (before any screen renders): the caller's own left test is finished with
+// the answers autosave stored and scored like a normal submit. Two guards, both server-side so no client can skip them:
+//   - IDLE: nothing that autosave touched in the last IDLE_ABANDON_MS is closed. The room autosaves every 15s, so a test live in another tab
+//     or on another device is never closed by someone's cold start.
+//   - With attempt_id (the one this device last opened): that attempt, if idle. Without it: only attempts autosave has touched (hasSavedProgress)
+//     that are idle. A paper that was generated but never opened (Generating says "you can leave, it will wait under Scheduled") is never closed here.
+// Always the caller's own rows (user_id from the token); someone else's id matches nothing, so it is an indistinguishable no-op.
+// Idempotent: nothing to close -> 200 { abandoned: 0 }.
 router.post('/active/abandon', auth, [body('attempt_id').optional({ nullable: true }).isUUID()], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ error: 'Invalid attempt id' });
   try {
-    const where = { user_id: req.user.id, status: 'in_progress' };
+    const where = { user_id: req.user.id, status: 'in_progress', updated_at: { [Op.lt]: new Date(Date.now() - IDLE_ABANDON_MS) } };
     if (req.body.attempt_id) where.id = req.body.attempt_id;
-    else where.updated_at = { [Op.lt]: new Date(Date.now() - IDLE_ABANDON_MS) };
-    const open = await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 5 });
+    const open = (await ExamAttempt.findAll({ where, order: [['created_at', 'ASC']], limit: 20 })).filter(a => req.body.attempt_id || hasSavedProgress(a)).slice(0, 5);
     const ids = [];
     for (const attempt of open) if (await finishAttempt(attempt, { saved: true })) ids.push(attempt.id);
     res.json({ abandoned: ids.length, attempt_ids: ids });
@@ -913,7 +912,8 @@ router.get('/attempts', auth, async (req, res) => {
       limit: parseInt(limit), offset: (page - 1) * parseInt(limit),
       attributes: { exclude: ['answers', 'ai_analysis'] },
     });
-    res.json({ attempts: attempts.rows, total: attempts.count, page: parseInt(page) });
+    // raw_score / raw_percentage: the signed marks (the stored score / percentage are floored at 0 for rankings); null if unreadable, then use the stored ones.
+    res.json({ attempts: await attachRaw(attempts.rows.map(r => r.toJSON())), total: attempts.count, page: parseInt(page) });
   } catch (err) {
     (console.error('[exams]', err), res.status(500).json({ error: 'Something went wrong' }));
   }

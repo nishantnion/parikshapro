@@ -18,6 +18,7 @@ test('autosave stores the tags, and a left test (abandon) scores with them on th
   assert.strictEqual(r.status, 200);
   const stored = await rowsOf(id);
   assert.deepStrictEqual(stored.__conf, { '0-0': 'p', '0-1': 'h', '0-3': 'g' });
+  await M.sequelize.query('UPDATE exam_attempts SET updated_at = :t WHERE id = :id', { replacements: { t: new Date(Date.now() - 300000).toISOString().replace('T', ' ').replace('Z', ' +00:00'), id } });
   const ab = await call(token, 'POST', `${urls.exams}/active/abandon`, { attempt_id: id });
   assert.strictEqual(ab.json.abandoned, 1);
   const rows = await rowsOf(id);
