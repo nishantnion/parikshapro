@@ -138,11 +138,8 @@ router.post('/register', [
       await user.save();
     }
 
-    // Send welcome + OTP email in the background — a slow/unreachable SMTP
-    // server must not fail signup or delete the account. resend-otp covers it.
-    // Not to a returning address: the template says free mock tests were added.
-    if (!returning) sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
-
+    // Only the verification code goes out now. The welcome mail waits until the address is verified (/verify-email), so a
+    // student who has not verified is not told twice that their account is ready.
     // The code is the one mail the student is waiting on, so wait for it — briefly — and
     // tell the client whether it went. Without that the verify screen says "we sent a code"
     // whether or not one was ever sent. A slow SMTP server still must not fail signup, so
@@ -193,7 +190,12 @@ router.post('/verify-email', [
     if (!user.otp || user.otp !== otp) return res.status(400).json({ error: 'Invalid OTP' });
     if (new Date() > user.otp_expires) return res.status(400).json({ error: 'OTP expired' });
 
-    await user.update({ is_verified: true, otp: null, otp_expires: null });
+    // The state transition false -> true is CLAIMED with a conditional UPDATE (like completeReferral): of two verifications racing, one changes
+    // the row, the other is told it is already verified. Only the winner sends the welcome mail, so it goes out once per account.
+    const [won] = await User.update({ is_verified: true, otp: null, otp_expires: null }, { where: { id: user.id, is_verified: false, otp } });
+    if (won !== 1) return res.json({ message: 'Email already verified', is_verified: true });
+    // Not to a returning address (deleted an account before): the template says free mock tests were added.
+    if (!(await deletedBefore(user.email).catch(() => true))) sendMail({ to: user.email, ...emailTemplates.welcome(user.name, user.referral_code) }).catch(e => console.error('[auth] welcome email failed:', e.message));
 
     // Complete referral bonus
     const paid = await completeReferral(user);
