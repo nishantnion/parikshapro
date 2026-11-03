@@ -124,27 +124,6 @@
 .hm-chip svg { color: var(--ink-3); }
 .hm-cheer { font-size: var(--f-sub); color: var(--ink-2); }
 
-/* Continue Test: the one dark card on a light screen. */
-.hm-resume {
-  display: block; width: 100%; text-align: left;
-  background: var(--dark); color: var(--dark-ink);
-  border: 0; border-radius: var(--rad-lg); box-shadow: var(--lift-2);
-  padding: var(--s4); cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.hm-resume:active { background: var(--dark-2); transform: scale(.99); }
-.hm-resume-title { font-size: var(--f-h2); font-weight: var(--w-bold); color: var(--dark-ink); }
-.hm-resume-line { font-size: var(--f-sub); color: var(--dark-ink-2); margin-top: var(--s1); overflow-wrap: anywhere; }
-.hm-resume-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); }
-.hm-resume-meta { font-size: var(--f-sub); color: var(--dark-ink); min-width: 0; }
-.hm-resume-cta {
-  flex: none; display: inline-flex; align-items: center; gap: var(--s1);
-  min-height: var(--tap); padding: 0 var(--s4);
-  background: var(--blue); color: var(--blue-ink);
-  border-radius: var(--rad-full); font-size: var(--f-body); font-weight: var(--w-semi);
-}
-.hm-resume:active .hm-resume-cta { background: var(--blue-press); }
-
 /* Your preparation */
 .hm-prep-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); }
 .hm-stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); margin-top: var(--s3); }
@@ -246,7 +225,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-sk, .ui-spin { animation: none; }
-  .ui-btn:active, .ui-btn-outline:active, .hm-resume:active, .tt-create:active { transform: none; }
+  .ui-btn:active, .ui-btn-outline:active, .tt-create:active { transform: none; }
 }
 
 /* "Start here" — the new-account state. Four live entry points, not a drawing

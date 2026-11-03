@@ -11,6 +11,8 @@ import { canGenerate, PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE, MIN_RANK_COHORT }
 import { freeExpiry, formatStamp, packExpired, paidActive, testsLeft as effectiveTests } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
 import { scheduleInfo } from '../lib/scheduleInfo';
+import { shownPct } from '../lib/resultScore';
+import { liveTest } from '../lib/examSession';
 import { excludeParam, dueKeys } from '../lib/mistakes';
 import MathText from '../components/MathText';
 import '../styles/screens-home.css';
@@ -79,7 +81,7 @@ function perExam(attempts) {
   }
   return [...rows.values()].map(r => ({
     ...r,
-    delta: r.prev ? pct(r.latest.percentage) - pct(r.prev.percentage) : null,
+    delta: r.prev ? shownPct(r.latest) - shownPct(r.prev) : null,
   }));
 }
 
@@ -252,7 +254,7 @@ function LastTestCard({ attempt, delta, wrong, other, onOpen, onNotes }) {
             <div className="hm-last-when">{relative(attempt.submitted_at)}</div>
           </div>
           <div className="hm-last-score">
-            <div className="hm-last-pct">{pct(attempt.percentage)}%</div>
+            <div className="hm-last-pct">{shownPct(attempt)}%</div>
             <Delta value={delta} />
           </div>
         </div>
@@ -377,7 +379,7 @@ export default function Dashboard() {
     // A phone backgrounds the app constantly; refetching on resume keeps Home current after coming back from another app.
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
-      load();
+      load(); setNow(Date.now());
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -529,6 +531,8 @@ export default function Dashboard() {
                 {pending.slice(0, 3).map((s, i) => {
                   // Date and time in IST from scheduled_at, and the state from its status: upcoming / ready / preparing (the spinner).
                   const info = scheduleInfo(s, now, starting === s.id);
+                  // A test this window is sitting (the room is still in memory): go back into it. A new /start would be refused, and would not be the same test.
+                  const live = s.status === 'active' ? liveTest() : null;
                   return (
                     <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
                       <div className="hm-row-main">
@@ -536,9 +540,13 @@ export default function Dashboard() {
                         <div className="hm-row-sub">{[info.when, difficultyText(s)].filter(Boolean).join(' · ')}</div>
                         {info.hint && <div className="hm-row-sub" role={info.state === 'preparing' ? 'status' : undefined}>{info.hint}</div>}
                       </div>
-                      <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
-                        {info.state === 'preparing' ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing your paper" /> : 'Start'}
-                      </button>
+                      {live ? (
+                        <button type="button" className="ui-btn-outline" onClick={() => navigate('/exam', { state: live })}>Return to test</button>
+                      ) : (
+                        <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
+                          {info.state === 'preparing' ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing your paper" /> : 'Start'}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -587,7 +595,7 @@ export default function Dashboard() {
                           <span className="hm-row-title">{examLabel(r.id)}</span>
                           <span className="hm-row-sub">{relative(r.latest.submitted_at)}</span>
                         </span>
-                        <span className="hm-row-pct">{pct(r.latest.percentage)}%</span>
+                        <span className="hm-row-pct">{shownPct(r.latest)}%</span>
                         <Delta value={r.delta} />
                       </button>
                     </li>

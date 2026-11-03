@@ -60,7 +60,7 @@ export default function TestInstructions() {
 
   useEffect(() => {
     if (state?.start) return;
-    // ?exam=<scheduled exam id> is how a push (exam_ready / test_unfinished) opens a test on a cold start.
+    // ?exam=<scheduled exam id> is how a push (exam_ready) opens a test on a cold start.
     const fromLink = new URLSearchParams(search).get('exam');
     const pending = /^[0-9a-f-]{36}$/i.test(fromLink || '') ? { id: fromLink } : readPending();
     if (!pending?.id) navigate('/schedule', { replace: true });

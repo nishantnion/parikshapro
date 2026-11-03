@@ -42,9 +42,9 @@ export function notificationDestination(type, metadata = {}) {
     case 'exam_ready':
     case 'test_unfinished': {
       // Both open the test itself: TestInstructions calls POST /exams/:id/start
-      // with this id, which hands back the generated paper (exam_ready) or the
-      // saved in-progress attempt with its answers (test_unfinished). Shape-
-      // checked for the same open-redirect reason as result_ready above.
+      // with this id, which hands back the generated paper. test_unfinished is no
+      // longer sent (a left test is finished, not resumed); old rows still route here.
+      // Shape-checked for the same open-redirect reason as result_ready above.
       const id = String(metadata.scheduled_exam_id || '');
       return /^[0-9a-f-]{36}$/i.test(id) ? `/test-instructions?exam=${id}` : '/dashboard';
     }
