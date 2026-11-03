@@ -10,6 +10,7 @@ import { useCatalogue } from '../lib/catalogue';
 import { canGenerate, PAYMENTS_LIVE, CAN_BUY, BILLING_VISIBLE, MIN_RANK_COHORT } from '../config';
 import { freeExpiry, formatStamp, packExpired, paidActive, testsLeft as effectiveTests } from '../legal/facts';
 import { roadmapSummary } from '../lib/roadmapModel';
+import { scheduleInfo } from '../lib/scheduleInfo';
 import { excludeParam, dueKeys } from '../lib/mistakes';
 import MathText from '../components/MathText';
 import '../styles/screens-home.css';
@@ -353,6 +354,7 @@ export default function Dashboard() {
   const [toFix, setToFix] = useState(0);   // wrong answers not yet fixed on this device; the card shows only when > 0
   const [dueN, setDueN] = useState(0);     // revisions due today (1-3-7-21) that the server still returns as mistakes; the card shows only when > 0
   const [starting, setStarting] = useState(null);
+  const [now, setNow] = useState(() => Date.now());   // ticks each minute so "Starts in 2h" stays true
   const ranks = useRankSummary();
 
   const load = useCallback(() => {
@@ -387,6 +389,11 @@ export default function Dashboard() {
     if (online && !wasOnline.current) load();
     wasOnline.current = online;
   }, [online, load]);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(t);
+  }, []);
 
   const startScheduled = async (id) => {
     if (starting) return;
@@ -519,19 +526,22 @@ export default function Dashboard() {
             {pending.length > 0 && (
               <section className="ui-card" aria-label="Scheduled tests">
                 <div className="ui-card-title">Scheduled</div>
-                {pending.slice(0, 3).map((s, i) => (
-                  <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
-                    <div className="hm-row-main">
-                      <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
-                      <div className="hm-row-sub">
-                        {relative(s.scheduled_at) + ' · ' + difficultyText(s)}
+                {pending.slice(0, 3).map((s, i) => {
+                  // Date and time in IST from scheduled_at, and the state from its status: upcoming / ready / preparing (the spinner).
+                  const info = scheduleInfo(s, now, starting === s.id);
+                  return (
+                    <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
+                      <div className="hm-row-main">
+                        <div className="hm-row-title">{examLabel(s.exam_category_id)}</div>
+                        <div className="hm-row-sub">{[info.when, difficultyText(s)].filter(Boolean).join(' · ')}</div>
+                        {info.hint && <div className="hm-row-sub" role={info.state === 'preparing' ? 'status' : undefined}>{info.hint}</div>}
                       </div>
+                      <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
+                        {info.state === 'preparing' ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing your paper" /> : 'Start'}
+                      </button>
                     </div>
-                    <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
-                      {starting === s.id ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing" /> : 'Start'}
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </section>
             )}
 
