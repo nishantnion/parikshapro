@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { armExam, isArmed, readStore, writeStore, clearStore, abandonLeftTest, liveTest } from '../examSession.js';
+import { armExam, isArmed, readStore, writeStore, clearStore, abandonLeftTest, liveTest, examDeadline } from '../examSession.js';
 
 const mk = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), _m: m }; };
 const ID = '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f';
@@ -66,4 +66,20 @@ test('a failure or a slow network keeps the marker (retried next start) and neve
   assert.equal(localStorage.getItem('pp_exam_open'), ID);
   assert.equal(await abandonLeftTest({ abandon: () => new Promise(() => {}) }, 20), false);
   assert.equal(localStorage.getItem('pp_exam_open'), ID);
+});
+
+test('examDeadline: the server remaining time wins, an old response falls back to the full duration', () => {
+  assert.equal(examDeadline(1000, 60, 600), 1000 + 600 * 1000, 'a second /start returns 600s left, not 60 min');
+  assert.equal(examDeadline(1000, 60, 0), 1000, 'zero left is a deadline of now');
+  assert.equal(examDeadline(1000, 60, undefined), 1000 + 3600 * 1000, 'old API response');
+  assert.equal(examDeadline(1000, 60, null), 1000 + 3600 * 1000);
+  assert.equal(examDeadline(1000, 60, -5), 1000 + 3600 * 1000, 'nonsense is not trusted');
+  assert.equal(examDeadline(1000, 60, 'abc'), 1000 + 3600 * 1000);
+  assert.equal(examDeadline(1000, undefined, undefined), 1000 + 3600 * 1000, 'no duration either: 60 min');
+});
+
+test('examDeadline: a deadline kept in memory is never extended, only shortened', () => {
+  assert.equal(examDeadline(1000, 60, 600, 500000), 500000, 'kept is earlier than 601000');
+  assert.equal(examDeadline(1000, 60, 600, 9e9), 601000, 'kept is later, the server figure wins');
+  assert.equal(examDeadline(1000, 60, undefined, 500000), 500000);
 });
