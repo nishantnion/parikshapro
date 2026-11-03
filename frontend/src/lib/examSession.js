@@ -12,15 +12,20 @@ export const writeStore = (v) => { mem = v; };
 // The exam is over for this device (submitted, or gone): forget it.
 export const clearStore = () => { mem = null; ls.del(); };
 // Called when /start has just handed the paper to the room. Only an armed attempt may open the room: router state survives a reload, memory does not.
-export const armExam = (attemptId) => { mem = { attemptId }; if (UUID.test(String(attemptId))) ls.set(attemptId); };
+export const armExam = (attemptId) => { if (mem?.attemptId !== attemptId) mem = { attemptId }; if (UUID.test(String(attemptId))) ls.set(attemptId); };
 export const isArmed = (attemptId) => !!attemptId && mem?.attemptId === attemptId;
+// The test this window is sitting right now (the room has run), for Home's "Return to test". null after a reload, a submit or a clear.
+export const liveTest = () => (mem?.attemptId && mem.examData ? { attemptId: mem.attemptId, examData: mem.examData, duration: mem.duration } : null);
 
 // Cold start. Waits at most `wait` ms so a slow or offline network never holds the app on its splash; a failure is silent (the server
 // also finishes a left test on the next /start, and the next cold start asks again because the marker is only cleared on success).
+// The server closes only an attempt that autosave has not touched for a minute, so this is safe to send from a second tab or device
+// while the test is live elsewhere (the marker is in localStorage because a killed app must still find it; sessionStorage would not survive that).
 export const abandonLeftTest = async (api, wait = 5000) => {
   try { localStorage.removeItem('pp_active_exam'); } catch { /* private mode */ }   // the old resumable copy
   const id = ls.get();
   const body = UUID.test(String(id)) ? { attempt_id: id } : {};
-  const call = api.abandon(body).then(() => { ls.del(); return true; }, () => false);
-  return Promise.race([call, new Promise(r => setTimeout(() => r(false), wait))]);
+  let timer;
+  const call = api.abandon(body).then((r) => { if (r?.data?.abandoned) ls.del(); return true; }   // 0 = still live elsewhere (or already closed): keep the marker, a stale id is a harmless no-op, () => false);
+  return Promise.race([call, new Promise(r => { timer = setTimeout(() => r(false), wait); })]).finally(() => clearTimeout(timer));
 };

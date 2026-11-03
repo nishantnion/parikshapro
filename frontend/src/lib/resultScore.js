@@ -7,6 +7,9 @@ const asNum = (v) => (v !== null && v !== undefined && v !== '' && Number.isFini
 // "-0.96", "12", "0": at most two decimals, never "-0", never NaN. null / undefined / junk -> "0".
 export const fmtMarks = (n) => { const v = r2(asNum(n)); return String(v === 0 ? 0 : v); };
 
+// The percentage a list row (Home, My Tests) shows: the signed raw_percentage the server computed, else the stored (floored) one, else 0.
+export const shownPct = (row) => (row && fin(row.raw_percentage) ? Math.round(row.raw_percentage) : Math.round(asNum(row && row.percentage))) || 0;
+
 // { marks, pct, negative } for one attempt. pct is the signed whole-number percentage of max_score; 0 if max_score is not a positive number.
 export const resultFigures = (attempt) => {
   const a = attempt || {};

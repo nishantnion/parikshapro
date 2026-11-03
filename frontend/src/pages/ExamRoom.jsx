@@ -141,18 +141,29 @@ export default function ExamRoom() {
   // before it may be killed.
   useEffect(() => {
     if (!attemptId) return undefined;
+    let id;
     const save = () => {
       const { answers: a, marked: m, confidence: c, tabSwitches: t, timeLeft: tl, submitting: s } = latest.current;
       if (s) return;
       examAPI.progress(attemptId, { answers: a, marked: m, confidence: onlyAnswered(c, a), time_left_seconds: tl, tab_switches: t })
-        .catch(() => { /* autosave is best-effort; localStorage already has it */ });
+        .catch((err) => {
+          // Autosave is best-effort for a network blip, but not for this: the server says the attempt is closed (it was submitted from another
+          // window, or finished after this one went idle). Stop the clock and the autosave, say so, and show the result.
+          const status = err.response?.status;
+          if (status !== 404 && !(status === 400 && /already submitted/i.test(err.response?.data?.error || ''))) return;
+          clearInterval(id); clearInterval(timerRef.current); clearStore();
+          setSubmitting(true);
+          if (status === 404) { toast.error('This attempt is no longer available.'); navigate('/dashboard', { replace: true }); return; }
+          toast.error('This test was already submitted, so it has ended here. Showing your result.', { duration: 6000 });
+          navigate(`/results/${attemptId}`, { replace: true });
+        });
     };
-    const id = setInterval(save, 15000);
+    id = setInterval(save, 15000);
     const onHide = () => { if (document.hidden) save(); };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', save);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', save); };
-  }, [attemptId]);
+  }, [attemptId, navigate]);
 
   // Block screenshots and screen recording for as long as this screen is open,
   // and release it on the way out so results stay shareable.
@@ -171,6 +182,20 @@ export default function ExamRoom() {
     window.addEventListener('android-back-during-exam', onBack);
     return () => window.removeEventListener('android-back-during-exam', onBack);
   }, []);
+
+  // Browser back / a back swipe on mobile web would leave the room with no warning and end the test. There is a dummy history entry on top of the
+  // real one: Back pops it, the room stays mounted, and the same submit confirmation the Android back button opens is shown.
+  useEffect(() => {
+    if (!attemptId) return undefined;
+    window.history.pushState(window.history.state, '');
+    const onPop = () => {
+      window.history.pushState(window.history.state, '');
+      if (latest.current.paletteOpen) { setPaletteOpen(false); return; }
+      if (!latest.current.submitting) setShowSubmitModal(true);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [attemptId]);
 
   // Warn before a refresh or a tab close, so it takes a deliberate confirmation.
   useEffect(() => {
@@ -230,7 +255,7 @@ export default function ExamRoom() {
         <div style={{ fontSize: 48 }}>❌</div>
         <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20 }}>NO EXAM OPEN</div>
         <div className="text-muted" style={{ maxWidth: 360 }}>
-          A test cannot be reopened once you leave it. If you left one, it was submitted with the answers saved so far: see it under My Tests. Start a new one from your dashboard.
+          A test cannot be reopened once you leave it. If you left one, it will be submitted with the answers saved so far: its result appears under My Tests. Start a new one from your dashboard.
         </div>
         <button className="btn btn-primary" onClick={() => navigate('/dashboard')}>Go to Dashboard</button>
       </div>

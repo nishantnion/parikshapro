@@ -62,9 +62,9 @@ api.interceptors.response.use(
         // Only the auth keys — localStorage.clear() also threw away the theme
         localStorage.removeItem('pp_access_token');
         localStorage.removeItem('pp_refresh_token');
-        // As logout() does, a paper in progress must not go to the next person on this device — but only when the server
-        // really rejected the session (401). A network error, timeout, 5xx or refresh-rotation race must not wipe a student's local answers mid-exam.
-        if (e?.response?.status === 401) localStorage.removeItem('pp_active_exam');
+        // As logout() does, the open-attempt marker must not go to the next person on this device — but only when the server
+        // really rejected the session (401); a network error, timeout or 5xx keeps it so the next cold start can still finish the test.
+        if (e?.response?.status === 401) { localStorage.removeItem('pp_active_exam'); localStorage.removeItem('pp_exam_open'); }
         if (!isPublicPath(window.location.pathname)) {
           // replace, not assign: assigning leaves the page that just lost its session as the Back target.
           // The page they were on rides along as ?next= (Login validates it), so re-signing-in lands back there.

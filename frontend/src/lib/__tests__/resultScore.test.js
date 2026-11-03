@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmtMarks, resultFigures } from '../resultScore.js';
+import { fmtMarks, resultFigures, shownPct } from '../resultScore.js';
 
 test('fmtMarks keeps the sign and trims float noise', () => {
   assert.equal(fmtMarks(-0.96), '-0.96');
@@ -28,6 +28,14 @@ test('positive paper', () => {
 });
 test('no raw_score (unaligned paper): falls back to the stored figures', () => {
   assert.deepEqual(resultFigures({ score: 20, percentage: 33.4, raw_score: null, max_score: 60 }), { marks: 20, pct: 33, negative: false });
+});
+test('list rows show the signed percentage, fall back to the stored one, never NaN', () => {
+  assert.equal(shownPct({ percentage: 0, raw_percentage: -8 }), -8);
+  assert.equal(shownPct({ percentage: 63.4, raw_percentage: 63 }), 63);
+  assert.equal(shownPct({ percentage: 40, raw_percentage: null }), 40);
+  assert.equal(shownPct({ percentage: 40 }), 40);
+  assert.equal(shownPct({ raw_percentage: -0.2, percentage: 0 }) === 0, true);
+  for (const v of [null, undefined, {}, { percentage: 'x' }]) assert.equal(shownPct(v), 0);
 });
 test('garbage and missing attempt do not produce NaN', () => {
   assert.deepEqual(resultFigures(null), { marks: 0, pct: 0, negative: false });
