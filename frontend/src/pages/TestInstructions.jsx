@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, FileText, Clock, Target, Check, TriangleAlert } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { examAPI } from '../api';
 import { openExamState, num2 } from './shared';
 import { guessRule } from '../lib/marksBreakdown';
@@ -107,6 +108,8 @@ export default function TestInstructions() {
         setBeginning(false);
         const msg = err.response?.data?.error;
         if (finished(err)) { toResult(err); return; }
+        // Gone (deleted, or not this account's): retrying the same id can never work. Say so and go Home, which reloads what is really scheduled.
+        if (err.response?.status === 404) { try { sessionStorage.removeItem(PENDING_KEY); } catch { /* private mode */ } toast.error(msg || 'This test is no longer available.'); navigate('/dashboard', { replace: true }); return; }
         setBeginError(msg || 'Could not open the test. Check your connection and press Start Test again.');
         return;
       }

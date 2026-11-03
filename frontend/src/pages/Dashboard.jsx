@@ -403,8 +403,11 @@ export default function Dashboard() {
     // Starting generates the paper, which takes up to a minute.
     const toastId = toast.loading('Preparing your paper. This can take up to a minute.');
     try {
-      const res = await examAPI.start(id);
+      // New protocol: generate (deferred, no clock), then begin delivers the paper and starts the server's exam clock. A server without defer
+      // support answers /start with the paper itself; then there is nothing to begin.
+      let res = await examAPI.start(id, { defer: true });
       await refreshUser();
+      if (!res.data.exam_data) res = await examAPI.begin(res.data.attempt_id);
       toast.dismiss(toastId);
       navigate('/exam', { state: openExamState(res.data) });
     } catch (err) {
@@ -412,7 +415,8 @@ export default function Dashboard() {
       // The test was already finished (sat, or left and submitted from its saved answers): refresh Home, and open its result when the server named it.
       const done = err.response?.status === 400 && /already completed/i.test(err.response?.data?.error || '');
       toast.error(err.response?.data?.error || 'Could not start this test.');
-      if (done) { load(); const rid = err.response?.data?.attempt_id; if (/^[0-9a-f-]{36}$/i.test(rid || '')) navigate(`/results/${rid}`); }
+      if (done || err.response?.status === 404) load();   // gone: the list is stale
+      if (done) { const rid = err.response?.data?.attempt_id; if (/^[0-9a-f-]{36}$/i.test(rid || '')) navigate(`/results/${rid}`); }
       // An olympiad paper whose bank is not ready cannot be started, and the row would sit here as
       // a Start button that always fails. Drop it, as the Generating screen does, and reload.
       if (err.response?.status === 409 && err.response?.data?.reason === 'bank_not_ready') {
