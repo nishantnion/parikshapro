@@ -43,7 +43,7 @@ export const PLAN_COLORS = { free: '#7070a0', starter: '#f7b731', monthly: '#00d
 // What the exam player needs in router state. A fresh paper only: there is no resume, so /start sends no saved progress and a test that was
 // left is finished by the server (see lib/examSession.js). Calling this arms the room for this attempt; call it right before navigating.
 export const openExamState = (d) => {
-  armExam(d.attempt_id);
+  armExam(d.attempt_id, d.scheduled_exam_id);
   return { attemptId: d.attempt_id, examData: d.exam_data, duration: d.duration_minutes };
 };
 

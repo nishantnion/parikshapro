@@ -544,6 +544,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
     res.json({
       attempt_id: attempt.id,
+      scheduled_exam_id: scheduled.id,   // which Scheduled row this test is, so Home can offer Return to test on that row only
       exam_data: forCandidate(generated.exam_data),
       started_at: attempt.started_at,
       duration_minutes: generated.exam_data.duration_minutes,

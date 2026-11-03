@@ -37,7 +37,9 @@ test('armExam for the attempt already in memory keeps its answers and clock', ()
   armExam(ID); writeStore({ attemptId: ID, answers: { '0-0': 'A' }, deadline: 123, examData: { sections: [] }, duration: 10 });
   armExam(ID);
   assert.deepEqual(readStore().answers, { '0-0': 'A' });
-  assert.deepEqual(liveTest(), { attemptId: ID, examData: { sections: [] }, duration: 10 });
+  assert.deepEqual(liveTest(), { attemptId: ID, examData: { sections: [] }, duration: 10, scheduledId: undefined });
+  armExam(ID, 'sched-1'); writeStore({ attemptId: ID, examData: { sections: [] }, duration: 10 });
+  assert.equal(liveTest().scheduledId, 'sched-1', 'a room write keeps the link to its Scheduled row');
   armExam('3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5e');
   assert.equal(readStore().answers, undefined, 'a different attempt starts clean');
   assert.equal(liveTest(), null);

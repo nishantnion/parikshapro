@@ -8,14 +8,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ls = { get: () => { try { return localStorage.getItem(OPEN); } catch { return null; } }, set: (v) => { try { localStorage.setItem(OPEN, v); } catch { /* private mode */ } }, del: () => { try { localStorage.removeItem(OPEN); } catch { /* private mode */ } } };
 
 export const readStore = () => mem;
-export const writeStore = (v) => { mem = v; };
+export const writeStore = (v) => { mem = { scheduledId: mem?.scheduledId, ...v }; };
 // The exam is over for this device (submitted, or gone): forget it.
 export const clearStore = () => { mem = null; ls.del(); };
 // Called when /start has just handed the paper to the room. Only an armed attempt may open the room: router state survives a reload, memory does not.
-export const armExam = (attemptId) => { if (mem?.attemptId !== attemptId) mem = { attemptId }; if (UUID.test(String(attemptId))) ls.set(attemptId); };
+export const armExam = (attemptId, scheduledId) => { if (mem?.attemptId !== attemptId) mem = { attemptId, scheduledId }; else if (scheduledId) mem.scheduledId = scheduledId; if (UUID.test(String(attemptId))) ls.set(attemptId); };
 export const isArmed = (attemptId) => !!attemptId && mem?.attemptId === attemptId;
 // The test this window is sitting right now (the room has run), for Home's "Return to test". null after a reload, a submit or a clear.
-export const liveTest = () => (mem?.attemptId && mem.examData ? { attemptId: mem.attemptId, examData: mem.examData, duration: mem.duration } : null);
+export const liveTest = () => (mem?.attemptId && mem.examData ? { attemptId: mem.attemptId, examData: mem.examData, duration: mem.duration, scheduledId: mem.scheduledId } : null);
 
 // Cold start. Waits at most `wait` ms so a slow or offline network never holds the app on its splash; a failure is silent (the server
 // also finishes a left test on the next /start, and the next cold start asks again because the marker is only cleared on success).

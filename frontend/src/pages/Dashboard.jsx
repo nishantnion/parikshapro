@@ -531,8 +531,8 @@ export default function Dashboard() {
                 {pending.slice(0, 3).map((s, i) => {
                   // Date and time in IST from scheduled_at, and the state from its status: upcoming / ready / preparing (the spinner).
                   const info = scheduleInfo(s, now, starting === s.id);
-                  // A test this window is sitting (the room is still in memory): go back into it. A new /start would be refused, and would not be the same test.
-                  const live = s.status === 'active' ? liveTest() : null;
+                  // The test this window is sitting (the room is still in memory) belongs to exactly one Scheduled row (its id came from /start): that row, and no other, offers Return to test.
+                  const lt = liveTest(), live = lt && lt.scheduledId && lt.scheduledId === s.id ? lt : null;
                   return (
                     <div key={s.id || i} className={'hm-sched' + (i === 0 ? ' first' : '')}>
                       <div className="hm-row-main">
@@ -541,7 +541,7 @@ export default function Dashboard() {
                         {info.hint && <div className="hm-row-sub" role={info.state === 'preparing' ? 'status' : undefined}>{info.hint}</div>}
                       </div>
                       {live ? (
-                        <button type="button" className="ui-btn-outline" onClick={() => navigate('/exam', { state: live })}>Return to test</button>
+                        <button type="button" className="ui-btn-outline" onClick={() => navigate('/exam', { state: { attemptId: live.attemptId, examData: live.examData, duration: live.duration } })}>Return to test</button>
                       ) : (
                         <button type="button" className="ui-btn-outline" disabled={!!starting || !s.id} onClick={() => startScheduled(s.id)}>
                           {info.state === 'preparing' ? <LoaderCircle size={18} className="ui-spin" aria-label="Preparing your paper" /> : 'Start'}

@@ -17,6 +17,7 @@ test('/start no longer hands saved progress back (nothing to resume)', async () 
   const fresh = await newUser(); const st = await start(fresh.token, (await sched(fresh.u)).id);
   for (const k of ['answers', 'marked', 'confidence', 'time_left_seconds']) assert.ok(!(k in st.json), `${k} must not be in the /start response`);
   assert.ok(st.json.attempt_id && st.json.exam_data);
+  assert.strictEqual(st.json.scheduled_exam_id, (await M.ScheduledExam.findOne({ where: { user_id: fresh.u.id } })).id, 'the Scheduled row this test is, for Return to test');
 });
 
 test('abandon with the attempt id finishes an idle attempt with the saved answers and scores them (negative marks included)', async () => {
