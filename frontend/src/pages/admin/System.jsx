@@ -63,7 +63,7 @@ function PushCard() {
 }
 
 // Label per emailTemplates key (backend/routes/misc.js TEST_MAILS). The mail goes to TEST_MAIL_TO if set, else the actor's own email; never from the request.
-const TEST_MAILS = [['otp', 'Verify email (OTP)'], ['welcome', 'Welcome'], ['results', 'Result ready'], ['examReminder', 'Exam reminder'], ['invoice', 'Payment receipt / invoice'], ['resetPassword', 'Reset password'], ['accountDeleted', 'Account deleted']];
+const TEST_MAILS = [['otp', 'Verify email (OTP)'], ['invoice', 'Payment receipt / invoice'], ['resetPassword', 'Reset password'], ['accountDeleted', 'Account deleted'], ['googleLinked', 'Google sign-in linked']];
 const TEST_MAIL_WHY = { not_configured: 'mail is not configured on the server (EMAIL_USER / EMAIL_PASS)', send_failed: 'the mail server refused it or did not answer within 10 s, use Check mail to see why', rate_limited: 'limit reached, try again in an hour', bad_test_mail_to: 'TEST_MAIL_TO is set on the server but is not a single valid email address, so nothing was sent' };
 
 function MailCard() {
@@ -79,7 +79,7 @@ function MailCard() {
   return (
     <div className="card mb-16">
       <div className="bold mb-4">Email</div>
-      <div className="text-muted text-sm mb-12">Why a verification code or result mail did not arrive. The check opens a real SMTP connection (up to 10 s).</div>
+      <div className="text-muted text-sm mb-12">Why a verification code or password-reset mail did not arrive. The check opens a real SMTP connection (up to 10 s).</div>
       <button className="btn btn-secondary btn-sm mb-12" onClick={run} disabled={busy}>{busy ? 'Checking...' : 'Check mail'}</button>
       <div className="text-muted text-sm mb-4">Send test mail: a sample copy of an email, with made-up data, sent only to your own admin address.</div>
       <div className="flex gap-8 mb-4" style={{ flexWrap: 'wrap', alignItems: 'center' }}>

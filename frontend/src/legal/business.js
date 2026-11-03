@@ -17,5 +17,5 @@ export const BUSINESS = {
   address: null,
   jurisdictionCity: null,
   grievanceOfficer: { name: 'Grievance Officer, Nion Group', email: 'support@rankdeskai.in' },
-  effectiveDate: '2026-10-11',
+  effectiveDate: '2026-11-03',
 };

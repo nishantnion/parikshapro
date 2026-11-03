@@ -6,7 +6,6 @@ const { olympiadEnabled } = require('../utils/settings');
 const { SERIES, patternFor, categoryEntries, seriesAvailability, assembleFromBank, NotEnoughQuestions } = require('../utils/olympiad');
 const { withTimeout } = require('../utils/withTimeout');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls, MAX_PARALLEL_CHUNKS } = require('../utils/ai');
-const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { notifyExamReady } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
@@ -686,7 +685,7 @@ const finishAttempt = async (attempt, opts) => {
   // Rounded: -0.83 and -1.33 do not add up exactly in floating point (0.33999999999999986).
   const rawScore = Math.round(score * 100) / 100;
   // score / percentage are STORED floored at 0: rankings (AVG percentage), badges, the dashboard average and the adaptive level read them.
-  // The student is told rawScore / rawPercentage (the notification, the mail, the result screen).
+  // The student is told rawScore / rawPercentage (the notification and push, the result screen).
   score = Math.max(0, rawScore);
   const percentage = attempt.max_score > 0 ? Math.round((score / attempt.max_score) * 100) : 0;
   const rawPercentage = attempt.max_score > 0 ? Math.round((rawScore / attempt.max_score) * 100) || 0 : 0;
@@ -715,11 +714,6 @@ const finishAttempt = async (attempt, opts) => {
     body: `You scored ${rawPercentage}% (${rawScore}/${attempt.max_score}). View your detailed analysis now!`,
     metadata: { attempt_id: attempt.id },
   });
-
-  // Send result email (non-blocking)
-  const user = await User.findByPk(attempt.user_id);
-  sendMail({ to: user.email, ...emailTemplates.results(user.name, attempt.exam_name, rawScore, rawPercentage, attempt.id) })
-    .catch(e => console.error('[Result email]', e.message));
 
   // Check badges (olympiad practice papers are never ranked, and do not earn badges either)
   if (!Object.prototype.hasOwnProperty.call(SERIES, attempt.exam_category_id)) await checkAndAwardBadges(attempt.user_id, percentage);

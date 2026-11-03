@@ -796,12 +796,9 @@ adminRouter.get('/mail/status', diagnosticLimiter, adminAuth, async (req, res) =
 
 // Sample data for POST /admin/test-mail. Everything except the admin's own name is invented and obviously a sample. The OTP and the
 // reset token are dummies that no flow will accept: nothing is written to any user row, and no real code or token is ever built here.
-// Built per call, so the invoice follows the current GST_RATE and the reminder time is always "soon".
+// Built per call, so the invoice follows the current GST_RATE.
 const TEST_MAILS = {
   otp: (n) => emailTemplates.otp(n, '000000'),
-  welcome: (n) => emailTemplates.welcome(n, 'SAMPLE-CODE'),
-  results: (n) => emailTemplates.results(n, 'JEE Main Mock Test', 72, 24, null), // no attempt id: the button goes to My tests
-  examReminder: (n) => emailTemplates.examReminder(n, 'JEE Main Mock Test', new Date(Date.now() + 30 * 60 * 1000)),
   invoice: (n) => { const total = amountWithTax(100); return emailTemplates.invoice(n, { number: 'TEST-0001', date: new Date(), description: 'Sample plan (test mail)', testsAdded: 10, validTill: 'No end date', amount: 100, gst: total - 100, gstRate: gstRate(), total, paymentId: 'pay_SAMPLE_NOT_REAL' }); },
   resetPassword: (n) => emailTemplates.resetPassword(n, 'sample-token-not-valid'),
   accountDeleted: () => emailTemplates.accountDeleted(),

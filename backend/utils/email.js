@@ -15,7 +15,7 @@ const MAIL_CONFIGURED = () => !!(process.env.EMAIL_USER && process.env.EMAIL_PAS
 // It used to return nothing, so a caller could not tell "delivered" from "skipped because
 // EMAIL_USER/EMAIL_PASS are not set", and /auth/resend-otp answered "OTP sent" either way.
 // A student waiting on a code that was never going to arrive had no way to know. Callers
-// that do not care (a welcome mail) can still ignore the result; callers that do (the
+// that do not care (a notice mail) can still ignore the result; callers that do (the
 // verification code) now can say so.
 //
 // Still throws on an SMTP failure, as before, so existing .catch() handlers keep working.
@@ -79,9 +79,6 @@ const CSS = '@media (prefers-color-scheme:dark){.pg{background:#0E1522!important
   + '.sf{background:#1E2D52!important;border-color:#3A5088!important}.i1{color:#E8EDF5!important}.i2{color:#AAB6C9!important}.i3{color:#9AA8C2!important}.bl{color:#93C5FD!important}.ln{border-color:#28344F!important}'
   + '.bt,.mk{background:#3B82F6!important}.ba,.mk{color:#0B1220!important}}'
   + '@media (max-width:480px){.pd{padding:24px 20px!important}.bt-t{width:100%!important}.ba{display:block!important}}';
-// Mirrors routes/auth.js: a referred sign-up starts with 7 free tests instead of 5; the referrer gets +1 when that friend verifies
-// their email (not added if the referrer's paid pack has ended).
-const REFERRAL = 'Friends who sign up with your code get 2 extra free tests. You get 1 free test for each friend who verifies their email (not added if your paid pack has ended).';
 const NOTE = 'Questions on RankDesk are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.';
 
 // Every value interpolated into HTML goes through `h`, which escapes it unless it is already Safe markup
@@ -184,47 +181,6 @@ const emailTemplates = {
       text: ['Your profile, tests, answers, notes and forum posts have been removed.', '', 'In our own records, payment records are kept for accounting without your name or email. A one-way keyed fingerprint of your email is also kept, so the sign-up offer cannot be claimed twice. The payment processor (Razorpay) keeps its own record of the payment.', '', `If you did not do this, write to ${SUPPORT_EMAIL}.`],
     }),
   }),
-
-  // Says "at <time>", not "in 30 minutes": the 30m tier fires anywhere in (15, 30] minutes before the start.
-  examReminder: (name, examName, scheduledAt) => { const d = new Date(scheduledAt), ist = (o) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...o }), time = ist({ hour: 'numeric', minute: '2-digit' }) + ' IST', at = ist({ day: 'numeric', month: 'short' }) + ', ' + time; return ({
-    subject: `RankDesk — ${t(examName)} starts at ${time}`,
-    ...render({
-      pre: `Your scheduled ${t(examName)} test is at ${at}.`,
-      title: `Your test starts at ${time}`,
-      body: [para(h`Hi ${who(name)}, your scheduled test is coming up.`),
-        panel(rows([['Exam', t(examName)], ['When', at]]))],
-      text: [`Hi ${who(name)},`, '', 'Your scheduled test is coming up.', `${t(examName)}: ${at}`],
-      cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
-    }),
-  }); },
-
-  welcome: (name, referralCode) => ({
-    subject: 'Welcome to RankDesk',
-    ...render({
-      pre: 'Your email is verified and your account is ready. Your free mock tests are waiting in your dashboard.',
-      title: 'Welcome to RankDesk',
-      body: [para(h`Hi ${who(name)}, your account is ready, with free mock tests added to it. Your email is verified. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.`),
-        referralCode ? box(h`<div class="i2" style="font:400 14px/20px ${raw(FONT)};color:${raw(INK2)};">Your referral code</div><div class="bl" style="font:800 26px/34px ${raw(MONO)};letter-spacing:3px;color:${raw(BLUE)};padding-top:2px;">${t(referralCode)}</div>`) : '',
-        ...(referralCode ? [small(REFERRAL)] : [])],
-      text: [`Hi ${who(name)},`, '', 'Your email is verified and your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, REFERRAL] : [])],
-      cta: { label: 'Open RankDesk', url: base() },
-    }),
-  }),
-
-  // `/results` alone is not a route (only /results/:id is), so it landed on the dashboard. Link to this
-  // attempt's own result when we have its id, else to the list of finished tests.
-  results: (name, examName, score, percentage, attemptId) => { const cta = { label: 'View your result', url: `${base()}${/^[0-9a-f-]{36}$/i.test(String(attemptId || '')) ? '/results/' + attemptId : '/my-tests'}` }; return ({
-    subject: `RankDesk — your ${t(examName)} result is ready`,
-    ...render({
-      pre: `${t(examName)}: ${t(percentage)}% (score ${t(score)}). Open RankDesk to review your answers.`,
-      title: 'Your result is ready',
-      body: [para(h`Hi ${who(name)}, you finished ${t(examName)}.`),
-        // The headline number is ink, not red/green: the app does not grade a student's result with colour either.
-        panel(h`<div style="padding:16px 0 8px;text-align:center;"><div class="i2" style="font:600 13px/18px ${raw(FONT)};color:${raw(INK2)};letter-spacing:.06em;text-transform:uppercase;">Percentage</div><div class="i1" style="font:800 48px/56px ${raw(FONT)};color:${raw(INK)};">${t(percentage)}%</div></div>${rows([['Exam', t(examName)], ['Score', t(score)]], true)}`)],
-      text: [`Hi ${who(name)},`, '', `You finished ${t(examName)}.`, `${t(percentage)}% (score: ${t(score)})`],
-      cta,
-    }),
-  }); },
 
   // A GST line and the word "invoice" appear only when tax was actually charged (invoice.gst > 0). The business is
   // unregistered until GST_RATE is set, so by default this is a plain payment receipt.

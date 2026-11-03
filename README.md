@@ -232,7 +232,7 @@ cd frontend && npm run build
 
 | Job | Frequency | Purpose |
 |-----|-----------|---------|
-| Exam reminders | Every 5 min | Email + notify students before exam |
+| Exam reminders | Every 5 min | Push + in-app notification before exam (no email) |
 | Contest status | Every 1 min | Auto-open, go-live, complete contests |
 | Plan expiry | Daily | Mark expired subscriptions |
 

@@ -10,7 +10,6 @@
 const { Op, literal } = require('sequelize');
 const { User, ScheduledExam, GeneratedExam, ExamAttempt, Notification } = require('../models');
 const { notify, notifyMany } = require('./notify');
-const { sendMail, emailTemplates } = require('./email');
 const { SERIES } = require('./olympiad');
 const { examName } = require('../config/examCatalogue');
 const { olympiadEnabled } = require('./settings');
@@ -107,16 +106,6 @@ const sendReminders = (exams) => serial(async () => {
     const name = examNameOf(e.exam_category_id) || 'mock test';
     return { user_id: e.user_id, type: 'exam_reminder', title: `${name} starts in ${left(new Date(e.scheduled_at).getTime() - now)}`, body: `Scheduled for ${when(e.scheduled_at)}. Open the app to start when you are ready.`, metadata: { scheduled_exam_id: e.id, reminder: tier.key } };
   }));
-  // The reminder email predates push and stays on the 30-minute tier only.
-  const mail = todo.filter(x => x.tier.key === '30m');
-  if (mail.length) {
-    const users = await User.findAll({ where: { id: mail.map(x => x.e.user_id) }, attributes: ['id', 'name', 'email'] });
-    const byId = Object.fromEntries(users.map(u => [u.id, u]));
-    for (const { e } of mail) {
-      const u = byId[e.user_id];
-      if (u) await sendMail({ to: u.email, ...emailTemplates.examReminder(u.name, examNameOf(e.exam_category_id) || 'Mock Test', e.scheduled_at) }).catch(err => console.error('[reminder email]', err.message));
-    }
-  }
   return todo.length;
 });
 
