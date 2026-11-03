@@ -185,47 +185,6 @@ const emailTemplates = {
     }),
   }),
 
-  // Says "at <time>", not "in 30 minutes": the 30m tier fires anywhere in (15, 30] minutes before the start.
-  examReminder: (name, examName, scheduledAt) => { const d = new Date(scheduledAt), ist = (o) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', ...o }), time = ist({ hour: 'numeric', minute: '2-digit' }) + ' IST', at = ist({ day: 'numeric', month: 'short' }) + ', ' + time; return ({
-    subject: `RankDesk — ${t(examName)} starts at ${time}`,
-    ...render({
-      pre: `Your scheduled ${t(examName)} test is at ${at}.`,
-      title: `Your test starts at ${time}`,
-      body: [para(h`Hi ${who(name)}, your scheduled test is coming up.`),
-        panel(rows([['Exam', t(examName)], ['When', at]]))],
-      text: [`Hi ${who(name)},`, '', 'Your scheduled test is coming up.', `${t(examName)}: ${at}`],
-      cta: { label: 'Open RankDesk', url: `${base()}/dashboard` },
-    }),
-  }); },
-
-  welcome: (name, referralCode) => ({
-    subject: 'Welcome to RankDesk',
-    ...render({
-      pre: 'Your email is verified and your account is ready. Your free mock tests are waiting in your dashboard.',
-      title: 'Welcome to RankDesk',
-      body: [para(h`Hi ${who(name)}, your account is ready, with free mock tests added to it. Your email is verified. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.`),
-        referralCode ? box(h`<div class="i2" style="font:400 14px/20px ${raw(FONT)};color:${raw(INK2)};">Your referral code</div><div class="bl" style="font:800 26px/34px ${raw(MONO)};letter-spacing:3px;color:${raw(BLUE)};padding-top:2px;">${t(referralCode)}</div>`) : '',
-        ...(referralCode ? [small(REFERRAL)] : [])],
-      text: [`Hi ${who(name)},`, '', 'Your email is verified and your account is ready, with free mock tests added to it. Pick an exam, take an AI-generated practice paper, then review your answers afterwards.', ...(referralCode ? ['', `Your referral code: ${t(referralCode)}`, REFERRAL] : [])],
-      cta: { label: 'Open RankDesk', url: base() },
-    }),
-  }),
-
-  // `/results` alone is not a route (only /results/:id is), so it landed on the dashboard. Link to this
-  // attempt's own result when we have its id, else to the list of finished tests.
-  results: (name, examName, score, percentage, attemptId) => { const cta = { label: 'View your result', url: `${base()}${/^[0-9a-f-]{36}$/i.test(String(attemptId || '')) ? '/results/' + attemptId : '/my-tests'}` }; return ({
-    subject: `RankDesk — your ${t(examName)} result is ready`,
-    ...render({
-      pre: `${t(examName)}: ${t(percentage)}% (score ${t(score)}). Open RankDesk to review your answers.`,
-      title: 'Your result is ready',
-      body: [para(h`Hi ${who(name)}, you finished ${t(examName)}.`),
-        // The headline number is ink, not red/green: the app does not grade a student's result with colour either.
-        panel(h`<div style="padding:16px 0 8px;text-align:center;"><div class="i2" style="font:600 13px/18px ${raw(FONT)};color:${raw(INK2)};letter-spacing:.06em;text-transform:uppercase;">Percentage</div><div class="i1" style="font:800 48px/56px ${raw(FONT)};color:${raw(INK)};">${t(percentage)}%</div></div>${rows([['Exam', t(examName)], ['Score', t(score)]], true)}`)],
-      text: [`Hi ${who(name)},`, '', `You finished ${t(examName)}.`, `${t(percentage)}% (score: ${t(score)})`],
-      cta,
-    }),
-  }); },
-
   // A GST line and the word "invoice" appear only when tax was actually charged (invoice.gst > 0). The business is
   // unregistered until GST_RATE is set, so by default this is a plain payment receipt.
   invoice: (name, invoice) => { const taxed = Number(invoice.gst) > 0;

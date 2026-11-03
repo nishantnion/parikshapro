@@ -138,8 +138,7 @@ router.post('/register', [
       await user.save();
     }
 
-    // Only the verification code goes out now. The welcome mail waits until the address is verified (/verify-email), so a
-    // student who has not verified is not told twice that their account is ready.
+    // Only the verification code goes out by mail; the welcome is the in-app notification below (no welcome mail).
     // The code is the one mail the student is waiting on, so wait for it — briefly — and
     // tell the client whether it went. Without that the verify screen says "we sent a code"
     // whether or not one was ever sent. A slow SMTP server still must not fail signup, so
@@ -191,11 +190,9 @@ router.post('/verify-email', [
     if (new Date() > user.otp_expires) return res.status(400).json({ error: 'OTP expired' });
 
     // The state transition false -> true is CLAIMED with a conditional UPDATE (like completeReferral): of two verifications racing, one changes
-    // the row, the other is told it is already verified. Only the winner sends the welcome mail, so it goes out once per account.
+    // the row, the other is told it is already verified. Only the winner goes on to the referral bonus.
     const [won] = await User.update({ is_verified: true, otp: null, otp_expires: null }, { where: { id: user.id, is_verified: false, otp } });
     if (won !== 1) return res.json({ message: 'Email already verified', is_verified: true });
-    // Not to a returning address (deleted an account before): the template says free mock tests were added.
-    if (!(await deletedBefore(user.email).catch(() => true))) sendMail({ to: user.email, ...emailTemplates.welcome(user.name, user.referral_code) }).catch(e => console.error('[auth] welcome email failed:', e.message));
 
     // Complete referral bonus
     const paid = await completeReferral(user);
@@ -365,7 +362,6 @@ router.post('/google', [
         });
         if (stale) { clearRankingCache(); for (const id of new Set(flagged)) await settleFlags(id).catch(() => console.error(`[auth/google] flag recount failed for question ${id}`)); }
         if (notice) await notify(notice); // the referrer's "bonus" notification, after the commit
-        if (!returning) sendMail({ to: email, ...emailTemplates.welcome(name, referralCodeNew) }).catch(e => console.error('[auth] welcome email failed:', e.message));
         await notify({ user_id: user.id, type: 'system', title: 'Welcome to RankDesk! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
       }
     }
