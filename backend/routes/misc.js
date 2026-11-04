@@ -426,7 +426,7 @@ forumRouter.get('/posts/:id', auth, async (req, res) => {
     const post = await ForumPost.findByPk(req.params.id, {
       include: [
         { model: User, attributes: ['name'] },
-        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name'] }], order: [['upvotes', 'DESC']] },
+        { model: ForumReply, where: { status: 'active' }, required: false, separate: true, include: [{ model: User, attributes: ['name'] }], order: [['created_at', 'ASC'], ['id', 'ASC']] },
       ],
     });
     if (!post) return res.status(404).json({ error: 'Not found' });

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { forumAPI } from '../api';
@@ -17,11 +17,21 @@ export default function ForumPost() {
   const [replyBody, setReplyBody] = useState('');
   const [replySubmitting, setReplySubmitting] = useState(false);
   const [votingId, setVotingId] = useState(null);
+  const lastReply = useRef(null);
+  const scrollToNew = useRef(false);
 
   useEffect(() => {
     // `loading` starts true, and nothing links from one post straight to another, so there is nothing to reset.
     forumAPI.post(id).then(r => { setSelected(r.data.post); setLoading(false); }).catch(() => setLoading(false));
   }, [id]);
+
+  // A new reply is the last one (the API is oldest-first): bring it into view once it has rendered.
+  useEffect(() => {
+    if (!scrollToNew.current) return;
+    scrollToNew.current = false;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    lastReply.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  }, [selected]);
 
   const submitReply = async () => {
     if (replySubmitting || !replyBody.trim()) return;
@@ -33,6 +43,7 @@ export default function ForumPost() {
       // reply_count lives on the post, not the reply response — refetch so the
       // header count and the reply list agree instead of showing "0 replies".
       const r = await forumAPI.post(id);
+      scrollToNew.current = true;
       setSelected(r.data.post);
     } catch { toast.error('Could not post reply. Please try again.', { id: 'forum-reply' }); }
     setReplySubmitting(false);
@@ -75,8 +86,8 @@ export default function ForumPost() {
           <button className="btn btn-secondary btn-sm" onClick={() => vote('down')} disabled={votingId === id}>👎 {selected.downvotes}</button>
         </div>
       </div>
-      {(selected.ForumReplies || []).map(r => (
-        <div key={r.id} className="card mb-8 card-sm" style={{ marginLeft: 24 }}>
+      {(selected.ForumReplies || []).map((r, i, all) => (
+        <div key={r.id} ref={i === all.length - 1 ? lastReply : undefined} className="card mb-8 card-sm" style={{ marginLeft: 24 }}>
           <div style={{ lineHeight: 1.7, fontSize: 14 }}>{r.body}</div>
           <div className="text-muted text-xs mt-8">👤 {r.User?.name} • {new Date(r.created_at).toLocaleDateString()}</div>
         </div>
