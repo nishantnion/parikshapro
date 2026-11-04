@@ -355,3 +355,17 @@
 .rs-rank-link { min-height: var(--tap); cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
 .rs-rank-link:active { background: var(--dark-line); }
 .rs-hero-sub { text-align: center; }
+
+/* Profile body: a stack of columns on a phone (gap as before), two columns on a laptop web window. */
+.me-col { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
+@media (min-width: 769px) {
+  /* The sidebar is the Log out there; the Account row keeps its button for the mobile shell and the drawer-sized browser. */
+  .app-layout .me-logout { display: none; }
+}
+@media (min-width: 900px) {
+  .app-layout .me-top { max-width: none; margin: 0; padding-left: max(var(--gutter), calc((100% - 1120px) / 2)); padding-right: max(var(--gutter), calc((100% - 1120px) / 2)); }
+  .app-layout .me-body { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--s5); }
+  .app-layout .me-col-a { grid-column: 1; grid-row: 1; }
+  .app-layout .me-col-b { grid-column: 2; grid-row: 1 / span 2; }
+  .app-layout .me-col-c { grid-column: 1; grid-row: 2; }
+}

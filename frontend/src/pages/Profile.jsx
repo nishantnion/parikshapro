@@ -137,7 +137,7 @@ export default function Profile() {
     setSaving(false);
   };
 
-  const signOut = async () => {
+  const logOut = async () => {
     await logout();
     navigate('/login', { replace: true });
   };
@@ -172,6 +172,7 @@ export default function Profile() {
       </div>
 
       <div className="me-body">
+        <div className="me-col me-col-a">
         {!online && (
           <div className="rs-note" role="status">
             <WifiOff size={18} aria-hidden="true" />
@@ -220,6 +221,8 @@ export default function Profile() {
           )}
         </section>
 
+        </div>
+        <div className="me-col me-col-b">
         <div className="me-list">
           <Row icon={GraduationCap} label="Exam settings" expandable expanded={open === 'exam'} onClick={() => toggle('exam')} />
           {open === 'exam' && (
@@ -295,14 +298,16 @@ export default function Profile() {
               <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={save}>
                 {saving ? 'Saving…' : 'Save'}
               </button>
-              <button type="button" className="me-btn me-btn-danger" onClick={signOut}>
-                <LogOut size={16} aria-hidden="true" /> Sign out
+              <button type="button" className="me-btn me-btn-danger me-logout" onClick={logOut}>
+                <LogOut size={16} aria-hidden="true" /> Log out
               </button>
             </div>
           )}
 
           <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
+        </div>
+        <div className="me-col me-col-c">
         {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
             works signed out. */}
         <section aria-labelledby="me-legal">
@@ -319,6 +324,7 @@ export default function Profile() {
         </section>
 
         <DeleteAccount />
+        </div>
       </div>
     </div>
   );
