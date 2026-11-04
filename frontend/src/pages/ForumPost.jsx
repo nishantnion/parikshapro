@@ -19,6 +19,7 @@ export default function ForumPost() {
   const [votingId, setVotingId] = useState(null);
   const lastReply = useRef(null);
   const scrollToNew = useRef(false);
+  const newReplyId = useRef(null);
 
   useEffect(() => {
     // `loading` starts true, and nothing links from one post straight to another, so there is nothing to reset.
@@ -30,14 +31,17 @@ export default function ForumPost() {
     if (!scrollToNew.current) return;
     scrollToNew.current = false;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    lastReply.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    const el = (newReplyId.current && document.getElementById('reply-' + newReplyId.current)) || lastReply.current;
+    newReplyId.current = null;
+    el?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
   }, [selected]);
 
   const submitReply = async () => {
     if (replySubmitting || !replyBody.trim()) return;
     setReplySubmitting(true);
     try {
-      await forumAPI.reply(id, { body: replyBody });
+      const rep = await forumAPI.reply(id, { body: replyBody });
+      newReplyId.current = rep?.data?.reply?.id || null;
       toast.success('Reply posted!', { id: 'forum-reply' });
       setReplyBody('');
       // reply_count lives on the post, not the reply response — refetch so the
@@ -87,7 +91,7 @@ export default function ForumPost() {
         </div>
       </div>
       {(selected.ForumReplies || []).map((r, i, all) => (
-        <div key={r.id} ref={i === all.length - 1 ? lastReply : undefined} className="card mb-8 card-sm" style={{ marginLeft: 24 }}>
+        <div key={r.id} id={'reply-' + r.id} ref={i === all.length - 1 ? lastReply : undefined} className="card mb-8 card-sm" style={{ marginLeft: 24 }}>
           <div style={{ lineHeight: 1.7, fontSize: 14 }}>{r.body}</div>
           <div className="text-muted text-xs mt-8">👤 {r.User?.name} • {new Date(r.created_at).toLocaleDateString()}</div>
         </div>

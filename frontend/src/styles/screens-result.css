@@ -364,8 +364,8 @@
 }
 @media (min-width: 900px) {
   .app-layout .me-top { max-width: none; margin: 0; padding-left: max(var(--gutter), calc((100% - 1120px) / 2)); padding-right: max(var(--gutter), calc((100% - 1120px) / 2)); }
-  .app-layout .me-body { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: var(--s5); }
+  .app-layout .me-body { max-width: 1120px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; grid-template-rows: auto 1fr; gap: var(--s5); }
   .app-layout .me-col-a { grid-column: 1; grid-row: 1; }
-  .app-layout .me-col-b { grid-column: 2; grid-row: 1 / span 2; }
+  .app-layout .me-col-b { grid-column: 2; grid-row: 1 / -1; }
   .app-layout .me-col-c { grid-column: 1; grid-row: 2; }
 }

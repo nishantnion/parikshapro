@@ -56,7 +56,7 @@ hand-run `UPDATE transactions`; (b) "user paid, no plan" support answered from o
 
 Layout: `AdminLayout` (new, lazy chunk) = left sidebar + topbar. Mounted at `/admin/*` **without** the student `Shell`.
 Topbar: "Admin panel" · env badge from `/api/health/deep` `app_env` (red for production — mistakes there cost money) ·
-admin name + role badge · "Open student app" (`/dashboard`) · Logout. Desktop-first (≥1024px); below 900px the sidebar collapses to a menu button. English only.
+admin name + role badge · "Open student app" (`/dashboard`) · Log out. Desktop-first (≥1024px); below 900px the sidebar collapses to a menu button. English only.
 
 | Sidebar section | Route | Screen | Source |
 |---|---|---|---|
