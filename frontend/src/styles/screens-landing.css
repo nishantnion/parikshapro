@@ -28,7 +28,8 @@
 /* header */
 .ld-head { position: sticky; top: 0; z-index: 20; background: var(--card); border-bottom: 1px solid var(--line); padding-top: var(--safe-top); }
 .ld-head-in { display: flex; align-items: center; gap: var(--s3); min-height: var(--header); }
-.ld-brand { display: inline-flex; align-items: center; min-height: var(--tap); font-size: var(--f-h2); font-weight: var(--w-bold); letter-spacing: -.2px; color: var(--ink) !important; text-decoration: none; }
+.ld-brand { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); font-size: var(--f-h2); font-weight: var(--w-bold); letter-spacing: -.2px; color: var(--ink) !important; text-decoration: none; }
+.ld-mark { flex: none; width: 28px; height: 28px; border-radius: 7px; }
 .ld-nav { display: none; gap: var(--s5); margin-left: var(--s6); }
 .ld-menu-btn { margin-right: calc(var(--s2) * -1); }
 .ld-nav a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); justify-content: center; color: var(--ink-2); text-decoration: none; font-size: var(--f-sub); font-weight: var(--w-med); }
@@ -108,11 +109,20 @@
 .ld-swipe { margin-bottom: var(--s2); font-size: var(--f-sub); color: var(--ink-2); }
 .ld-plans { display: flex; gap: var(--s3); overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; padding: 2px 2px var(--s3); margin: 0 -2px; -webkit-overflow-scrolling: touch; }
 .ld-plans > li { flex: 0 0 min(84%, 320px); scroll-snap-align: start; }
-.ld-plan { padding: var(--s4); background: var(--card); border: 1px solid var(--line); border-radius: var(--rad-lg); }
-.ld-plan.free { border-color: var(--blue); }
+.ld-plan { position: relative; overflow: hidden; padding: var(--s4); background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--ink-faint); border-radius: var(--rad-lg); box-shadow: var(--lift-1); transition: transform .2s, box-shadow .2s; }
+.ld-plan.free { border-top-color: var(--good); }
+.ld-plan.t0 { border-top-color: #93B4F5; }
+.ld-plan.t1 { border-top-color: #5B8CEF; }
+.ld-plan.t2 { border-top-color: var(--blue); }
+.ld-plan.t3 { border-top-color: var(--blue-press); }
+.ld-plan.hl { border-color: var(--blue); border-top-width: 4px; box-shadow: 0 0 0 1px var(--blue), var(--lift-3); }
+.ld-plan-head { padding-bottom: var(--s3); margin-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.ld-flag { display: inline-block; margin-top: var(--s2); padding: 2px var(--s2); border-radius: var(--rad-full); background: var(--blue-soft); color: var(--ld-link); font-size: var(--f-cap); font-weight: var(--w-semi); }
+.ld-per { margin-top: var(--s2); font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink); }
 .ld-price { margin-top: var(--s2); font-size: var(--f-display); font-weight: var(--w-bold); letter-spacing: -.5px; line-height: 1.1; }
+.ld-plan h3 { margin-top: 0; }
 .ld-psub { margin-top: var(--s1); font-size: var(--f-sub); color: var(--ink-3); }
-.ld-plan ul.pf { margin-top: var(--s3); }
+
 .ld-fine { margin-top: var(--s4); font-size: var(--f-sub); color: var(--ink-2); }
 .ld-soon { margin-top: var(--s4); padding: var(--s3) var(--s4); background: var(--blue-soft); border-radius: var(--rad); }
 .ld-more-link { margin-top: var(--s3); }
@@ -120,6 +130,7 @@
 
 /* app */
 .ld-app { display: flex; gap: var(--s4); align-items: flex-start; }
+.ld-pair { display: block; }
 .ld-app h2 { margin-bottom: var(--s2); }
 .ld-app p { color: var(--ink-2); max-width: 52ch; }
 .ld-app .ld-btn { margin-top: var(--s4); }
@@ -154,7 +165,7 @@
 
 /* footer */
 .ld-foot { margin-top: var(--s8); padding: var(--s6) 0 calc(var(--s6) + var(--safe-bottom)); background: var(--card); border-top: 1px solid var(--line); font-size: var(--f-sub); color: var(--ink-3); }
-.ld-foot .ld-brand { display: block; margin-bottom: var(--s2); }
+.ld-foot .ld-brand { display: flex; flex-wrap: wrap; margin-bottom: var(--s2); }
 .ld-foot-co { font-size: var(--f-sub); font-weight: var(--w-med); color: var(--ink-3); }
 .ld-foot p { margin-top: var(--s3); }
 .ld-foot .lg-links { margin-top: var(--s2); }
@@ -175,6 +186,7 @@
 @media (min-width: 840px) {
   .ld-feat { grid-template-columns: 1fr 300px; gap: var(--s8); padding: var(--s8) 0; }
   .ld-feat.flip { grid-template-columns: 300px 1fr; }
+  .ld-feat .ld-shot img { width: auto; max-width: min(100%, 300px); max-height: min(72vh, 620px); margin: 0 auto; }
   .ld-feat.flip .ld-feat-txt { order: 2; }
   .ld-feat.flip .ld-shot { order: 1; }
   .ld-feat-txt p { font-size: 16px; }
@@ -182,19 +194,53 @@
 @media (min-width: 960px) {
   .ld-nav { display: flex; }
   .ld-menu-btn, .ld-menu { display: none; }
-  .ld-hero { padding: 72px 0 56px; }
-  .ld-hero-in { grid-template-columns: 1.2fr .8fr; }
-  .ld-hero-shot { display: block; }
-  .ld-sec { padding: 64px 0; }
+  /* one screen: the hero (text and phone) fits under the sticky header at 1366x768; the phone is capped by the viewport height */
+  .ld-hero { padding: var(--s6) 0 var(--s5); }
+  .ld-hero-in { grid-template-columns: 1.2fr .8fr; gap: var(--s6); align-items: start; }
+  .ld-hero h1 { font-size: clamp(36px, 5vh, 48px); }
+  .ld-tag { margin-top: var(--s3); }
+  .ld-cta { margin-top: var(--s5); }
+  .ld-hero-shot { display: block; max-width: none; width: auto; }
+  .ld-hero-shot img { width: auto; max-width: 100%; max-height: calc(100vh - var(--header) - 130px); max-height: calc(100svh - var(--header) - 130px); margin: 0 auto; }
+  .ld-hero-shot figcaption { margin-top: var(--s1); }
+  .ld-sec { padding: 48px 0; }
+  .ld-sec h2 { margin-bottom: var(--s4); }
+  .ld-also { margin-top: var(--s6); }
+  .ld-feat { grid-template-columns: 1fr 1fr; gap: var(--s6); padding: var(--s5) var(--s6); margin-top: var(--s4); background: var(--page); border: 1px solid var(--line); border-radius: var(--rad-xl); }
+  .ld-feat.flip { grid-template-columns: 1fr 1fr; }
+  .ld-feat + .ld-feat { border-top: 1px solid var(--line); }
+  .ld-feat-txt { max-width: 46ch; justify-self: center; }
+  .ld-feat-txt h3 { font-size: 22px; }
+  .ld-feat .ld-shot { max-width: none; }
+  .ld-end { margin-top: var(--s6); }
+  .ld-foot { margin-top: var(--s6); }
+  .ld-pair.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); padding-block: var(--s6); }
+  .ld-pair .ld-sec { padding: 0; }
+  .ld-pair.two .ld-sec { display: flex; }
+  .ld-pair.two .ld-sec > * { flex: 1; }
+  .ld-pair:not(.two) { padding-block: var(--s6); }
+  .ld-pair .ld-oly, .ld-pair .ld-app { height: 100%; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--rad-lg); background: var(--card); }
+  .ld-pair .ld-oly { background: var(--blue-soft); border-color: transparent; }
+  .ld-limits { padding: var(--s4) var(--s5); }
+  .ld-faq { max-width: 820px; }
+  .ld-faq h2 { text-align: center; }
+  .ld-faq details { margin-top: var(--s2); background: var(--card); border: 1px solid var(--line); border-radius: var(--rad); padding: 0 var(--s4); border-bottom: 1px solid var(--line); }
+  .ld-faq summary { min-height: 56px; padding: var(--s2) 0; text-align: left; }
+  .ld-faq summary svg { width: 24px; height: 24px; margin-right: -4px; }
+  .ld-faq details[open] { border-color: var(--line-strong); }
+  .ld-plan { padding: var(--s5); }
+  .ld-plan:hover { transform: translateY(-4px); box-shadow: var(--lift-3); }
+  .ld-plan.hl:hover { box-shadow: 0 0 0 1px var(--blue), var(--lift-3); }
   .ld-steps, .ld-grid4 { grid-template-columns: repeat(4, 1fr); }
   .ld-cmp { grid-template-columns: repeat(4, 1fr); }
-  .ld-plans { display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; padding: 0; margin: 0; }
+  .ld-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); overflow: visible; padding: 0; margin: 0; }
   .ld-plans > li { flex: none; }
   .ld-swipe { display: none; }
   .ld-exams { max-height: 200px; }
-  .ld-end { padding: 48px var(--s6); }
+  .ld-end { padding: 40px var(--s6); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ld-skels i { animation: none; }
-  .ld-more svg, .ld-faq summary svg { transition: none; }
+  .ld-more svg, .ld-faq summary svg, .ld-plan { transition: none; }
+  .ld-plan:hover { transform: none; }
 }

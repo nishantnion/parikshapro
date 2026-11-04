@@ -87,6 +87,9 @@ const LIMITS = [
   'Tukka Meter tags are what you chose during the test. They describe one paper, not a prediction.',
 ];
 
+// The brand mark (the same blue rounded square with a white R as public/favicon.svg), inline so it costs no request and follows no theme.
+const Mark = () => <svg className="ld-mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#2563EB" /><path fill="#fff" fillRule="evenodd" d="M20 14h15.5a11.5 11.5 0 0 1 4.2 22.2L48 50h-9.8l-7.2-12H29.8v12H20Zm9.8 8v8.5h5.4a4.25 4.25 0 0 0 0-8.5Z" /></svg>;
+
 const Skel = ({ n = 3 }) => <div className="ld-skels" role="status" aria-busy="true" aria-label="Loading">{Array.from({ length: n }, (_, i) => <i key={i} />)}</div>;
 
 // One screenshot row: text on one side, a real screen on the other (alternating on wide screens, text first on a phone).
@@ -128,7 +131,7 @@ function Exams({ cat }) {
   );
 }
 
-function Pricing({ plans, olympiad }) {
+function Pricing({ plans, olympiad, tutorId }) {
   const { data, stale, status, load } = plans;
   const rows = data ? orderedPlans(data.plans) : [];
   const gstRate = Number.isFinite(data?.gst_rate) ? data.gst_rate : null;
@@ -142,16 +145,22 @@ function Pricing({ plans, olympiad }) {
       {rows.length > 1 && <p className="ld-swipe">Swipe sideways to see every pack.</p>}
       <ul className="ld-plans" role="region" aria-label="Packages" tabIndex={0}>
         <li className="ld-plan free">
-          <h3>Free account</h3>
-          <div className="ld-price">Free</div>
-          <div className="ld-psub">Easy papers</div>
+          <div className="ld-plan-head">
+            <h3>Free account</h3>
+            <div className="ld-price">Free</div>
+            <div className="ld-psub">Easy papers · {freeTests} tests</div>
+          </div>
           <FeatureList items={freeFeatures(freeTests, { olympiad })} />
         </li>
-        {rows.map(([id, p]) => (
-          <li key={id} className="ld-plan">
-            <h3>{p.name}</h3>
-            <div className="ld-price">{inr(p.price)}</div>
-            <div className="ld-psub">{gstRate > 0 ? `ex-GST · ${inr(withGst(p.price))} incl. ${Math.round(gstRate * 100)}% GST` : 'Final amount'}</div>
+        {rows.map(([id, p], i) => (
+          <li key={id} className={`ld-plan t${Math.min(i, 3)}${id === tutorId ? ' hl' : ''}`}>
+            <div className="ld-plan-head">
+              <h3>{p.name}</h3>
+              {id === tutorId && <span className="ld-flag">Includes AI Tutor</span>}
+              <div className="ld-price">{inr(p.price)}</div>
+              <div className="ld-psub">{gstRate > 0 ? `ex-GST · ${inr(withGst(p.price))} incl. ${Math.round(gstRate * 100)}% GST` : 'Final amount'}</div>
+              {p.tests > 0 && <div className="ld-per">About {inr(Math.round(p.price / p.tests))} per test{gstRate > 0 ? ' (ex-GST)' : ''}</div>}
+            </div>
             <FeatureList items={planFeatures(p, { olympiad })} />
           </li>
         ))}
@@ -233,6 +242,7 @@ export default function Landing() {
   const plans = usePlanTable();
   const cat = useCatalogue();
   const tutorPlan = firstTutorPlan(plans.data?.plans);
+  const firstTutorPlanId = (orderedPlans(plans.data?.plans || {}).find(([, p]) => p.tutor) || [])[0];
   const oly = cat.olympiad;
   const olyClasses = oly.flatMap(o => o.classes || []).filter(Number.isFinite);
   const olyRange = olyClasses.length ? `classes ${Math.min(...olyClasses)} to ${Math.max(...olyClasses)}` : 'school classes';
@@ -263,7 +273,7 @@ export default function Landing() {
       <a className="ld-skip" href="#ld-main">Skip to content</a>
       <header className="ld-head">
         <div className="ld-wrap ld-head-in">
-          <Link to="/" className="ld-brand" aria-label={`${B.brand} home`}>{B.brand}</Link>
+          <Link to="/" className="ld-brand" aria-label={`${B.brand} home`}><Mark />{B.brand}</Link>
           <nav className="ld-nav" aria-label="Sections">
             <a href="#features" onClick={e => jump(e, 'features')} {...cur('features')}>Features</a>
             <a href="#pricing" onClick={e => jump(e, 'pricing')} {...cur('pricing')}>Pricing</a>
@@ -378,7 +388,7 @@ export default function Landing() {
           <div className="ld-wrap">
             <h2 id="pr-h">Pricing</h2>
             <p className="ld-sub">Start free. {PAYMENTS_LIVE ? 'Packs add more tests and the higher levels.' : 'Paid packs open soon.'}</p>
-            <Pricing plans={plans} olympiad={oly.length > 0} />
+            <Pricing plans={plans} olympiad={oly.length > 0} tutorId={firstTutorPlanId} />
             {!PAYMENTS_LIVE && <p className="ld-soon"><strong>Paid packs open soon.</strong> Start with your free tests.</p>}
             <p className="ld-more-link"><Link to="/pricing">{PAYMENTS_LIVE ? 'See pricing and buy' : 'Full pricing details'} <ArrowRight size={16} aria-hidden="true" /></Link></p>
           </div>
@@ -391,9 +401,9 @@ export default function Landing() {
           </div>
         </section>
 
-        {oly.length > 0 && (
-          <section className="ld-sec" id="olympiad" aria-labelledby="oly-h">
-            <div className="ld-wrap">
+        <div className={`ld-wrap ld-pair${oly.length > 0 ? ' two' : ''}`}>
+          {oly.length > 0 && (
+            <section className="ld-sec" id="olympiad" aria-labelledby="oly-h">
               <div className="ld-card oly ld-oly">
                 <span className="ld-ico"><GraduationCap size={22} aria-hidden="true" /></span>
                 <div>
@@ -402,26 +412,26 @@ export default function Landing() {
                   <p><Link to="/register" className="ld-btn">Try a practice paper <ArrowRight size={18} aria-hidden="true" /></Link></p>
                 </div>
               </div>
+            </section>
+          )}
+
+          <section className="ld-sec" id="app" aria-labelledby="app-h">
+            <div className="ld-app">
+              <span className="ld-ico"><Smartphone size={22} aria-hidden="true" /></span>
+              <div>
+                {APK_URL ? <>
+                  <h2 id="app-h">Practise in the Android app</h2>
+                  <p>Built for the phone: no browser bars, your tests fill the screen. Same account and same tests as the website.</p>
+                  <a href={APK_URL} className="ld-btn" rel="noopener"><Download size={18} aria-hidden="true" /> Get the Android app</a>
+                  <p className="ld-hint">Direct download of the app file. Android may ask you to allow installs from your browser. No phone to hand? <Link to="/register">Use the website</Link>.</p>
+                </> : <>
+                  <h2 id="app-h">Works on your phone</h2>
+                  <p>Open this site in any phone browser, log in, and practise. Nothing to install.</p>
+                </>}
+              </div>
             </div>
           </section>
-        )}
-
-        <section className="ld-sec" id="app" aria-labelledby="app-h">
-          <div className="ld-wrap ld-app">
-            <span className="ld-ico"><Smartphone size={22} aria-hidden="true" /></span>
-            <div>
-              {APK_URL ? <>
-                <h2 id="app-h">Practise in the Android app</h2>
-                <p>Built for the phone: no browser bars, your tests fill the screen. Same account and same tests as the website.</p>
-                <a href={APK_URL} className="ld-btn" rel="noopener"><Download size={18} aria-hidden="true" /> Get the Android app</a>
-                <p className="ld-hint">Direct download of the app file. Android may ask you to allow installs from your browser. No phone to hand? <Link to="/register">Use the website</Link>.</p>
-              </> : <>
-                <h2 id="app-h">Works on your phone</h2>
-                <p>Open this site in any phone browser, log in, and practise. Nothing to install.</p>
-              </>}
-            </div>
-          </div>
-        </section>
+        </div>
 
         <section className="ld-wrap" aria-labelledby="lim-h">
           <div className="ld-limits">
@@ -448,7 +458,7 @@ export default function Landing() {
 
       <footer className="ld-foot">
         <div className="ld-wrap">
-          <div className="ld-brand">{B.brand} <span className="ld-foot-co">by {B.legalName}</span></div>
+          <div className="ld-brand"><Mark />{B.brand} <span className="ld-foot-co">by {B.legalName}</span></div>
           <LegalLinks />
           {B.supportEmail && <p>Contact: <Mail />.</p>}
           <p>Not affiliated with NTA, UPSC, SSC or any exam body. Questions are written by AI and can contain errors.</p>
