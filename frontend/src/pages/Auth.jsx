@@ -189,15 +189,15 @@ export function Register() {
   if (step === 2) return <OTPVerify email={verifyEmail || form.email} initialSent={emailSent} onSuccess={() => navigate('/dashboard', { replace: true })} />;
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
-      <div style={{ width: '100%', maxWidth: 480 }}>
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+    <div className="reg-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)', padding: 'calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom))' }}>
+      <div className="reg-wrap" style={{ width: '100%', maxWidth: 480 }}>
+        <div className="reg-head" style={{ textAlign: 'center', marginBottom: 32 }}>
           <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 26, color: 'var(--accent)', letterSpacing: 3 }}>RANK<span style={{ color: 'var(--text)' }}>DESK</span></div>
           <div style={{ color: 'var(--muted)', fontSize: 14 }}>Start your free exam prep today</div>
         </div>
 
-        <div className="card">
-          <div style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 24, letterSpacing: 1 }}>CREATE ACCOUNT</div>
+        <div className="card reg-card">
+          <div className="reg-title" style={{ fontWeight: 700, letterSpacing: -0.3, fontSize: 20, marginBottom: 24, letterSpacing: 1 }}>CREATE ACCOUNT</div>
 
           <GoogleButton referralCode={form.referral_code} targetExams={form.target_exams} />
 
@@ -229,25 +229,30 @@ export function Register() {
 
           <div className="form-group">
             <label className="label">Target Exams * (select all that apply)</label>
-            <div className="flex gap-8 wrap">
+            <div className="flex gap-8 wrap reg-chips">
               {EXAMS.map(e => (
                 <button key={e.id} className={`btn btn-sm ${form.target_exams.includes(e.id) ? 'btn-primary' : 'btn-secondary'}`} onClick={() => toggleExam(e.id)} type="button">
                   {e.icon} {e.name}
                 </button>
               ))}
-              {/* Exams added from the select below, shown as chips so they can be taken off again. */}
-              {form.target_exams.filter(id => !EXAMS.some(e => e.id === id)).map(id => (
-                <button key={id} className="btn btn-sm btn-primary" onClick={() => toggleExam(id)} type="button" aria-label={'Remove ' + examLabel(id)}>
-                  {examLabel(id)} &times;
-                </button>
-              ))}
             </div>
-            <div style={{ marginTop: 10 }}>
+            {/* Exams added from the select below, shown as chips so they can be taken off again. On a laptop this list scrolls
+                inside the card (see .reg-extra) so a long pick never pushes the Create button off the screen. */}
+            {form.target_exams.some(id => !EXAMS.some(e => e.id === id)) && (
+              <div className="flex gap-8 wrap reg-extra" style={{ marginTop: 8 }}>
+                {form.target_exams.filter(id => !EXAMS.some(e => e.id === id)).map(id => (
+                  <button key={id} className="btn btn-sm btn-primary" onClick={() => toggleExam(id)} type="button" aria-label={'Remove ' + examLabel(id)}>
+                    {examLabel(id)} &times;
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="reg-select" style={{ marginTop: 10 }}>
               <ExamSelect all allLabel="Another exam…" aria-label="Add another exam" className="input select" value="" onChange={id => { if (id && !form.target_exams.includes(id)) toggleExam(id); }} />
             </div>
           </div>
 
-          <div style={{ background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
+          <div className="reg-free" style={{ background: 'rgba(37,99,235,0.08)', border: '1px solid rgba(37,99,235,0.2)', borderRadius: 8, padding: '10px 14px', fontSize: 13, color: 'var(--muted)', marginBottom: 20 }}>
             🎁 Free: 5 mock tests • AI study notes • Forum access
           </div>
 
@@ -255,11 +260,11 @@ export function Register() {
             {loading ? '⏳ Creating account...' : '🚀 Create Free Account'}
           </button>
 
-          <div style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
+          <div className="reg-terms" style={{ textAlign: 'center', marginTop: 12, fontSize: 13, color: 'var(--muted)' }}>
             By creating an account you agree to our <Link to="/terms" target={newTab} rel="noopener" style={{ color: 'var(--accent)' }}>Terms</Link> and <Link to="/privacy" target={newTab} rel="noopener" style={{ color: 'var(--accent)' }}>Privacy Policy</Link>.
           </div>
 
-          <div style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: 'var(--muted)' }}>
+          <div className="reg-signin" style={{ textAlign: 'center', marginTop: 16, fontSize: 14, color: 'var(--muted)' }}>
             Already have an account? <Link to="/login" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>Sign In →</Link>
           </div>
         </div>

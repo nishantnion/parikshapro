@@ -455,7 +455,7 @@ export default function Dashboard() {
 
   return (
     <div className="ui-screen">
-      <div className="ui-wrap hm-stack">
+      <div className="ui-wrap ui-wide hm-stack">
         <header className="hm-head">
           <div>
             <div className="hm-hello">{greeting()}</div>
@@ -507,7 +507,8 @@ export default function Dashboard() {
         {showBlocking && <StatePanel offline={!online} onRetry={load} />}
 
         {data && (
-          <>
+          <div className="hm-cols">
+            <div className="hm-col hm-col-main">
             {/* HAS HISTORY: the last test and what it cost comes first. */}
             {last && (
               <LastTestCard
@@ -560,6 +561,8 @@ export default function Dashboard() {
               </section>
             )}
 
+            </div>
+            <div className="hm-col hm-col-side">
             {target && (
               <RoadmapCard exam={target} onOpen={() => navigate('/roadmap/' + target)} onNotes={(t) => goNotes(t, target)} />
             )}
@@ -638,7 +641,8 @@ export default function Dashboard() {
                 )}
               </ul>
             </section>
-          </>
+            </div>
+          </div>
         )}
       </div>
     </div>

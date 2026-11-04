@@ -109,7 +109,7 @@ export default function MyTests() {
 
   return (
     <div className="ui-screen">
-      <div className="ui-wrap">
+      <div className="ui-wrap ui-wide">
         <header className="tt-head">
           <h1 className="tt-title">Tests</h1>
           <button type="button" className="tt-create" onClick={() => navigate('/schedule')}>

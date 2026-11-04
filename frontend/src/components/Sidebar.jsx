@@ -121,7 +121,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
           {theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}
         </button>
         <button className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={handleLogout}>
-          🚪 Logout
+          🚪 Log out
         </button>
       </div>
     </div>

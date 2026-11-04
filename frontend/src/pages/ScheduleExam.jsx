@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Info, WifiOff, TriangleAlert, CalendarClock, Lock } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -93,6 +93,7 @@ function ScheduleForm() {
   const [lang, setLang] = useState('en');
   const [picker, setPicker] = useState(false);
   const [later, setLater] = useState(false);
+  const whenRef = useRef(null);
   const [minAt, setMinAt] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [scheduling, setScheduling] = useState(false);
@@ -164,6 +165,13 @@ function ScheduleForm() {
 
   const testsLeft = effectiveTests(user);
   const blocked = !online || loading || !exam || testsLeft <= 0 || (isOly && !ready);
+
+  // The picker opens below the fold on a short screen: bring it into view (instant for people who ask for less motion).
+  useEffect(() => {
+    if (!later) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    whenRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+  }, [later]);
 
   const toggleLater = () => {
     if (!later) setMinAt(localMin());
@@ -472,7 +480,7 @@ function ScheduleForm() {
         </div>
 
         {later && (
-          <section className="ct-when">
+          <section className="ct-when" ref={whenRef}>
             <div className="cs-label">Start at</div>
             <input
               type="datetime-local"

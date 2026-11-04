@@ -608,3 +608,26 @@ body {
    exam palette's grid icon to 1.5px — a dot. Pinning every lucide icon's size
    closes the whole class of bug rather than patching one button. */
 svg.lucide { flex-shrink: 0; }
+
+/* Register on a laptop: the sign-up card has to fit a 1366x768 window without page scroll, and a long exam pick must scroll inside
+   the card rather than grow it. Phones keep the original roomy layout. !important only because the page's spacing is inline. */
+@media (min-width: 769px) {
+  .reg-page { padding-top: 12px !important; padding-bottom: 12px !important; }
+  .reg-wrap { max-width: 640px !important; }
+  .reg-head { margin-bottom: 10px !important; }
+  .reg-head > div:first-child { font-size: 22px !important; }
+  .reg-card { padding: 16px 20px; }
+  .reg-title { margin-bottom: 10px !important; font-size: 18px !important; }
+  .reg-card .form-group { margin-bottom: 8px; }
+  .reg-card .grid-2 { gap: 12px; }
+  .reg-card .label { margin-bottom: 3px; }
+  .reg-card .input { padding-top: 7px; padding-bottom: 7px; }
+  .reg-chips { gap: 6px; max-height: 76px; overflow-y: auto; padding: 2px; }
+  .reg-chips .btn, .reg-extra .btn { min-height: 32px; padding: 4px 12px; }
+  .reg-extra { gap: 6px; max-height: 76px; overflow-y: auto; padding: 2px; margin-top: 6px !important; }
+  .reg-select { margin-top: 6px !important; }
+  .reg-card .btn-lg { min-height: 42px; padding-top: 9px; padding-bottom: 9px; }
+  .reg-free { margin-bottom: 10px !important; padding: 6px 12px !important; }
+  .reg-terms { margin-top: 8px !important; font-size: 12px !important; }
+  .reg-signin { margin-top: 8px !important; }
+}
