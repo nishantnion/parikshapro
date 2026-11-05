@@ -495,8 +495,9 @@ forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
 // An admin deleting someone else's item reuses the moderation path (status 'removed' + audit log) instead of a hard delete.
 const fIdParam = param('id').isString().isUUID();
 const fInvalid = (req, res) => { const e = validationResult(req); if (e.isEmpty()) return false; res.status(400).json({ error: e.array()[0].msg }); return true; };
-const fTitle = body('title').optional().isString().withMessage('Title must be text').bail().trim().isLength({ min: 1, max: 300 }).withMessage('Title must be 1 to 300 characters');
-const fBody = body('body').optional().isString().withMessage('Body must be text').bail().trim().isLength({ min: 1, max: 10000 }).withMessage('Body must be 1 to 10000 characters');
+const zwStrip = (v) => v.replace(/[​-‍⁠﻿]/g, '');   // zero-width characters would pass a min-length check with nothing visible
+const fTitle = body('title').optional().isString().withMessage('Title must be text').bail().customSanitizer(zwStrip).trim().isLength({ min: 1, max: 300 }).withMessage('Title must be 1 to 300 characters');
+const fBody = body('body').optional().isString().withMessage('Body must be text').bail().customSanitizer(zwStrip).trim().isLength({ min: 1, max: 10000 }).withMessage('Body must be 1 to 10000 characters');
 const fExam = body('exam_category_id').optional({ values: 'null' }).isString().withMessage('Invalid exam').bail().trim().matches(/^[A-Za-z0-9_-]{0,30}$/).withMessage('Invalid exam');
 const dropReplyCount = (postId, n, transaction) => ForumPost.update({ reply_count: sequelize.literal(`CASE WHEN reply_count > ${n | 0} THEN reply_count - ${n | 0} ELSE 0 END`) }, { where: { id: postId }, transaction, silent: true });
 
@@ -506,8 +507,12 @@ forumRouter.put('/posts/:id', auth, forumWriteLimiter, [fIdParam, fTitle, fBody,
     const fields = ['title', 'body', 'exam_category_id'].filter(k => req.body[k] !== undefined);
     if (!fields.length) return res.status(400).json({ error: 'Nothing to update' });
     const vals = Object.fromEntries(fields.map(k => [k, k === 'exam_category_id' ? (req.body[k] || null) : req.body[k]]));
-    const [n] = await ForumPost.update(vals, { where: { id: req.params.id, user_id: req.user.id, status: 'active' }, fields });
-    if (!n) return res.status(404).json({ error: 'Not found' });
+    const [n] = await ForumPost.update(vals, { where: { id: req.params.id, user_id: req.user.id, status: 'active', is_pinned: false }, fields });
+    if (!n) {
+      // Pinned posts are staff-curated: the author cannot change them (the pin is in the WHERE, so this is also race-safe).
+      const own = await ForumPost.findOne({ where: { id: req.params.id, user_id: req.user.id, status: 'active' }, attributes: ['id'] });
+      return own ? res.status(403).json({ error: 'Pinned posts cannot be edited' }) : res.status(404).json({ error: 'Not found' });
+    }
     const post = await ForumPost.findByPk(req.params.id, { include: [{ model: User, attributes: ['name'] }] });
     if (!post) return res.status(404).json({ error: 'Not found' });
     res.json({ post: forumPostView(post, req.user.id) });
@@ -521,12 +526,21 @@ forumRouter.delete('/posts/:id', auth, forumWriteLimiter, [fIdParam], async (req
     if (!post) return res.status(404).json({ error: 'Not found' });
     if (post.user_id !== req.user.id) {
       if (!isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
-      const before = { status: post.status, is_pinned: post.is_pinned };
-      await post.update({ status: 'removed' }, { fields: ['status'] });
-      await audit(req, { action: 'forum.moderate', target_type: 'forum_post', target_id: post.id, before, after: post.get({ clone: true }) });
-      return res.json({ deleted: true, moderated: true });
+      // Conditional update + strict audit in one transaction: no audit row without a change, no change without an audit row; already removed is a 404.
+      const removed = await sequelize.transaction(async (transaction) => {
+        const [c] = await ForumPost.update({ status: 'removed' }, { where: { id: post.id, status: { [Op.ne]: 'removed' } }, fields: ['status'], transaction });
+        if (!c) return false;
+        await audit(req, { action: 'forum.moderate', target_type: 'forum_post', target_id: post.id, before: { status: post.status, is_pinned: post.is_pinned }, after: { status: 'removed', is_pinned: post.is_pinned } }, { transaction });
+        return true;
+      });
+      return removed ? res.json({ deleted: true, moderated: true }) : res.status(404).json({ error: 'Not found' });
     }
     const done = await sequelize.transaction(async (transaction) => {
+      // A reply a moderator removed is evidence: such a post is soft-removed (replies and votes kept) instead of hard-deleted. Gone from the lists either way.
+      if (await ForumReply.count({ where: { post_id: post.id, status: { [Op.ne]: 'active' } }, transaction })) {
+        const [c] = await ForumPost.update({ status: 'removed' }, { where: { id: post.id, user_id: req.user.id, status: 'active' }, fields: ['status'], transaction });
+        return !!c;
+      }
       // Reply ids first: where a foreign key cascades, destroying the post would take the replies with it and leave their votes behind.
       const replyIds = (await ForumReply.findAll({ where: { post_id: post.id }, attributes: ['id'], raw: true, transaction })).map(r => r.id);
       const n = await ForumPost.destroy({ where: { id: post.id, user_id: req.user.id, status: 'active' }, transaction });
@@ -562,6 +576,7 @@ forumRouter.delete('/replies/:id', auth, forumWriteLimiter, [fIdParam], async (r
     const mine = reply.user_id === req.user.id;
     if (!mine && !isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
     const done = await sequelize.transaction(async (transaction) => {
+      if (mine && !(await ForumPost.count({ where: { id: reply.post_id, status: 'active' }, transaction }))) return false;   // same rule as edit
       const where = { id: reply.id, status: 'active', ...(mine ? { user_id: req.user.id } : {}) };
       const n = mine ? await ForumReply.destroy({ where, transaction }) : (await ForumReply.update({ status: 'removed' }, { where, transaction }))[0];
       if (!n) return false;

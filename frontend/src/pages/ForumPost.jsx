@@ -123,7 +123,7 @@ export default function ForumPost() {
       </div>
     ) : (
       <div className="flex gap-8 mt-8">
-        <button className="btn btn-secondary btn-sm" style={tap} onClick={() => startEdit(key, src)} disabled={busy}>Edit</button>
+        {!src.is_pinned && <button className="btn btn-secondary btn-sm" style={tap} onClick={() => startEdit(key, src)} disabled={busy}>Edit</button>}
         <button className="btn btn-secondary btn-sm" style={tap} onClick={() => { if (!busy) { setEditing(null); setConfirming(key); } }} disabled={busy}>Delete</button>
       </div>
     )

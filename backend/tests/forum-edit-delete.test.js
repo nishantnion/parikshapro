@@ -173,6 +173,50 @@ test('reply on a removed post cannot be edited by its author', async () => {
   assert.strictEqual((await call('PUT', `/replies/${rep.id}`, ravi.token, { body: 'y' })).status, 404);
 });
 
+test('pinned post: author edit is 403 and nothing changes', async () => {
+  const p = await mkPost(asha.u, { is_pinned: true });
+  const r = await call('PUT', `/posts/${p.id}`, asha.token, { title: 'x' });
+  assert.strictEqual(r.status, 403); assert.strictEqual(r.data.error, 'Pinned posts cannot be edited');
+  assert.strictEqual((await M.ForumPost.findByPk(p.id)).title, 'Doubt');
+  assert.strictEqual((await call('PUT', `/posts/${p.id}`, ravi.token, { title: 'x' })).status, 404);
+});
+
+test('owner delete of a post with a moderator-removed reply soft-removes it and keeps replies and votes', async () => {
+  const p = await mkPost(asha.u);
+  const bad = await M.ForumReply.create({ post_id: p.id, user_id: ravi.u.id, body: 'abuse', status: 'removed' }), ok = await M.ForumReply.create({ post_id: p.id, user_id: ravi.u.id, body: 'fine' });
+  await M.ForumVote.create({ user_id: asha.u.id, target_id: ok.id, target_type: 'reply', vote: 'up' });
+  const r = await call('DELETE', `/posts/${p.id}`, asha.token);
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.data.deleted, true);
+  assert.strictEqual((await M.ForumPost.findByPk(p.id)).status, 'removed');
+  assert.ok(await M.ForumReply.findByPk(bad.id)); assert.ok(await M.ForumReply.findByPk(ok.id));
+  assert.strictEqual(await M.ForumVote.count({ where: { target_id: ok.id } }), 1);
+  assert.ok(!(await call('GET', '/posts', ravi.token)).text.includes(p.id));
+  assert.strictEqual((await call('DELETE', `/posts/${p.id}`, asha.token)).status, 404);
+});
+
+test('owner delete of a reply is 404 when the parent post is not active', async () => {
+  const p = await mkPost(asha.u, { status: 'removed' }), rep = await M.ForumReply.create({ post_id: p.id, user_id: ravi.u.id, body: 'x' });
+  assert.strictEqual((await call('DELETE', `/replies/${rep.id}`, ravi.token)).status, 404);
+  assert.ok(await M.ForumReply.findByPk(rep.id));
+});
+
+test('admin removing an already-removed post is 404 and writes no second audit row', async () => {
+  const p = await mkPost(asha.u);
+  assert.strictEqual((await call('DELETE', `/posts/${p.id}`, admin.token)).status, 200);
+  assert.strictEqual((await call('DELETE', `/posts/${p.id}`, admin.token)).status, 404);
+  assert.strictEqual(await M.AdminAuditLog.count({ where: { target_type: 'forum_post', target_id: p.id } }), 1);
+});
+
+test('zero-width-only title or body is 400; zero-width characters are stripped from real text', async () => {
+  const p = await mkPost(asha.u), rep = await M.ForumReply.create({ post_id: p.id, user_id: asha.u.id, body: 'r' });
+  const zw = '​‌‍⁠﻿';
+  assert.strictEqual((await call('PUT', `/posts/${p.id}`, asha.token, { title: zw })).status, 400);
+  assert.strictEqual((await call('PUT', `/posts/${p.id}`, asha.token, { body: ' ' + zw + ' ' })).status, 400);
+  assert.strictEqual((await call('PUT', `/replies/${rep.id}`, asha.token, { body: zw })).status, 400);
+  const r = await call('PUT', `/posts/${p.id}`, asha.token, { title: 'a' + zw + 'b' });
+  assert.strictEqual(r.status, 200); assert.strictEqual(r.data.post.title, 'ab');
+});
+
 test('write limiter: more than 20 edits a minute from one user is 429 (other users unaffected)', async () => {
   const p = await mkPost(spammer.u);
   const codes = [];
