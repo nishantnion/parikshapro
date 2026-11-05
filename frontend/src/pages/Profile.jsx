@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Settings, GraduationCap, Bell, CreditCard, UserRound, LifeBuoy,
+  GraduationCap, Bell, CreditCard, UserRound, LifeBuoy,
   ChevronRight, Copy, LogOut, WifiOff, CircleAlert, Trophy, UsersRound,
   ShieldCheck, FileText, Undo2, Tag, Mail, Info,
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
 import DeleteAccount from '../components/DeleteAccount';
+import { useLogoutConfirm } from '../hooks/useLogoutConfirm';
 import { useCatalogue } from '../lib/catalogue';
 import { MULTI_LANGUAGE, BILLING_VISIBLE } from '../config';
 import toast from 'react-hot-toast';
@@ -37,7 +38,8 @@ const LEGAL_ROWS = LEGAL_LINKS.map(l => ({ ...l, icon: LEGAL_ICON[l.to] || FileT
 const PAGE = 100;
 
 export default function Profile() {
-  const { user, refreshUser, logout } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const { askLogout, logoutDialog } = useLogoutConfirm();
   useCatalogue();   // so the exam name in the header updates when the catalogue arrives
   const navigate = useNavigate();
 
@@ -83,6 +85,10 @@ export default function Profile() {
   // this call fails the row simply is not shown.
   const [mentorship, setMentorship] = useState(false);
   useEffect(() => { userAPI.dashboard().then(r => setMentorship(!!r.data.mentorship_enabled)).catch(() => {}); }, []);
+
+  // The code of the friend this account signed up with, if any (GET /user/profile; the code only, never who they are).
+  const [referredBy, setReferredBy] = useState(null);
+  useEffect(() => { userAPI.profile().then(r => setReferredBy(r.data.referred_by_code || null)).catch(() => {}); }, []);
 
   useEffect(() => {
     setForm(f => ({
@@ -137,11 +143,6 @@ export default function Profile() {
     setSaving(false);
   };
 
-  const logOut = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
-
   const toggle = (key) => setOpen(o => (o === key ? null : key));
   const examLabel = labelOf(form.exam);
 
@@ -166,9 +167,6 @@ export default function Profile() {
           <div className="me-name">{user?.name || 'Your account'}</div>
           <div className="me-sub">{examLabel} · {(packExpired(user) ? 'Free' : PLAN_LABEL[user?.plan_type]) || 'Free'} plan</div>
         </div>
-        <button type="button" className="me-gear" aria-label="Account settings" onClick={() => toggle('account')}>
-          <Settings size={22} strokeWidth={1.8} />
-        </button>
       </div>
 
       <div className="me-body">
@@ -221,24 +219,6 @@ export default function Profile() {
           )}
         </section>
 
-        </div>
-        <div className="me-col me-col-c">
-        {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
-            works signed out. */}
-        <section aria-labelledby="me-legal">
-          <h2 className="me-card-title" id="me-legal" style={{ marginBottom: 'var(--s2)' }}>Legal &amp; policies</h2>
-          <div className="me-list">
-            {LEGAL_ROWS.map(({ to, label, icon: Icon }) => (
-              <button key={to} type="button" className="me-row" onClick={() => navigate(to)}>
-                <Icon size={19} className="me-row-icon" aria-hidden="true" />
-                <span className="me-row-label">{label}</span>
-                <ChevronRight size={18} className="me-row-chev" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <DeleteAccount />
         </div>
         <div className="me-col me-col-b">
         <div className="me-list">
@@ -313,11 +293,9 @@ export default function Profile() {
                   </button>
                 </div>
               )}
+              {referredBy && <div className="me-kv"><span>Joined with referral code</span><b>{referredBy}</b></div>}
               <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={save}>
                 {saving ? 'Saving…' : 'Save'}
-              </button>
-              <button type="button" className="me-btn me-btn-danger me-logout" onClick={logOut}>
-                <LogOut size={16} aria-hidden="true" /> Log out
               </button>
             </div>
           )}
@@ -325,7 +303,31 @@ export default function Profile() {
           <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
         </div>
+        <div className="me-col me-col-c">
+        {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
+            works signed out. */}
+        <section aria-labelledby="me-legal">
+          <h2 className="me-card-title" id="me-legal" style={{ marginBottom: 'var(--s2)' }}>Legal &amp; policies</h2>
+          <div className="me-list">
+            {LEGAL_ROWS.map(({ to, label, icon: Icon }) => (
+              <button key={to} type="button" className="me-row" onClick={() => navigate(to)}>
+                <Icon size={19} className="me-row-icon" aria-hidden="true" />
+                <span className="me-row-label">{label}</span>
+                <ChevronRight size={18} className="me-row-chev" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <DeleteAccount />
+
+        {/* At the very bottom, below the legal links and the Danger zone, and always behind a confirmation. The laptop sidebar has its own. */}
+        <button type="button" className="me-btn me-btn-danger me-logout" onClick={askLogout}>
+          <LogOut size={16} aria-hidden="true" /> Log out
+        </button>
+        </div>
       </div>
+      {logoutDialog}
     </div>
   );
 }

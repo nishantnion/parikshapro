@@ -59,16 +59,16 @@ function ScoreRing({ pct, score, max }) {
   );
 }
 
-// Waterfall on a 0..max scale: each bar is the slice of the maximum that step removed, offset by what was already gone. A paper that came to less than 0
-// marks has its bars drawn down to 0, and the last line states the real signed marks.
+// Plain bars on a 0..max scale, every one starting at the left edge: its width is that value's share of the maximum (maximum = full width). They are
+// deliberately NOT stacked/offset like a waterfall: a bar that began mid-track read as a slider. A paper that came to less than 0 marks has an empty
+// "Your marks" bar, and the line states the real signed marks.
 function MarksWaterfall({ w }) {
   const pctOf = (v) => (w.max > 0 ? Math.min(100, Math.max(0, (v / w.max) * 100)) : 0);
-  let left = w.max;
   const steps = [
     { id: 'na', label: 'Not attempted', sub: `${w.skipped} unanswered`, v: w.notAttempted, tone: 'flat' },
     { id: 'wr', label: 'Wrong answers earned nothing', sub: `${w.wrong} wrong`, v: w.wrongLost, tone: 'bad-soft' },
     ...(w.hasNegative ? [{ id: 'pen', label: 'Negative-marking penalty', sub: `${w.wrong} wrong`, v: w.penalty, tone: 'bad' }] : []),
-  ].map(st => { const to = left; left -= st.v; return { ...st, from: Math.max(0, left), to: Math.max(0, to) }; });
+  ];
   const m = (n) => `${num2(n)} mark${Math.abs(n) === 1 ? '' : 's'}`;
   return (
     <section className="rs-block" aria-labelledby="rs-wf-title">
@@ -81,13 +81,13 @@ function MarksWaterfall({ w }) {
         {steps.map(st => (
           <div className="rs-wf-row" key={st.id}>
             <div className="rs-wf-head"><span>{st.label} <em>{st.sub}</em></span><b>{st.v ? `−${num2(st.v)}` : '0'}</b></div>
-            <div className="rs-wf-track">{st.to > st.from && <span className={`rs-wf-fill ${st.tone}`} style={{ left: `${pctOf(st.from)}%`, width: `${pctOf(st.to) - pctOf(st.from)}%` }} />}</div>
+            <div className="rs-wf-track">{st.v > 0 && <span className={`rs-wf-fill ${st.tone}`} style={{ left: 0, width: `${pctOf(st.v)}%` }} />}</div>
           </div>
         ))}
         <div className="rs-wf-row total">
           <div className="rs-wf-head"><span>Your marks</span><b>{w.score < 0 ? `−${num2(-w.score)}` : num2(w.score)}</b></div>
           <div className="rs-wf-track">{w.score > 0 && <span className="rs-wf-fill score" style={{ left: 0, width: `${pctOf(w.score)}%` }} />}</div>
-          {w.score < 0 && <div className="rs-wf-sub">Negative marking took you below 0, so the bars stop at 0.</div>}
+          {w.score < 0 && <div className="rs-wf-sub">Negative marking took you below 0, so the bar is empty.</div>}
         </div>
       </div>
       {w.hasNegative && (

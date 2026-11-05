@@ -6,6 +6,7 @@ import { BILLING_VISIBLE } from '../config';
 import { PLAN_NAMES, tutorAllowed, packExpired, testsLeft } from '../legal/facts';
 import usePlans from '../hooks/usePlans';
 import useContestsEnabled from '../hooks/useContestsEnabled';
+import { useLogoutConfirm } from '../hooks/useLogoutConfirm';
 
 const NAV = [
   { label: 'Main', items: [
@@ -27,7 +28,7 @@ const NAV = [
 ];
 
 export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
@@ -60,10 +61,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
   // On mobile the sidebar is a drawer — every navigation must close it
   const go = (path) => { navigate(path); onNavigate?.(); };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
+  const { askLogout, logoutDialog } = useLogoutConfirm();
 
   return (
     <div className={`sidebar${open ? ' sidebar-open' : ''}`}>
@@ -120,10 +118,11 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
         <button className="btn btn-ghost btn-sm" style={{ width: '100%', justifyContent: 'flex-start', marginBottom: 4 }} onClick={toggleTheme}>
           {theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}
         </button>
-        <button className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={handleLogout}>
+        <button className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={askLogout}>
           🚪 Log out
         </button>
       </div>
+      {logoutDialog}
     </div>
   );
 }

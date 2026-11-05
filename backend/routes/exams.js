@@ -7,7 +7,7 @@ const { SERIES, patternFor, categoryEntries, seriesAvailability, assembleFromBan
 const { withTimeout } = require('../utils/withTimeout');
 const { generateExamPaper, translateToHindi, analyzePerformance, getAIDifficulty, chunkCalls, MAX_PARALLEL_CHUNKS } = require('../utils/ai');
 const { notify } = require('../utils/notify');
-const { notifyExamReady } = require('../utils/notifyJobs');
+const { notifyExamReady, when: istWhen } = require('../utils/notifyJobs');
 const { Op } = require('sequelize');
 const { reserve, release, nextReset } = require('../utils/quota');
 const { startLimiter, beginLimiter } = require('../middleware/limiters');
@@ -225,7 +225,7 @@ router.post('/schedule', auth, [
         user_id: user.id,
         type: 'exam_reminder',
         title: `📅 ${config.name} scheduled`,
-        body: `Your ${config.name} mock test is scheduled for ${scheduledDate.toLocaleString('en-IN')}`,
+        body: `Your ${config.name} mock test is scheduled for ${istWhen(scheduledDate)}`,
         metadata: { scheduled_exam_id: scheduled.id },
       });
     }
@@ -482,7 +482,7 @@ router.post('/:id/start', startLimiter, auth, async (req, res) => {
 
       // Paper ready: the generating screen tells the student they can leave while this runs (~30s),
       // so this is what brings them back. Runs before the attempt row below exists; never throws.
-      await notifyExamReady({ user_id: user.id, scheduled_exam_id: scheduled.id, exam_name: config.name });
+      await notifyExamReady({ user_id: user.id, scheduled_exam_id: scheduled.id, exam_name: config.name, usedNote: paymentsLive() });
     }
 
     // Resume rather than restart. A double-click, or a retry after a slow

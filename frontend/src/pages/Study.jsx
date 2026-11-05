@@ -6,9 +6,11 @@ import { examLabel } from './shared';
 import ExamSelect from '../components/ExamSelect';
 import { useCatalogue } from '../lib/catalogue';
 import MathText from '../components/MathText';
+import { useAuth } from '../hooks/useAuth';
 
 // ── STUDY NOTES ───────────────────────────────────────────────────────────────
 export default function Study() {
+  const { user } = useAuth();
   useCatalogue();   // so saved-note labels update when the catalogue arrives
   // /study?exam=jee&topic=Rotational%20Motion prefills the form (the roadmap uses
   // this). It only fills the fields; generating notes is still the student's tap.
@@ -33,7 +35,7 @@ export default function Study() {
       setNote(r.data.note);
       // Home's "Last: <topic>" line under Study notes. Local to this phone, and a
       // failed write (private mode) must never break generating a note.
-      try { localStorage.setItem('pp_last_note_v1', JSON.stringify({ topic: topic.trim().slice(0, 120), exam: examId, at: Date.now() })); } catch { /* storage unavailable */ }
+      try { localStorage.setItem('pp_last_note_v1', JSON.stringify({ topic: topic.trim().slice(0, 120), exam: examId, uid: user?.id, at: Date.now() })); } catch { /* storage unavailable */ }
       toast.success('Notes generated');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not generate notes. Please try again.'); }
     setLoading(false);

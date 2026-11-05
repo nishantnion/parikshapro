@@ -132,8 +132,11 @@ function ScheduleForm() {
   const paperQ = !isOly && Number.isFinite(exam?.paper_questions) ? exam.paper_questions : null;
   const classes = isOly ? (exam.classes || []) : [];
   const variants = isOly ? (exam.variants || []) : [];
-  const classLevel = isOly && classes.includes(classPick) ? classPick : null;
   const variant = isOly ? (variants.find(v => v.id === variantPick)?.id || variants[0]?.id || 'level1') : null;
+  // A class the catalogue says has no paper is never "picked", even if it was remembered or arrived from Retake: it would show as chosen
+  // (blue) on a chip that cannot be started. An unknown status (older server) stays pickable; the spec call still gates Start.
+  const notReady = (c) => { const st = classStatus(exam, variant, c, specs[`${exam?.id}|${c}|${variant}`]?.data?.availability?.status || null); return !!st && st !== 'ready'; };
+  const classLevel = isOly && classes.includes(classPick) && !notReady(classPick) ? classPick : null;
   const variantLabel = variants.find(v => v.id === variant)?.label || '';
 
   const specKey = isOly && classLevel ? `${exam.id}|${classLevel}|${variant}` : null;
@@ -180,6 +183,18 @@ function ScheduleForm() {
 
   const pick = (id) => { setExamId(id); writeLS(LAST_EXAM, id); setPicker(false); };
   const pickClass = (c) => { setClassPick(c); writeLS(OLY_CLASS, c); };
+  // A tap on a class the list says has no paper does not select it, but asks the server again: the list may be stale (a paper was built
+  // since it was fetched). If the fresh answer is 'ready' the class is picked; otherwise nothing changes.
+  const [rechecking, setRechecking] = useState(false);
+  const recheck = (c) => {
+    if (rechecking || !online) return;
+    setRechecking(true);
+    const key = `${exam.id}|${c}|${variant}`;
+    examAPI.olympiadSpec({ series_id: exam.id, class_level: c, variant })
+      .then(r => { setSpecs(s => ({ ...s, [key]: { data: r.data } })); if (r.data?.availability?.status === 'ready') pickClass(c); else loadCatalogue(true); })
+      .catch(() => {})
+      .finally(() => setRechecking(false));
+  };
 
   // The olympiad part of a schedule request, or nothing for every other exam.
   const olyBody = () => (isOly ? { class_level: classLevel, paper_variant: variant } : {});
@@ -332,9 +347,9 @@ function ScheduleForm() {
               <div className="ct-classes" role="group" aria-label="Class">
                 {classes.map(c => {
                   const st = statusOf(c);
-                  const off = st && st !== 'ready';
+                  const off = !!st && st !== 'ready';
                   return (
-                    <button key={c} type="button" className={`ct-pill${off ? ' ct-pill-off' : ''}`} aria-pressed={classLevel === c} onClick={() => pickClass(c)}>
+                    <button key={c} type="button" className={`ct-pill${off ? ' ct-pill-off' : ''}`} aria-pressed={!off && classLevel === c} aria-disabled={off || undefined} onClick={() => (off ? recheck(c) : pickClass(c))}>
                       Class {c}{off && <span className="ct-soon">Not available yet</span>}
                     </button>
                   );
@@ -497,6 +512,9 @@ function ScheduleForm() {
       </div>
 
       <footer className="cs-foot">
+        {isOly && !loading && !ready && specState !== 'loading' && !classLevel && (
+          <p className="cs-foot-why" role="status">{noneReady ? 'No class has a paper yet, so this cannot be started.' : 'Pick a class that is available to start.'}</p>
+        )}
         <button type="button" className="cs-btn cs-btn-primary" disabled={blocked} onClick={generate}>
           {isOly ? 'Start Paper' : 'Generate Test'} <ChevronRight size={18} />
         </button>

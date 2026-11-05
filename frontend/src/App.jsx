@@ -3,6 +3,7 @@ import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './hooks/useAuth';
 import { LoadingProvider } from './hooks/useLoading';
 import AppRoutes from './routes';
+import ToastDedupe from './components/ToastDedupe';
 import './styles/global.css';
 
 // The route table, the shell choice and the auth guards all live in routes.jsx
@@ -28,6 +29,7 @@ export default function App() {
               duration: 3000,
             }}
           />
+          <ToastDedupe />
           <AppRoutes />
         </LoadingProvider>
       </AuthProvider>
