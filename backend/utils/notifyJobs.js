@@ -72,11 +72,15 @@ const liveUserIds = async (userIds) => {
 // 1. Paper ready. Awaited by /start BEFORE the attempt row is created - the
 // live check would otherwise see the attempt this very request is about to
 // make. Never throws: a notification problem must not fail the start.
-const notifyExamReady = async ({ user_id, scheduled_exam_id, exam_name }) => {
+// usedNote: say that the test is already used (the credit is taken as the paper is created). Callers pass paymentsLive(): while the
+// free-tests window is not enforced there is no count worth warning about.
+const USED_NOTE = 'A test is used when its paper is created, even if you leave it unfinished.';
+const readyBody = (usedNote) => `Your paper is built and waiting. Tap to open it.${usedNote ? ` ${USED_NOTE}` : ''}`;
+const notifyExamReady = async ({ user_id, scheduled_exam_id, exam_name, usedNote = false }) => {
   try {
     if ((await liveUserIds([user_id])).size) return;
     // notify() does not await the push; the row insert is a single write.
-    await notify({ user_id, type: 'exam_ready', title: `${exam_name} is ready`, body: 'Your paper is built and waiting. Tap to open it.', metadata: { scheduled_exam_id } });
+    await notify({ user_id, type: 'exam_ready', title: `${exam_name} is ready`, body: readyBody(usedNote), metadata: { scheduled_exam_id } });
   } catch (e) { console.error('[notifyExamReady]', e.message); }
 };
 
@@ -155,4 +159,4 @@ const runPlanExpiry = () => serial(async () => {
   return todo.length;
 });
 
-module.exports = { examNameOf, notifyExamReady, runReminders, runPlanExpiry, liveUserIds, pickTier, openAttempts };
+module.exports = { examNameOf, when, readyBody, USED_NOTE, notifyExamReady, runReminders, runPlanExpiry, liveUserIds, pickTier, openAttempts };
