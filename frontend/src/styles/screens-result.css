@@ -95,7 +95,7 @@
 .rs-bar span { display: block; height: 100%; border-radius: var(--rad-full); background: var(--blue); animation: rs-grow .7s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes rs-grow { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); transform-origin: left; } }
 
-/* Where did my marks go: a waterfall on a 0..max scale. Label above the bar so nothing is squeezed at 375px; every value is also written as text. */
+/* Where did my marks go: left-aligned bars on a 0..max scale (width = share of the maximum). Label above the bar so nothing is squeezed at 375px; every value is also written as text. */
 .rs-wf { background: var(--dark-2); border: 1px solid var(--dark-line); border-radius: var(--rad); padding: var(--s3) var(--s4); }
 .rs-wf-row { padding: var(--s2) 0; }
 .rs-wf-row + .rs-wf-row { border-top: 1px solid var(--dark-line); }
