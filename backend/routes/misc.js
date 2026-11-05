@@ -34,7 +34,9 @@ userRouter.get('/profile', auth, async (req, res) => {
     const badges = await UserBadge.findAll({ where: { user_id: user.id } });
     const referrals = await Referral.findAll({ where: { referrer_id: user.id } });
     const subscription = await Subscription.findOne({ where: { user_id: user.id, status: 'active' }, order: [['created_at', 'DESC']] });
-    res.json({ user: userView(user), badges, referrals_count: referrals.length, subscription });
+    // The CODE of the friend whose code this account signed up with (shown as "Joined with referral code"), never their name or email. null when nobody referred them.
+    const referrer = user.referred_by ? await User.findByPk(user.referred_by, { attributes: ['referral_code'] }) : null;
+    res.json({ user: userView(user), badges, referrals_count: referrals.length, subscription, referred_by_code: referrer?.referral_code || null });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
