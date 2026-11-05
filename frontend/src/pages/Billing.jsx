@@ -11,6 +11,7 @@ import { orderedPlans, freeExpiry, formatStamp, firstTutorPlan, testsLeft, packE
 import { planFeatures } from '../legal/planFeatures';
 import FeatureList from '../legal/FeatureList';
 import { useCatalogue } from '../lib/catalogue';
+import ReceiptSheet from '../components/ReceiptSheet';
 
 // ── BILLING ───────────────────────────────────────────────────────────────────
 // Web-only: the route is not registered in the Android app (routes.jsx) and every link to it is
@@ -24,6 +25,8 @@ export default function Billing() {
   const [gstRate, setGstRate] = useState(0); // from the API: 0 means prices are final amounts
   const [history, setHistory] = useState([]);
   const [buying, setBuying] = useState(null);
+  const [receipt, setReceipt] = useState(null);       // the invoice shown in the sheet
+  const [receiptBusy, setReceiptBusy] = useState(null); // id of the receipt being fetched: further taps are ignored until it answers
   const olympiad = useCatalogue().olympiad.length > 0; // olympiad series are listed only while the flag is on
 
   // Prices, test counts, validity and the tutor flag all come from GET /payments/plans (the object
@@ -37,6 +40,15 @@ export default function Billing() {
     fetchPlans();
     paymentAPI.history().then(r => setHistory(r.data.transactions || [])).catch(() => {});
   }, []);
+
+  // One tap, one result: the sheet opens, or one error toast. Taps while it loads do nothing (the button shows it is busy).
+  const openReceipt = async (id) => {
+    if (receiptBusy) return;
+    setReceiptBusy(id);
+    try { setReceipt((await paymentAPI.invoice(id)).data.invoice); }
+    catch (err) { toast.error(err.response?.data?.error || 'Could not load the receipt. Check your connection and try again.'); }
+    setReceiptBusy(null);
+  };
 
   const withGst = (price) => Math.round(price * (1 + gstRate));
 
@@ -247,7 +259,9 @@ export default function Billing() {
                     <td className="text-sm">{t.metadata?.description || t.type}</td>
                     <td className="text-sm text-accent">₹{t.amount_with_gst || t.amount}</td>
                     <td><span className={`badge ${t.status === 'success' ? 'badge-green' : t.status === 'pending' ? 'badge-gold' : 'badge-red'}`}>{t.status}</span></td>
-                    <td><button className="btn btn-ghost btn-sm" onClick={() => paymentAPI.invoice(t.id).then(r => toast.success(`Receipt: ${r.data.invoice.number}`))}>📄</button></td>
+                    <td>{t.status === 'success'
+                      ? <button className="btn btn-ghost btn-sm" aria-label="View receipt" disabled={!!receiptBusy} onClick={() => openReceipt(t.id)}>{receiptBusy === t.id ? '…' : '📄'}</button>
+                      : <span className="text-muted text-sm" title="A receipt exists for successful payments only">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -255,6 +269,8 @@ export default function Billing() {
           </div>
         </div>
       )}
+
+      {receipt && <ReceiptSheet invoice={receipt} onClose={() => setReceipt(null)} />}
     </div>
   );
 }
