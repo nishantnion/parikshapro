@@ -51,6 +51,12 @@
   display: flex; flex-direction: column; gap: var(--s2);
 }
 
+/* In the mobile shell .shell-main keeps var(--s4) of bottom padding, and a sticky edge stops at the padding, so the bar floated 16px above the
+   tab bar and jumped by that much whenever the page went from short to long (Schedule for later opens a picker). Cancel the padding for this
+   screen: it grows into it, and the bar is pinned flush to the tab bar in every state. */
+.shell.has-tabbar .cs-screen { margin-bottom: calc(-1 * var(--s4)); min-height: calc(100% + var(--s4)); }
+.shell.has-tabbar .cs-foot { bottom: calc(-1 * var(--s4)); }
+
 .cs-btn {
   width: 100%; min-height: 48px;
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
@@ -64,6 +70,9 @@
 .cs-btn-ghost { background: var(--card); color: var(--ink-2); border-color: var(--line); }
 .cs-btn-ghost:active:not(:disabled) { background: var(--card-2); transform: scale(.985); }
 .cs-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Why the primary button is off (olympiad with no available class picked). */
+.cs-foot-why { margin: 0; font-size: var(--f-cap); color: var(--ink-3); text-align: center; }
 
 /* A quiet text action under the primary button — "Schedule for later". */
 .cs-textbtn {
@@ -353,9 +362,9 @@
 .ct-classes::-webkit-scrollbar { display: none; }
 .ct-classes .ct-pill { flex: none; white-space: nowrap; scroll-snap-align: start; gap: var(--s2); }
 .ct-soon { font-size: var(--f-cap); font-weight: var(--w-med); color: var(--ink-3); }
-/* A class with no paper yet: still tappable (it says why), but quiet, and the label sits UNDER the class so the chip stays narrow. */
+/* A class with no paper yet: disabled and greyed (never shown as chosen), and says why, and the label sits UNDER the class so the chip stays narrow. */
 .ct-classes .ct-pill.ct-pill-off { flex-direction: column; gap: 0; line-height: 1.2; padding-block: var(--s1); color: var(--ink-3); border-style: dashed; }
-.ct-classes .ct-pill.ct-pill-off[aria-pressed='true'] { color: var(--blue-ink); border-style: solid; }
+.ct-classes .ct-pill.ct-pill-off { background: var(--card-2); opacity: .7; cursor: not-allowed; }
 .ct-pill[aria-pressed='true'] .ct-soon { color: var(--blue-ink); }
 
 /* Level 1 / Level 2: a segmented control that replaces the difficulty pills. */
