@@ -112,9 +112,12 @@ export default function MyTests() {
       <div className="ui-wrap ui-wide">
         <header className="tt-head">
           <h1 className="tt-title">Tests</h1>
-          <button type="button" className="tt-create" onClick={() => navigate('/schedule')}>
-            <Plus size={18} strokeWidth={2.4} aria-hidden="true" /> Create Test
-          </button>
+          {/* One create button at a time: the empty state below has its own, so this one waits until there is a test. */}
+          {!(status === 'ok' && items.length === 0 && filter === 'all') && (
+            <button type="button" className="tt-create" onClick={() => navigate('/schedule')}>
+              <Plus size={18} strokeWidth={2.4} aria-hidden="true" /> Create Test
+            </button>
+          )}
         </header>
 
         {pills.length > 1 && (

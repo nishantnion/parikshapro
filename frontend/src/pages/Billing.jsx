@@ -12,6 +12,7 @@ import { planFeatures } from '../legal/planFeatures';
 import FeatureList from '../legal/FeatureList';
 import { useCatalogue } from '../lib/catalogue';
 import ReceiptSheet from '../components/ReceiptSheet';
+import PlanIcon from '../components/PlanIcon';
 
 // ── BILLING ───────────────────────────────────────────────────────────────────
 // Web-only: the route is not registered in the Android app (routes.jsx) and every link to it is
@@ -180,7 +181,10 @@ export default function Billing() {
             {action === 'upgrade' && currentRank > 0 && PLAN_RANK[p.id] === currentRank + 1 && <div style={{ position: 'absolute', top: -12, left: '50%', transform: 'translateX(-50%)', background: '#00d4aa', color: '#000', fontSize: 10, fontWeight: 800, padding: '3px 12px', borderRadius: 20, whiteSpace: 'nowrap' }}>⬆ NEXT STEP</div>}
 
             {/* Header */}
-            <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>{p.label}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 16, fontWeight: 700, letterSpacing: 0.5, marginBottom: 2 }}>
+              <PlanIcon id={p.id} color={color} />
+              <span style={{ minWidth: 0 }}>{p.label}</span>
+            </div>
 
             {/* Price */}
             <div style={{ fontSize: 28, fontWeight: 700, color, lineHeight: 1, margin: '8px 0 2px' }}>₹{p.basePrice}</div>
