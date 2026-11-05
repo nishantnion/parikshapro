@@ -27,13 +27,13 @@ const DUMMY_HASH = bcrypt.hashSync('no-such-user-timing-guard', BCRYPT_ROUNDS);
 const RESET_SENT = 'If that email is registered, a reset link is on its way.';
 
 // Two refresh-token lifetime classes. "Keep me signed in" (and Google sign-in, register, the native app) gets the long one; an
-// unticked login gets the short one. The class rides in the signed refresh JWT as `rem: true` and /refresh keeps it on rotation, so no
-// column is needed. A token without the claim (older than this change, or any other shape) is the SHORT class: only exactly `true` is long.
+// unticked login gets the short one. The class rides in the signed refresh JWT as `rem` (true/false) and /refresh keeps it on rotation, so no
+// column is needed. A signed token with NO claim predates this change and keeps the LONG class; a present `rem` that is not exactly `true` is short.
 const REFRESH_LONG = '60d';
 const REFRESH_SHORT = '1d';
 const generateTokens = (user, remember = false) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
-  const refresh = jwt.sign(remember === true ? { id: user.id, rem: true } : { id: user.id }, process.env.JWT_REFRESH_SECRET, { expiresIn: remember === true ? REFRESH_LONG : REFRESH_SHORT });
+  const refresh = jwt.sign({ id: user.id, rem: remember === true }, process.env.JWT_REFRESH_SECRET, { expiresIn: remember === true ? REFRESH_LONG : REFRESH_SHORT });
   return { access, refresh };
 };
 // Optional on every route that takes it: absent means the long class (a client from before this change never sent it and always got a
@@ -402,7 +402,7 @@ router.post('/refresh', async (req, res) => {
     const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findByPk(decoded.id);
     if (!user || isDeleted(user) || user.refresh_token !== refresh_token) return res.status(401).json({ error: 'Invalid refresh token' });
-    const { access, refresh } = generateTokens(user, decoded.rem === true); // the lifetime class survives rotation; no claim = short
+    const { access, refresh } = generateTokens(user, decoded.rem === undefined || decoded.rem === true); // class survives rotation; no claim = a pre-change session = long; any other value = short
     await user.update({ refresh_token: refresh });
     res.json({ tokens: { access, refresh } });
   } catch (err) {

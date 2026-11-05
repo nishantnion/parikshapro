@@ -36,7 +36,7 @@ test('remember:true -> 60-day refresh token carrying rem; remember:false -> 1 da
   const a = await post('/login', { email, password: 'secret1', remember: true });
   assert.strictEqual(a.status, 200); assert.strictEqual(life(a.json.tokens.refresh), 60 * DAY); assert.strictEqual(jwt.decode(a.json.tokens.refresh).rem, true);
   const b = await post('/login', { email, password: 'secret1', remember: false });
-  assert.strictEqual(b.status, 200); assert.strictEqual(life(b.json.tokens.refresh), DAY); assert.strictEqual(jwt.decode(b.json.tokens.refresh).rem, undefined);
+  assert.strictEqual(b.status, 200); assert.strictEqual(life(b.json.tokens.refresh), DAY); assert.strictEqual(jwt.decode(b.json.tokens.refresh).rem, false);
   assert.strictEqual(life(b.json.tokens.access), 3600, 'the access token lifetime is untouched');
 });
 
@@ -73,10 +73,12 @@ test('the lifetime class survives /refresh rotation, both ways, and the rotated-
   }
 });
 
-test('no claim, rem:false, rem:"true", rem:1 all rotate to the SHORT class; a forged rem fails the signature', async () => {
+test('legacy token with no claim rotates to LONG; rem:false, "true", 1, [true] rotate to SHORT; a forged rem fails the signature', async () => {
   const { u } = await mkUser();
   const mint = async (claims, secret = 'y') => { const t = jwt.sign({ id: u.id, ...claims }, secret, { expiresIn: '30d' }); await u.update({ refresh_token: t }); return t; };
-  for (const claims of [{}, { rem: false }, { rem: 'true' }, { rem: 1 }, { rem: [true] }]) {
+  const legacy = await post('/refresh', { refresh_token: await mint({}) });
+  assert.strictEqual(legacy.status, 200); assert.strictEqual(life(legacy.json.tokens.refresh), 60 * DAY); assert.strictEqual(jwt.decode(legacy.json.tokens.refresh).rem, true);
+  for (const claims of [{ rem: false }, { rem: 'true' }, { rem: 1 }, { rem: [true] }]) {
     const r = await post('/refresh', { refresh_token: await mint(claims) });
     assert.strictEqual(r.status, 200, JSON.stringify(claims)); assert.strictEqual(life(r.json.tokens.refresh), DAY, JSON.stringify(claims));
   }
