@@ -2,6 +2,7 @@
 // web build, so importing this from main.jsx is safe for both targets.
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { notificationDestination } from './config';
+import { authStorage } from './lib/authStorage';
 import { androidBackAction } from './androidBack';
 // Both of these are already in the main bundle (useAuth.jsx and friends import
 // them statically), so there is no lazy-load win in dynamically importing them
@@ -42,7 +43,7 @@ export async function initPush() {
   if (!Capacitor.isNativePlatform()) return;
   // A token with nobody attached to it is useless to the backend and just
   // means one more row to clean up later — only register signed-in devices.
-  if (!localStorage.getItem('pp_access_token')) return;
+  if (!authStorage.getAccess()) return;
   if (pushInitialized || permissionDenied) return;
   pushInitialized = true;
 
