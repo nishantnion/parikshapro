@@ -89,6 +89,7 @@ const adminWriteLimiter = mk(10, 'Too many admin changes, slow down'); // user r
 // POST /admin/test-mail sends a real email on every call. Hourly and per admin, so a stolen admin session cannot turn it into a mail cannon (the mail only ever goes to that admin's own address, this bounds the volume).
 const testMailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyGenerator: limiterKey, message: { error: 'Too many test mails, try again in an hour', reason: 'rate_limited' } });
 const mistakesLimiter = mk(30, 'Too many requests');   // GET /user/mistakes reads up to 20 stored papers per call
+const forumWriteLimiter = mk(20, 'Too many forum changes, slow down');   // PUT/DELETE on your own forum posts and replies
 const adminReadLimiter = mk(120, 'Too many requests');   // admin read-only lists that have no limiter of their own (GET /admin/audit)
 // Spec is read when the picker renders class chips; flag is a write a student triggers by hand.
 const olympiadSpecLimiter = mk(30, 'Too many requests');
@@ -103,4 +104,4 @@ const deleteAccountMsg = { error: 'Too many attempts. Please wait a while and tr
 const deleteAccountUserLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyGenerator: limiterKey, message: deleteAccountMsg });
 const deleteAccountIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, keyGenerator: (req) => ipKeyGenerator(req.ip), message: deleteAccountMsg });
 
-module.exports = { limiter, authLimiter, aiLimiter, startLimiter, beginLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };
+module.exports = { limiter, authLimiter, aiLimiter, startLimiter, beginLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };

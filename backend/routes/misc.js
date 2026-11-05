@@ -5,7 +5,7 @@ const { auth, adminAuth, superadminAuth, optionalAuth, notDeleted, isDeleted } =
 const {
   User, Contest, ContestEnrollment, ExamAttempt, GeneratedExam,
   ForumPost, ForumReply, ForumVote, StudyNote, Notification,
-  UserBadge, Referral, Subscription, Transaction, DeviceToken, AdminAuditLog
+  UserBadge, Referral, Subscription, Transaction, DeviceToken, AdminAuditLog, sequelize
 } = require('../models');
 const { generateStudyNote, chatWithTutor } = require('../utils/ai');
 const { sanitizeTutorMessages } = require('../utils/tutorContext');
@@ -16,7 +16,7 @@ const { mailStatus, sendMail, emailTemplates, redactSecrets } = require('../util
 const { withTimeout } = require('../utils/withTimeout');
 const { gstRate, amountWithTax } = require('../utils/tax');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { tutorAllowed, reopenedDeadline, userView } = require('./payments');
 const { packExpired, testsLeft } = require('../utils/packTests');
@@ -485,6 +485,93 @@ forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
     else { await ForumVote.create({ user_id: req.user.id, target_id: reply.id, target_type: 'reply', vote: 'up' }); await reply.increment('upvotes'); }
     await reply.reload();
     res.json({ upvotes: reply.upvotes });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+// Edit / delete your own post or reply. The owner check is part of every WHERE (user_id = caller), so a lost race or a forged id changes
+// nothing; the pre-read only picks the admin path. Only the whitelisted fields are ever read from the body (never pinned / user_id /
+// votes / status / created_at). Content is stored raw like create does (clients render text, never HTML), with length caps that create lacks.
+// Not found and not yours are both 404. Items moderators removed / flagged cannot be edited or deleted by their author (keeps the evidence).
+// An admin deleting someone else's item reuses the moderation path (status 'removed' + audit log) instead of a hard delete.
+const fIdParam = param('id').isString().isUUID();
+const fInvalid = (req, res) => { const e = validationResult(req); if (e.isEmpty()) return false; res.status(400).json({ error: e.array()[0].msg }); return true; };
+const fTitle = body('title').optional().isString().withMessage('Title must be text').bail().trim().isLength({ min: 1, max: 300 }).withMessage('Title must be 1 to 300 characters');
+const fBody = body('body').optional().isString().withMessage('Body must be text').bail().trim().isLength({ min: 1, max: 10000 }).withMessage('Body must be 1 to 10000 characters');
+const fExam = body('exam_category_id').optional({ values: 'null' }).isString().withMessage('Invalid exam').bail().trim().matches(/^[A-Za-z0-9_-]{0,30}$/).withMessage('Invalid exam');
+const dropReplyCount = (postId, n, transaction) => ForumPost.update({ reply_count: sequelize.literal(`CASE WHEN reply_count > ${n | 0} THEN reply_count - ${n | 0} ELSE 0 END`) }, { where: { id: postId }, transaction, silent: true });
+
+forumRouter.put('/posts/:id', auth, forumWriteLimiter, [fIdParam, fTitle, fBody, fExam], async (req, res) => {
+  if (fInvalid(req, res)) return;
+  try {
+    const fields = ['title', 'body', 'exam_category_id'].filter(k => req.body[k] !== undefined);
+    if (!fields.length) return res.status(400).json({ error: 'Nothing to update' });
+    const vals = Object.fromEntries(fields.map(k => [k, k === 'exam_category_id' ? (req.body[k] || null) : req.body[k]]));
+    const [n] = await ForumPost.update(vals, { where: { id: req.params.id, user_id: req.user.id, status: 'active' }, fields });
+    if (!n) return res.status(404).json({ error: 'Not found' });
+    const post = await ForumPost.findByPk(req.params.id, { include: [{ model: User, attributes: ['name'] }] });
+    if (!post) return res.status(404).json({ error: 'Not found' });
+    res.json({ post: forumPostView(post, req.user.id) });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+forumRouter.delete('/posts/:id', auth, forumWriteLimiter, [fIdParam], async (req, res) => {
+  if (fInvalid(req, res)) return;
+  try {
+    const post = await ForumPost.findByPk(req.params.id);
+    if (!post) return res.status(404).json({ error: 'Not found' });
+    if (post.user_id !== req.user.id) {
+      if (!isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
+      const before = { status: post.status, is_pinned: post.is_pinned };
+      await post.update({ status: 'removed' }, { fields: ['status'] });
+      await audit(req, { action: 'forum.moderate', target_type: 'forum_post', target_id: post.id, before, after: post.get({ clone: true }) });
+      return res.json({ deleted: true, moderated: true });
+    }
+    const done = await sequelize.transaction(async (transaction) => {
+      // Reply ids first: where a foreign key cascades, destroying the post would take the replies with it and leave their votes behind.
+      const replyIds = (await ForumReply.findAll({ where: { post_id: post.id }, attributes: ['id'], raw: true, transaction })).map(r => r.id);
+      const n = await ForumPost.destroy({ where: { id: post.id, user_id: req.user.id, status: 'active' }, transaction });
+      if (!n) return false;
+      await ForumVote.destroy({ where: { target_id: [post.id, ...replyIds] }, transaction });
+      await ForumReply.destroy({ where: { post_id: post.id }, transaction });
+      return true;
+    });
+    if (!done) return res.status(404).json({ error: 'Not found' });
+    res.json({ deleted: true });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+forumRouter.put('/replies/:id', auth, forumWriteLimiter, [fIdParam, body('body').exists().withMessage('Body required'), fBody], async (req, res) => {
+  if (fInvalid(req, res)) return;
+  try {
+    const reply = await ForumReply.findOne({ where: { id: req.params.id, user_id: req.user.id, status: 'active' } });
+    const parent = reply && await ForumPost.findByPk(reply.post_id);
+    if (!reply || !parent || parent.status !== 'active') return res.status(404).json({ error: 'Not found' });
+    const [n] = await ForumReply.update({ body: req.body.body }, { where: { id: reply.id, user_id: req.user.id, status: 'active' }, fields: ['body'] });
+    if (!n) return res.status(404).json({ error: 'Not found' });
+    const fresh = await ForumReply.findByPk(reply.id, { include: [{ model: User, attributes: ['name'] }] });
+    if (!fresh) return res.status(404).json({ error: 'Not found' });
+    res.json({ reply: forumItemView(fresh.toJSON(), req.user.id) });
+  } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
+});
+
+forumRouter.delete('/replies/:id', auth, forumWriteLimiter, [fIdParam], async (req, res) => {
+  if (fInvalid(req, res)) return;
+  try {
+    const reply = await ForumReply.findByPk(req.params.id);
+    if (!reply) return res.status(404).json({ error: 'Not found' });
+    const mine = reply.user_id === req.user.id;
+    if (!mine && !isAdmin(req.user)) return res.status(404).json({ error: 'Not found' });
+    const done = await sequelize.transaction(async (transaction) => {
+      const where = { id: reply.id, status: 'active', ...(mine ? { user_id: req.user.id } : {}) };
+      const n = mine ? await ForumReply.destroy({ where, transaction }) : (await ForumReply.update({ status: 'removed' }, { where, transaction }))[0];
+      if (!n) return false;
+      if (mine) await ForumVote.destroy({ where: { target_id: reply.id }, transaction });
+      await dropReplyCount(reply.post_id, 1, transaction);
+      return true;
+    });
+    if (!done) return res.status(404).json({ error: 'Not found' });
+    if (!mine) await audit(req, { action: 'forum.moderate', target_type: 'forum_reply', target_id: reply.id, before: { status: 'active' }, after: { status: 'removed' } });
+    res.json({ deleted: true, ...(mine ? {} : { moderated: true }) });
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
