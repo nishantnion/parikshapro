@@ -105,3 +105,15 @@ test('wrong password and unknown email still 401 whatever remember says', async 
   assert.strictEqual((await post('/login', { email, password: 'nope', remember: true })).status, 401);
   assert.strictEqual((await post('/login', { email: 'nobody@example.test', password: 'nope', remember: false })).status, 401);
 });
+
+test('password reset signs out every device: an older refresh token stops working, a new login works', async () => {
+  const { u, email } = await mkUser();
+  const old = (await post('/login', { email, password: 'secret1', remember: true })).json.tokens.refresh;
+  await u.update({ reset_token: 'reset-tok-1', reset_token_expires: new Date(Date.now() + 600000) });
+  assert.strictEqual((await post('/reset-password', { token: 'reset-tok-1', password: 'newsecret1' })).status, 200);
+  assert.strictEqual((await M.User.findByPk(u.id)).refresh_token, null);
+  assert.strictEqual((await post('/refresh', { refresh_token: old })).status, 401);
+  assert.strictEqual((await post('/login', { email, password: 'secret1' })).status, 401, 'old password is gone');
+  const fresh = await post('/login', { email, password: 'newsecret1', remember: false });
+  assert.strictEqual(fresh.status, 200); assert.strictEqual((await post('/refresh', { refresh_token: fresh.json.tokens.refresh })).status, 200);
+});

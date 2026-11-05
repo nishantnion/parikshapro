@@ -452,7 +452,7 @@ router.post('/reset-password', async (req, res) => {
     const user = await User.findOne({ where: { reset_token: token } });
     if (!user || !user.reset_token_expires || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    await user.update({ password_hash, reset_token: null, reset_token_expires: null });
+    await user.update({ password_hash, reset_token: null, reset_token_expires: null, refresh_token: null }); // a reset signs out every device
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
     (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));

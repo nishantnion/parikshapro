@@ -58,7 +58,7 @@ export function Login() {
     e?.preventDefault();
     setLoading(true);
     try {
-      await login(form.email, form.password, remember);
+      await login(form.email, form.password, Capacitor.isNativePlatform() || remember); // the app always keeps the session
       toast.success('Welcome back! 👋');
       // No navigate() here: login() has set the user, and the redirect below takes them on (replace, so Back never returns to this form).
     } catch (err) {
@@ -101,10 +101,12 @@ export function Login() {
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 16 }}>
             <div>
+              {!Capacitor.isNativePlatform() && <>
               <label htmlFor="login-remember" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
                 <input id="login-remember" name="remember" type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} /> Keep me signed in
               </label>
               <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>Keep me signed in on this device. Use only on your own phone or laptop.</div>
+              </>}
             </div>
             <Link to="/forgot-password" style={{ color: 'var(--accent)', fontSize: 13, textDecoration: 'none', whiteSpace: 'nowrap' }}>Forgot password?</Link>
           </div>
