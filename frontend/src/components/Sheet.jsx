@@ -1,20 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import useDialogBehaviour from '../hooks/useDialogBehaviour';
 import '../styles/sheet.css';
 
 // A small bottom sheet for reading one thing in place (a receipt, a notification). Portalled to <body> so a scrolling shell or a
-// transformed parent can never clip it, and so the print stylesheet can hide #root and print only the sheet.
-// Tap the scrim, press Esc or tap the X to close; focus goes in on open and back to the opener on close.
+// transformed parent can never clip it. Tap the scrim, press Esc, Android Back or the X to close (hooks/useDialogBehaviour.js).
 export default function Sheet({ title, onClose, children, label }) {
   const ref = useRef(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    ref.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus(); };
-  }, [onClose]);
+  useDialogBehaviour(ref, onClose);
 
   return createPortal(
     <div className="pp-sheet-scrim" role="dialog" aria-modal="true" aria-label={label || title} onClick={onClose}>

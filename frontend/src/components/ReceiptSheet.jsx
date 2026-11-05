@@ -29,6 +29,13 @@ export default function ReceiptSheet({ invoice, onClose }) {
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const copy = async () => { if (await copyText(receiptText(invoice))) toast.success('Receipt details copied'); else toast.error('Could not copy. Take a screenshot instead.'); };
+  // The print stylesheet applies only while body has .pp-printing (sheet.css), so Ctrl+P elsewhere is never blank.
+  const printIt = () => {
+    const done = () => { document.body.classList.remove('pp-printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    document.body.classList.add('pp-printing');
+    window.print();
+  };
   const share = async () => {
     if (busy) return;
     setBusy(true);
@@ -48,7 +55,7 @@ export default function ReceiptSheet({ invoice, onClose }) {
       <div className="rc-foot">Questions about this payment: {BUSINESS.supportEmail}</div>
 
       <div className="pp-sheet-actions pp-no-print">
-        {!IS_NATIVE && <button type="button" className="pp-btn pp-btn-primary" onClick={() => window.print()}><Printer size={18} /> Print / Save as PDF</button>}
+        {!IS_NATIVE && <button type="button" className="pp-btn pp-btn-primary" onClick={printIt}><Printer size={18} /> Print / Save as PDF</button>}
         {IS_NATIVE && canShare && <button type="button" className="pp-btn pp-btn-primary" disabled={busy} onClick={share}><Share2 size={18} /> Share receipt</button>}
         <button type="button" className={`pp-btn ${IS_NATIVE && canShare ? 'pp-btn-ghost' : IS_NATIVE ? 'pp-btn-primary' : 'pp-btn-ghost'}`} onClick={copy}><Copy size={18} /> Copy details</button>
         {invoice.razorpay_invoice_url && <a className="pp-btn pp-btn-ghost" href={invoice.razorpay_invoice_url} target="_blank" rel="noopener noreferrer"><ExternalLink size={18} /> Open Razorpay invoice</a>}

@@ -64,11 +64,12 @@
 @keyframes pp-rise { from { transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) { .pp-sheet, .pp-sheet-scrim { animation: none; } }
 
-/* Print / Save as PDF: only the sheet is printed, on white, with no chrome. */
+/* Print / Save as PDF: only while the receipt's own button is printing (body.pp-printing, set around window.print()), the page is hidden and
+   only the sheet is printed, on white. Ctrl+P anywhere else prints the page as usual. */
 @media print {
-  #root, .pp-no-print { display: none !important; }
-  .pp-sheet-scrim { position: static; background: none; display: block; animation: none; }
-  .pp-sheet { max-height: none; max-width: none; border-radius: 0; padding: 0; animation: none; }
-  .pp-sheet-body { overflow: visible; padding: 0; }
-  body { background: #fff; }
+  body.pp-printing #root, body.pp-printing .pp-no-print { display: none !important; }
+  body.pp-printing .pp-sheet-scrim { position: static; background: none; display: block; animation: none; }
+  body.pp-printing .pp-sheet { max-height: none; max-width: none; border-radius: 0; padding: 0; animation: none; }
+  body.pp-printing .pp-sheet-body { overflow: visible; padding: 0; }
+  body.pp-printing { background: #fff; }
 }

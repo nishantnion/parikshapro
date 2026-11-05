@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import useDialogBehaviour from '../hooks/useDialogBehaviour';
 import { createPortal } from 'react-dom';
 import '../styles/sheet.css';
 
@@ -6,17 +7,12 @@ import '../styles/sheet.css';
 // Used through hooks/useLogoutConfirm.jsx so Profile (phone) and the sidebar (laptop) ask the same question.
 export default function LogoutDialog({ busy, onCancel, onConfirm }) {
   const cancelRef = useRef(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    cancelRef.current?.focus();   // the safe choice has focus, so Enter never logs anyone out by accident
-    const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('keydown', onKey); if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus(); };
-  }, [onCancel]);
+  const boxRef = useRef(null);
+  useDialogBehaviour(boxRef, onCancel, cancelRef);   // the safe choice has focus, so Enter never logs anyone out by accident
 
   return createPortal(
     <div className="pp-dialog-scrim" onClick={onCancel}>
-      <div className="pp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="lo-title" aria-describedby="lo-body" onClick={e => e.stopPropagation()}>
+      <div className="pp-dialog" ref={boxRef} role="alertdialog" aria-modal="true" aria-labelledby="lo-title" aria-describedby="lo-body" onClick={e => e.stopPropagation()}>
         <div className="pp-dialog-title" id="lo-title">Log out of RankDesk?</div>
         <p className="pp-dialog-body" id="lo-body">You will need your email and password, or Google, to log in again.</p>
         <div className="pp-dialog-actions">
