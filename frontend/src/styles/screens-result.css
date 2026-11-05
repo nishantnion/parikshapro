@@ -356,10 +356,8 @@
 
 /* Profile body: a stack of columns on a phone (gap as before), two columns on a laptop web window. */
 .me-col { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
-/* One column (phone / narrow window): preparation, then the settings list, then legal + Danger zone + Log out last. The DOM order puts the
-   legal column second for the laptop grid, which places its columns explicitly and ignores `order`. */
-.me-col-b { order: 1; }
-.me-col-c { order: 2; }
+/* One column (phone / narrow window): DOM order is the visual order - preparation, settings list, then legal + Danger zone + Log out. The laptop
+   grid below places its columns explicitly. */
 .me-col .me-logout { width: 100%; }
 @media (min-width: 769px) {
   /* The sidebar is the Log out there; the Account row keeps its button for the mobile shell and the drawer-sized browser. */

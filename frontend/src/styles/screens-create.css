@@ -364,7 +364,7 @@
 .ct-soon { font-size: var(--f-cap); font-weight: var(--w-med); color: var(--ink-3); }
 /* A class with no paper yet: disabled and greyed (never shown as chosen), and says why, and the label sits UNDER the class so the chip stays narrow. */
 .ct-classes .ct-pill.ct-pill-off { flex-direction: column; gap: 0; line-height: 1.2; padding-block: var(--s1); color: var(--ink-3); border-style: dashed; }
-.ct-classes .ct-pill.ct-pill-off { background: var(--card-2); opacity: .7; cursor: not-allowed; }
+.ct-classes .ct-pill.ct-pill-off { background: var(--card-2); opacity: .7; cursor: not-allowed; }   /* aria-disabled, not disabled: a tap re-checks availability */
 .ct-pill[aria-pressed='true'] .ct-soon { color: var(--blue-ink); }
 
 /* Level 1 / Level 2: a segmented control that replaces the difficulty pills. */

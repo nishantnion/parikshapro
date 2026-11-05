@@ -220,29 +220,6 @@ export default function Profile() {
         </section>
 
         </div>
-        <div className="me-col me-col-c">
-        {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
-            works signed out. */}
-        <section aria-labelledby="me-legal">
-          <h2 className="me-card-title" id="me-legal" style={{ marginBottom: 'var(--s2)' }}>Legal &amp; policies</h2>
-          <div className="me-list">
-            {LEGAL_ROWS.map(({ to, label, icon: Icon }) => (
-              <button key={to} type="button" className="me-row" onClick={() => navigate(to)}>
-                <Icon size={19} className="me-row-icon" aria-hidden="true" />
-                <span className="me-row-label">{label}</span>
-                <ChevronRight size={18} className="me-row-chev" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <DeleteAccount />
-
-        {/* At the very bottom, below the legal links and the Danger zone, and always behind a confirmation. The laptop sidebar has its own. */}
-        <button type="button" className="me-btn me-btn-danger me-logout" onClick={askLogout}>
-          <LogOut size={16} aria-hidden="true" /> Log out
-        </button>
-        </div>
         <div className="me-col me-col-b">
         <div className="me-list">
           <Row icon={GraduationCap} label="Exam settings" expandable expanded={open === 'exam'} onClick={() => toggle('exam')} />
@@ -325,6 +302,29 @@ export default function Profile() {
 
           <Row icon={LifeBuoy} label="Help & community" onClick={() => navigate('/forum')} />
         </div>
+        </div>
+        <div className="me-col me-col-c">
+        {/* Public pages: the Play Store needs an in-app privacy link, and every one of these
+            works signed out. */}
+        <section aria-labelledby="me-legal">
+          <h2 className="me-card-title" id="me-legal" style={{ marginBottom: 'var(--s2)' }}>Legal &amp; policies</h2>
+          <div className="me-list">
+            {LEGAL_ROWS.map(({ to, label, icon: Icon }) => (
+              <button key={to} type="button" className="me-row" onClick={() => navigate(to)}>
+                <Icon size={19} className="me-row-icon" aria-hidden="true" />
+                <span className="me-row-label">{label}</span>
+                <ChevronRight size={18} className="me-row-chev" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <DeleteAccount />
+
+        {/* At the very bottom, below the legal links and the Danger zone, and always behind a confirmation. The laptop sidebar has its own. */}
+        <button type="button" className="me-btn me-btn-danger me-logout" onClick={askLogout}>
+          <LogOut size={16} aria-hidden="true" /> Log out
+        </button>
         </div>
       </div>
       {logoutDialog}
