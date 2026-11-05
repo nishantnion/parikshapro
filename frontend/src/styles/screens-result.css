@@ -295,8 +295,6 @@
 .me-who { flex: 1; min-width: 0; }
 .me-name { font-size: var(--f-h2); font-weight: var(--w-semi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-sub { font-size: var(--f-sub); color: var(--dark-ink-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.me-gear { display: grid; place-items: center; width: var(--tap); height: var(--tap); flex-shrink: 0; border: none; background: none; color: var(--dark-ink-2); border-radius: var(--rad-full); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.me-gear:active { background: var(--dark-2); color: var(--dark-ink); }
 
 .me-body { display: flex; flex-direction: column; gap: var(--s5); padding: var(--s5) var(--gutter) var(--s8); }
 
@@ -358,6 +356,11 @@
 
 /* Profile body: a stack of columns on a phone (gap as before), two columns on a laptop web window. */
 .me-col { display: flex; flex-direction: column; gap: var(--s5); min-width: 0; }
+/* One column (phone / narrow window): preparation, then the settings list, then legal + Danger zone + Log out last. The DOM order puts the
+   legal column second for the laptop grid, which places its columns explicitly and ignores `order`. */
+.me-col-b { order: 1; }
+.me-col-c { order: 2; }
+.me-col .me-logout { width: 100%; }
 @media (min-width: 769px) {
   /* The sidebar is the Log out there; the Account row keeps its button for the mobile shell and the drawer-sized browser. */
   .app-layout .me-logout { display: none; }

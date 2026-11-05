@@ -14,4 +14,8 @@
 .da-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 .da-actions .me-btn { flex: 1 1 140px; }
 .me-btn.da-go { background: var(--bad-ink); border-color: var(--bad-ink); color: #fff; font-weight: var(--w-bold); }
-.da-block a { color: var(--accent-ink); text-decoration: underline; }
+.da-block a { color: var(--blue); text-decoration: underline; font-weight: var(--w-semi); }   /* was --accent-ink, which is the white ink for text ON blue: the link was white on white */
+/* Not yet valid: clearly grey, not a faded red that looks live. It stays tappable (aria-disabled) so a tap can say what is missing. */
+.me-btn.da-go.da-off { background: var(--card-2); border-color: var(--line); color: var(--ink-3); opacity: 1; cursor: not-allowed; font-weight: var(--w-semi); }
+.da-need { margin: 0; font-size: var(--f-sub); color: var(--ink-3); }
+.da-need.bad { color: var(--bad-ink); font-weight: var(--w-semi); }

@@ -34,16 +34,20 @@ export default function DeleteAccount() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [tapped, setTapped] = useState(false);   // pressed while not valid: the message under the fields turns red
 
   useEffect(() => {
     if (hash === '#delete-account') { setOpen(true); ref.current?.scrollIntoView({ block: 'start' }); }
   }, [hash]);
 
-  const ready = password.length > 0 && confirm.trim().toUpperCase() === 'DELETE' && !busy;
+  const pwOk = password.length > 0;
+  const confirmOk = confirm.trim().toUpperCase() === 'DELETE';
+  const ready = pwOk && confirmOk && !busy;
+  const missing = [!pwOk && 'your current password', !confirmOk && 'the word DELETE'].filter(Boolean).join(' and ');
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!ready) return;
+    if (!ready) { setTapped(true); return; }
     setBusy(true); setError('');
     try {
       await userAPI.deleteAccount(password);
@@ -110,10 +114,11 @@ export default function DeleteAccount() {
             <input id="da-confirm" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={confirm} disabled={busy} onChange={e => setConfirm(e.target.value)} />
           </div>
           <p className="da-hint">Forgot your password? Log out and use &quot;Forgot password&quot; first. Signed up with Google? You have no password yet: choose &quot;Forgot password&quot; first to set one.</p>
+          {!ready && !busy && <p className={`da-need${tapped ? ' bad' : ''}`} role={tapped ? 'alert' : undefined}>{tapped ? 'Not deleted yet. ' : ''}To delete, enter {missing}.</p>}
           {error && <div className="da-error" role="alert">{error}</div>}
           <div className="da-actions">
-            <button type="button" className="me-btn" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setConfirm(''); setError(''); }}>Cancel</button>
-            <button type="submit" className="me-btn da-go" disabled={!ready}>{busy ? 'Deleting…' : 'Delete forever'}</button>
+            <button type="button" className="me-btn" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setConfirm(''); setError(''); setTapped(false); }}>Cancel</button>
+            <button type="submit" className={`me-btn da-go${ready || busy ? '' : ' da-off'}`} aria-disabled={!ready} disabled={busy}>{busy ? 'Deleting…' : 'Delete forever'}</button>
           </div>
         </form>
       )}
