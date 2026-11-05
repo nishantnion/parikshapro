@@ -137,8 +137,10 @@ function Delta({ value }) {
 }
 
 const LAST_NOTE = 'pp_last_note_v1';
-const readLastNote = () => {
-  try { const v = JSON.parse(localStorage.getItem(LAST_NOTE) || 'null'); return v && v.topic ? v : null; } catch { return null; }
+// Per account: the record carries the uid that wrote it (Study.jsx), so a phone another student used before never shows THEIR last topic on a
+// new account. A record without a matching uid (older builds wrote none) counts as no notes.
+const readLastNote = (uid) => {
+  try { const v = JSON.parse(localStorage.getItem(LAST_NOTE) || 'null'); return v && v.topic && uid && v.uid === uid ? v : null; } catch { return null; }
 };
 
 // A row that leads somewhere. One shape for every tool/link on Home.
@@ -225,6 +227,7 @@ function StartCard({ first, exam, testsLeft, open, verified, onStart, onVerify, 
       </button>
       <div className="hm-first-foot">{testsLeft} {onPack ? '' : 'free '}test{testsLeft === 1 ? '' : 's'} left</div>
       {freeEnds && formatStamp(freeEnds.ms) && <div className="hm-first-foot">Free tests expire on {formatStamp(freeEnds.ms)}</div>}
+      {PAYMENTS_LIVE && <div className="hm-first-foot">A test is used when its paper is created, even if you leave it unfinished.</div>}
     </section>
   );
 }
@@ -441,7 +444,7 @@ export default function Dashboard() {
   const wrongOther = Number(data?.last_wrong_other) || 0;   // wrong answers with no usable topic; 0 from a backend that predates the field
   const last = attempts[0] || null;
   const lastDelta = last ? (perExam(attempts).find(r => r.id === last.exam_category_id)?.delta ?? null) : null;
-  const lastNote = readLastNote();
+  const lastNote = readLastNote(user?.id);
   const examsTested = new Set(attempts.map(a => a.exam_category_id)).size;
   const rankRow = (ranks || []).find(x => x.all && x.all.total >= MIN_RANK_COHORT);
   // The exam is passed in: a topic the last test cost marks on belongs to THAT test's
@@ -472,27 +475,26 @@ export default function Dashboard() {
           </button>
         </header>
 
-        {target && (
+        {/* Target, plans and rank are one row of chips that wraps, not three rows. */}
+        {(target || BILLING_VISIBLE || rankRow) && (
           <div className="hm-chip-row">
-            <button type="button" className="hm-chip" onClick={() => navigate('/profile')}>
-              Target: {examLabel(target)} <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {BILLING_VISIBLE && (
-          <div className="hm-chip-row">
-            <button type="button" className="hm-chip" onClick={() => navigate('/billing')}>
-              Plans &amp; billing <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {/* Only with a real cohort to be ranked in, and labelled as RankDesk students.
-            "Rank 1 of 1" is true and means nothing. */}
-        {rankRow && (
-          <div className="hm-chip-row">
-            <button type="button" className="hm-chip" aria-label={'Rank ' + rankRow.all.rank + ' of ' + rankRow.all.total + ' RankDesk students. Open rankings.'} onClick={() => navigate('/rankings')}>
-              <Trophy size={16} aria-hidden="true" /> Rank {rankRow.all.rank} of {rankRow.all.total} on RankDesk · {examLabel(rankRow.exam)}
-            </button>
+            {target && (
+              <button type="button" className="hm-chip" onClick={() => navigate('/profile')}>
+                Target: {examLabel(target)} <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
+            {BILLING_VISIBLE && (
+              <button type="button" className="hm-chip" onClick={() => navigate('/billing')}>
+                Plans &amp; billing <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            )}
+            {/* Only with a real cohort to be ranked in, and labelled as RankDesk students.
+                "Rank 1 of 1" is true and means nothing. */}
+            {rankRow && (
+              <button type="button" className="hm-chip" aria-label={'Rank ' + rankRow.all.rank + ' of ' + rankRow.all.total + ' RankDesk students. Open rankings.'} onClick={() => navigate('/rankings')}>
+                <Trophy size={16} aria-hidden="true" /> Rank {rankRow.all.rank} of {rankRow.all.total} on RankDesk · {examLabel(rankRow.exam)}
+              </button>
+            )}
           </div>
         )}
 
@@ -625,7 +627,7 @@ export default function Dashboard() {
                   <LinkRow
                     icon={BookOpen}
                     title="Study notes"
-                    sub={lastNote ? 'Last: ' + lastNote.topic : 'A summary, formulas and practice questions for any topic'}
+                    sub={lastNote ? 'Last: ' + lastNote.topic : 'AI notes on any topic'}
                     onClick={() => navigate('/study')}
                   />
                 </li>

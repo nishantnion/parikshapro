@@ -112,7 +112,7 @@
   border-radius: var(--rad-full); background: var(--blue); border: 2px solid var(--card);
 }
 
-.hm-chip-row { display: flex; }
+.hm-chip-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .hm-chip {
   display: inline-flex; align-items: center; gap: var(--s1);
   min-height: var(--tap); padding: 0 var(--s3) 0 var(--s4);
@@ -121,7 +121,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 .hm-chip:active { background: var(--blue-soft); }
-.hm-chip svg { color: var(--ink-3); }
+.hm-chip svg { color: var(--ink-3); flex: none; }
+/* Three chips share a row on a phone: compact, and a long one wraps onto the next line instead of being cut. */
+@media (max-width: 480px) { .hm-chip { min-height: 36px; padding: 0 var(--s2) 0 var(--s3); font-size: var(--f-cap); text-align: left; } }
 .hm-cheer { font-size: var(--f-sub); color: var(--ink-2); }
 
 /* Your preparation */
