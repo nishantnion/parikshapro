@@ -19,6 +19,7 @@ const FIELDS = {
   user: { allow: ['plan_type', 'tests_remaining', 'is_verified', 'role'] },
   contest: { allow: ['title', 'exam_category_id', 'scheduled_at', 'duration_minutes', 'status', 'max_participants', 'enrollment_fee'], mark: ['prize_description'] },
   forum_post: { allow: ['status', 'is_pinned'] },
+  forum_reply: { allow: ['status'] },
   bank_question: { allow: ['review_status', 'correct', 'verifier_ok'], mark: ['question', 'options', 'solution', 'topic'] },
   flag: { allow: ['status', 'question_review_status'] },
   bank_build: { allow: ['series_id', 'class_level', 'variant', 'section_name', 'count', 'verify'], mark: ['topic'] },

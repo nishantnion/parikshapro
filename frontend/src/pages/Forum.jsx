@@ -80,7 +80,7 @@ export default function Forum() {
           </div>
           <div className="text-muted text-sm" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.body}</div>
           <div className="flex gap-12 mt-12 text-muted text-xs">
-            <span>👤 {p.User?.name}</span>
+            <span>👤 {p.User?.name}{p.is_you && <span className="badge badge-purple" style={{ marginLeft: 6 }}>Yours</span>}</span>
             <span>🕐 {new Date(p.created_at).toLocaleDateString()}</span>
             <span>💬 {p.reply_count}</span>
             <span>👍 {p.upvotes}</span>

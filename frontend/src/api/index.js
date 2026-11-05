@@ -179,6 +179,10 @@ export const forumAPI = {
   reply: (id, d) => api.post(`/forum/posts/${id}/reply`, d),
   votePost: (id, vote) => api.post(`/forum/posts/${id}/vote`, { vote }),
   voteReply: id => api.post(`/forum/replies/${id}/vote`),
+  editPost: (id, d) => api.put(`/forum/posts/${id}`, d),
+  deletePost: id => api.delete(`/forum/posts/${id}`),
+  editReply: (id, d) => api.put(`/forum/replies/${id}`, d),
+  deleteReply: id => api.delete(`/forum/replies/${id}`),
 };
 
 // Study
