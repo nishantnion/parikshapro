@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { House, FileText, BarChart3, User } from 'lucide-react';
 
@@ -21,6 +21,7 @@ export default function MobileShell({ children }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef(null);
+  const [scrolled, setScrolled] = useState(false);   // the page has moved: the status-bar band turns opaque
 
   const showBar = !BARELESS.some(p => pathname.startsWith(p));
 
@@ -42,7 +43,11 @@ export default function MobileShell({ children }) {
 
   return (
     <div className={`shell${showBar ? ' has-tabbar' : ''}`}>
-      <div className="shell-main" ref={mainRef}>{children}</div>
+      {/* The page draws under the system status bar (edge to edge), so scrolled content would run through the clock and battery icons.
+          This band is exactly the inset tall and opaque once the page has scrolled; at the very top it is clear, so a dark header
+          (the result reveal) keeps its own colour behind the bar. Zero height wherever there is no inset. */}
+      <div className={`shell-band${scrolled ? ' on' : ''}`} aria-hidden="true" />
+      <div className="shell-main" ref={mainRef} onScroll={(e) => { const y = e.currentTarget.scrollTop > 2; if (y !== scrolled) setScrolled(y); }}>{children}</div>
 
       {showBar && (
         <nav className="tabbar" role="navigation" aria-label="Main">

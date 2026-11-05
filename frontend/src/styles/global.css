@@ -384,6 +384,8 @@ body {
 .shell { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; background: var(--page); }
 .shell-main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
 .shell.has-tabbar .shell-main { padding-bottom: var(--s4); }
+.shell-band { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); z-index: 40; pointer-events: none; background: var(--card); box-shadow: 0 1px 0 var(--line); opacity: 0; transition: opacity .12s ease; }
+.shell-band.on { opacity: 1; }
 
 /* The app window is edge to edge, so a page that does not draw its own top bar starts underneath the status bar. The
    newer screens pad themselves (--safe-top in their own header); these are the older page-container ones: Notifications,
