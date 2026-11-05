@@ -49,6 +49,8 @@ export function Login() {
   const [params] = useSearchParams();
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPw, setShowPw] = useState(false);
+  // On by default: this is a mock-test app people come back to daily, and the native app always keeps the session anyway. Unticked = short session.
+  const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
@@ -56,7 +58,7 @@ export function Login() {
     e?.preventDefault();
     setLoading(true);
     try {
-      await login(form.email, form.password);
+      await login(form.email, form.password, Capacitor.isNativePlatform() || remember); // the app always keeps the session
       toast.success('Welcome back! 👋');
       // No navigate() here: login() has set the user, and the redirect below takes them on (replace, so Back never returns to this form).
     } catch (err) {
@@ -82,27 +84,37 @@ export function Login() {
 
           <GoogleButton consent />
 
+          <form onSubmit={handleSubmit} method="post">
           <div className="form-group">
-            <label className="label">Email</label>
-            <input className="input" type="email" placeholder="you@example.com" value={form.email} onChange={e => set('email', e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+            <label className="label" htmlFor="login-email">Email</label>
+            <input className="input" id="login-email" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="you@example.com" value={form.email} onChange={e => set('email', e.target.value)} />
           </div>
           <div className="form-group">
-            <label className="label">Password</label>
+            <label className="label" htmlFor="login-password">Password</label>
             <div style={{ position: 'relative' }}>
-              <input className="input" type={showPw ? 'text' : 'password'} placeholder="Your password" value={form.password} onChange={e => set('password', e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSubmit()} style={{ paddingRight: 40 }} />
+              <input className="input" id="login-password" name="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Your password" value={form.password} onChange={e => set('password', e.target.value)} style={{ paddingRight: 40 }} />
               <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
                 {showPw ? <EyeOff /> : <Eye />}
               </button>
             </div>
           </div>
 
-          <div style={{ textAlign: 'right', marginBottom: 16 }}>
-            <Link to="/forgot-password" style={{ color: 'var(--accent)', fontSize: 13, textDecoration: 'none' }}>Forgot password?</Link>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 16 }}>
+            <div>
+              {!Capacitor.isNativePlatform() && <>
+              <label htmlFor="login-remember" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+                <input id="login-remember" name="remember" type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} /> Keep me signed in
+              </label>
+              <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>Keep me signed in on this device. Use only on your own phone or laptop.</div>
+              </>}
+            </div>
+            <Link to="/forgot-password" style={{ color: 'var(--accent)', fontSize: 13, textDecoration: 'none', whiteSpace: 'nowrap' }}>Forgot password?</Link>
           </div>
 
-          <button className="btn btn-primary btn-full btn-lg" onClick={handleSubmit} disabled={loading}>
+          <button type="submit" className="btn btn-primary btn-full btn-lg" disabled={loading}>
             {loading ? '⏳ Signing in...' : '🚀 Sign In'}
           </button>
+          </form>
 
           <div style={{ textAlign: 'center', marginTop: 20, fontSize: 14, color: 'var(--muted)' }}>
             Don't have an account? <Link to="/register" style={{ color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>Register →</Link>
@@ -204,18 +216,18 @@ export function Register() {
           <div className="grid-2">
             <div className="form-group">
               <label className="label">Full Name *</label>
-              <input className="input" placeholder="Rahul Kumar" value={form.name} onChange={e => set('name', e.target.value)} />
+              <input className="input" id="reg-name" name="name" autoComplete="name" placeholder="Rahul Kumar" value={form.name} onChange={e => set('name', e.target.value)} />
             </div>
             <div className="form-group">
               <label className="label">Email *</label>
-              <input className="input" type="email" placeholder="rahul@example.com" value={form.email} onChange={e => set('email', e.target.value)} />
+              <input className="input" id="reg-email" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="rahul@example.com" value={form.email} onChange={e => set('email', e.target.value)} />
             </div>
           </div>
           <div className="grid-2">
             <div className="form-group">
               <label className="label">Password *</label>
               <div style={{ position: 'relative' }}>
-                <input className="input" type={showPw ? 'text' : 'password'} placeholder="Min 6 chars" value={form.password} onChange={e => set('password', e.target.value)} style={{ paddingRight: 40 }} />
+                <input className="input" id="reg-password" name="password" type={showPw ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Min 6 chars" value={form.password} onChange={e => set('password', e.target.value)} style={{ paddingRight: 40 }} />
                 <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
                   {showPw ? <EyeOff /> : <Eye />}
                 </button>
@@ -422,22 +434,24 @@ export function ResetPassword() {
           ) : (
             <>
               <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 20 }}>Enter your new password below</div>
+              <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} method="post">
               <div className="form-group" style={{ textAlign: 'left' }}>
-                <label className="label">New Password</label>
+                <label className="label" htmlFor="reset-password">New Password</label>
                 <div style={{ position: 'relative' }}>
-                  <input className="input" type={showPw ? 'text' : 'password'} placeholder="Min 6 characters" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} style={{ paddingRight: 40 }} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+                  <input className="input" id="reset-password" name="new-password" type={showPw ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Min 6 characters" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} style={{ paddingRight: 40 }} />
                   <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
                     {showPw ? <EyeOff /> : <Eye />}
                   </button>
                 </div>
               </div>
               <div className="form-group" style={{ textAlign: 'left' }}>
-                <label className="label">Confirm New Password</label>
-                <input className="input" type={showPw ? 'text' : 'password'} placeholder="Repeat password" value={form.confirm} onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))} onKeyDown={e => e.key === 'Enter' && handleSubmit()} />
+                <label className="label" htmlFor="reset-confirm">Confirm New Password</label>
+                <input className="input" id="reset-confirm" name="confirm-password" type={showPw ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Repeat password" value={form.confirm} onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))} />
               </div>
-              <button className="btn btn-primary btn-full btn-lg" onClick={handleSubmit} disabled={loading || !form.password || !form.confirm} style={{ marginTop: 8 }}>
+              <button type="submit" className="btn btn-primary btn-full btn-lg" disabled={loading || !form.password || !form.confirm} style={{ marginTop: 8 }}>
                 {loading ? '⏳ Resetting...' : '🔐 Reset Password'}
               </button>
+              </form>
               <div style={{ marginTop: 16 }}><Link to="/login" style={{ color: 'var(--muted)', fontSize: 13, textDecoration: 'none' }}>← Back to login</Link></div>
             </>
           )}
@@ -480,7 +494,7 @@ export function ForgotPassword() {
           ) : (
             <>
               <div style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 20 }}>Enter your email to receive a reset link</div>
-              <input className="input" type="email" placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} style={{ marginBottom: 16 }} />
+              <input className="input" id="forgot-email" name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="your@email.com" value={email} onChange={e => setEmail(e.target.value)} style={{ marginBottom: 16 }} />
               <button className="btn btn-primary btn-full" onClick={send} disabled={loading || !email}>{loading ? '⏳ Sending...' : 'Send Reset Link'}</button>
               <div style={{ marginTop: 16 }}><Link to="/login" style={{ color: 'var(--muted)', fontSize: 13, textDecoration: 'none' }}>← Back to login</Link></div>
             </>

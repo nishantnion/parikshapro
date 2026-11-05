@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { authAPI, examAPI } from '../api';
 import { initPush, unregisterPush } from '../native';
 import { abandonLeftTest, clearStore } from '../lib/examSession';
+import { authStorage } from '../lib/authStorage';
 
 const AuthContext = createContext(null);
 
@@ -23,7 +24,7 @@ export function AuthProvider({ children }) {
   const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('pp_access_token');
+    const token = authStorage.getAccess();
     if (token) {
       authAPI.me().then(async ({ data }) => {
         // Cold start: a test left open is finished here with its saved answers (no resume), BEFORE any route renders (loading stays true).
@@ -33,18 +34,17 @@ export function AuthProvider({ children }) {
         // App start with an already-signed-in user — no-ops on web / iOS.
         initPush().catch(() => {});
       }).catch(() => {
-        localStorage.removeItem('pp_access_token');
-        localStorage.removeItem('pp_refresh_token');
+        authStorage.clear();
       }).finally(() => setLoading(false));
     } else {
       setLoading(false);
     }
   }, []);
 
-  const login = async (email, password) => {
-    const { data } = await authAPI.login({ email, password });
-    localStorage.setItem('pp_access_token', data.tokens.access);
-    localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+  // remember: true = long session kept across browser restarts (the default); false = short session, cleared when the browser closes.
+  const login = async (email, password, remember = true) => {
+    const { data } = await authAPI.login({ email, password, remember: remember !== false });
+    authStorage.setTokens(data.tokens.access, data.tokens.refresh, remember !== false);
     setSignedOut(false);
     setUser(normalize(data.user));
     initPush().catch(() => {});
@@ -54,8 +54,7 @@ export function AuthProvider({ children }) {
   // Same session set-up as login(): /auth/google answers with the very same body.
   const googleLogin = async (credential, referral_code, target_exams) => {
     const { data } = await authAPI.google(credential, referral_code, target_exams);
-    localStorage.setItem('pp_access_token', data.tokens.access);
-    localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+    authStorage.setTokens(data.tokens.access, data.tokens.refresh, true); // Google and register get the long session
     setSignedOut(false);
     setUser(normalize(data.user));
     initPush().catch(() => {});
@@ -64,8 +63,7 @@ export function AuthProvider({ children }) {
 
   const register = async (formData) => {
     const { data } = await authAPI.register(formData);
-    localStorage.setItem('pp_access_token', data.tokens.access);
-    localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+    authStorage.setTokens(data.tokens.access, data.tokens.refresh, true); // Google and register get the long session
     setSignedOut(false);
     setUser(normalize(data.user));
     initPush().catch(() => {});
@@ -77,8 +75,7 @@ export function AuthProvider({ children }) {
     // DELETE needs the (still valid) access token to identify the device row.
     try { await unregisterPush(); } catch {}
     try { await authAPI.logout(); } catch {}
-    localStorage.removeItem('pp_access_token');
-    localStorage.removeItem('pp_refresh_token');
+    authStorage.clear();
     // The open-attempt marker (and the old resumable copy) must not outlive the session on a shared device.
     clearStore();
     localStorage.removeItem('pp_active_exam');

@@ -1,6 +1,7 @@
 import axios from 'axios';
 import toast from 'react-hot-toast';
 import { isPublicPath } from '../publicPaths';
+import { authStorage } from '../lib/authStorage';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -10,7 +11,7 @@ const api = axios.create({ baseURL: API_BASE, timeout: 120000 });
 
 // Attach token to every request
 api.interceptors.request.use(config => {
-  const token = localStorage.getItem('pp_access_token');
+  const token = authStorage.getAccess();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -44,7 +45,7 @@ api.interceptors.response.use(
     // middleware's own 401s never carry a reason (backend/middleware/auth.js).
     if (err.response?.status === 401 && !original._retry && err.response?.data?.reason !== 'wrong_password') {
       original._retry = true;
-      const refresh = localStorage.getItem('pp_refresh_token');
+      const refresh = authStorage.getRefresh();
 
       // No refresh token means we were never signed in on this device. Let the
       // route guard show the login screen — wiping storage and hard-redirecting
@@ -54,14 +55,12 @@ api.interceptors.response.use(
 
       try {
         const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh });
-        localStorage.setItem('pp_access_token', data.tokens.access);
-        localStorage.setItem('pp_refresh_token', data.tokens.refresh);
+        authStorage.rotateTokens(data.tokens.access, data.tokens.refresh); // same store the session is in (session vs remembered)
         original.headers.Authorization = `Bearer ${data.tokens.access}`;
         return api(original);
       } catch (e) {
         // Only the auth keys — localStorage.clear() also threw away the theme
-        localStorage.removeItem('pp_access_token');
-        localStorage.removeItem('pp_refresh_token');
+        authStorage.clear();
         // As logout() does, the open-attempt marker must not go to the next person on this device — but only when the server
         // really rejected the session (401); a network error, timeout or 5xx keeps it so the next cold start can still finish the test.
         if (e?.response?.status === 401) { localStorage.removeItem('pp_active_exam'); localStorage.removeItem('pp_exam_open'); }

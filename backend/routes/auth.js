@@ -26,11 +26,19 @@ const DUMMY_HASH = bcrypt.hashSync('no-such-user-timing-guard', BCRYPT_ROUNDS);
 // One string for both branches of /forgot-password.
 const RESET_SENT = 'If that email is registered, a reset link is on its way.';
 
-const generateTokens = (user) => {
+// Two refresh-token lifetime classes. "Keep me signed in" (and Google sign-in, register, the native app) gets the long one; an
+// unticked login gets the short one. The class rides in the signed refresh JWT as `rem` (true/false) and /refresh keeps it on rotation, so no
+// column is needed. A signed token with NO claim predates this change and keeps the LONG class; a present `rem` that is not exactly `true` is short.
+const REFRESH_LONG = '60d';
+const REFRESH_SHORT = '1d';
+const generateTokens = (user, remember = false) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
-  const refresh = jwt.sign({ id: user.id }, process.env.JWT_REFRESH_SECRET, { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d' });
+  const refresh = jwt.sign({ id: user.id, rem: remember === true }, process.env.JWT_REFRESH_SECRET, { expiresIn: remember === true ? REFRESH_LONG : REFRESH_SHORT });
   return { access, refresh };
 };
+// Optional on every route that takes it: absent means the long class (a client from before this change never sent it and always got a
+// persistent session); anything present must be a real boolean, so 'true', 1, [] and {} are a 400 rather than guessed at.
+const rememberRule = body('remember').optional().custom(v => typeof v === 'boolean').withMessage('remember must be true or false');
 
 const generateReferralCode = () => 'PP' + Math.random().toString(36).slice(2, 7).toUpperCase();
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
@@ -59,7 +67,7 @@ const completeReferral = async (user, t = {}) => {
 };
 
 // Streak, tokens and the stored refresh token, then the body /login answers with. /google answers with the very same object.
-const startSession = async (user) => {
+const startSession = async (user, remember = true) => {
   const lastActive = new Date(user.last_active);
   const now = new Date();
   const diffDays = Math.floor((now - lastActive) / (1000 * 60 * 60 * 24));
@@ -69,7 +77,7 @@ const startSession = async (user) => {
 
   await user.update({ last_active: now, streak });
 
-  const { access, refresh } = generateTokens(user);
+  const { access, refresh } = generateTokens(user, remember);
   await user.update({ refresh_token: refresh });
 
   return {
@@ -151,7 +159,7 @@ router.post('/register', [
     // Notification
     await notify({ user_id: user.id, type: 'system', title: 'Welcome to RankDesk! 🎉', body: returning ? 'Pick a plan to start your mock tests.' : `You have ${user.tests_remaining} free mock tests${paymentsLive() ? `, valid for ${FREE_TEST_DAYS} days` : ''}. Start your exam prep today!` });
 
-    const { access, refresh } = generateTokens(user);
+    const { access, refresh } = generateTokens(user, true);
     await User.update({ refresh_token: refresh }, { where: { id: user.id } });
 
     res.status(201).json({
@@ -236,6 +244,7 @@ router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()]
 router.post('/login', [
   body('email').isString().isEmail().normalizeEmail(),
   body('password').notEmpty(),
+  rememberRule,
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -246,7 +255,7 @@ router.post('/login', [
     const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
     if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
 
-    res.json(await startSession(user)); // streak, tokens, stored refresh token
+    res.json(await startSession(user, req.body.remember !== false)); // streak, tokens, stored refresh token
   } catch (err) {
     (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
   }
@@ -393,7 +402,7 @@ router.post('/refresh', async (req, res) => {
     const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findByPk(decoded.id);
     if (!user || isDeleted(user) || user.refresh_token !== refresh_token) return res.status(401).json({ error: 'Invalid refresh token' });
-    const { access, refresh } = generateTokens(user);
+    const { access, refresh } = generateTokens(user, decoded.rem === undefined || decoded.rem === true); // class survives rotation; no claim = a pre-change session = long; any other value = short
     await user.update({ refresh_token: refresh });
     res.json({ tokens: { access, refresh } });
   } catch (err) {
@@ -443,7 +452,7 @@ router.post('/reset-password', async (req, res) => {
     const user = await User.findOne({ where: { reset_token: token } });
     if (!user || !user.reset_token_expires || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    await user.update({ password_hash, reset_token: null, reset_token_expires: null });
+    await user.update({ password_hash, reset_token: null, reset_token_expires: null, refresh_token: null }); // a reset signs out every device
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
     (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));

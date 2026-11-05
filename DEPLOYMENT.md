@@ -230,6 +230,7 @@ Domain add karne ke baad (prod):
 | `DB_SYNC` | `alter` | `none` (pehli baar `alter`) |
 | `DB_POOL_MAX` | `5` | `5` |
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` | test secrets | **alag** prod secrets. `JWT_SECRET` rotate karne par deleted-account email tags reset ho jaate hain — purane deleted emails dobara free tests/referral le sakte hain |
+| `JWT_REFRESH_EXPIRES_IN` | **ab padha nahi jaata** | **ab padha nahi jaata** — refresh lifetime `routes/auth.js` ke `REFRESH_LONG` (60d, "Keep me signed in") / `REFRESH_SHORT` (1d) constants se aati hai. Northflank se delete kar do |
 | `GEMINI_API_KEY` | same key chalega | same |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
 | `PAPER_QUESTIONS_CAP` | `15` | `15` — har non-olympiad paper itne questions par cap. **Khaali / unset = 15** ("no cap" nahi). **`0` = no cap**: har paper exam ka asli size (JEE Main 75, NEET 180, NDA 270 ...) sabke liye, free ya paid. Asli size 6-23 provider calls aur ~₹8-48 ka hai (15-question paper ke mukable kai guna) aur `GLOBAL_DAILY_AI` bhi jaldi bharta hai (23-call paper = 400 ka ~6%) — `0` tabhi lagao jab cost reconcile ho. Per-user daily limit nahi hai; purane `FREE_DAILY_CAP` / `FREE_QUESTIONS` / `PAID_QUESTIONS` / `TEST_MODE_QUESTIONS` ignore hote hain |
