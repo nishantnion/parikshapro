@@ -16,7 +16,7 @@ const { mailStatus, sendMail, emailTemplates, redactSecrets } = require('../util
 const { withTimeout } = require('../utils/withTimeout');
 const { gstRate, amountWithTax } = require('../utils/tax');
 const { contestsEnabled, mentorshipEnabled, olympiadEnabled } = require('../utils/settings');
-const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter } = require('../middleware/limiters');
+const { diagnosticLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter, forumPostLimiter, forumReplyLimiter } = require('../middleware/limiters');
 const { audit } = require('../utils/audit');
 const { tutorAllowed, reopenedDeadline, userView } = require('./payments');
 const { packExpired, testsLeft } = require('../utils/packTests');
@@ -392,6 +392,19 @@ const forumPostView = (post, viewerId) => {
 const isAdmin = (u) => ['admin', 'superadmin'].includes(u?.role);
 const forumOpen = (post, user) => post.status === 'active' || isAdmin(user);
 
+// Shared forum validators (create and edit use the same ones). Only whitelisted body fields are ever read.
+const fIdParam = param('id').isString().isUUID();
+const fInvalid = (req, res) => { const e = validationResult(req); if (e.isEmpty()) return false; res.status(400).json({ error: e.array()[0].msg }); return true; };
+const zwStrip = (v) => v.replace(/[​-‍⁠﻿]/g, '');   // zero-width characters would pass a min-length check with nothing visible
+// ONE definition of the forum text rules, used by create AND edit so they cannot drift. isString() runs first (arrays / objects are a 400, never coerced), then strip + trim + length; NUL bytes are refused.
+const forumText = (field, label, max, required) => { const c = required ? body(field).exists({ values: 'null' }).withMessage(label + ' required').bail() : body(field).optional(); return c.isString().withMessage(label + ' must be text').bail().customSanitizer(zwStrip).trim().custom(v => !v.includes(' ')).withMessage(label + ' has invalid characters').bail().isLength({ min: 1, max }).withMessage(label + ' must be 1 to ' + max + ' characters'); };
+const fTitle = forumText('title', 'Title', 300), fBody = forumText('body', 'Body', 10000);
+const cTitle = forumText('title', 'Title', 300, true), cBody = forumText('body', 'Body', 10000, true);
+const fExam = body('exam_category_id').optional({ values: 'null' }).isString().withMessage('Invalid exam').bail().trim().matches(/^[A-Za-z0-9_-]{0,30}$/).withMessage('Invalid exam');
+// Tags are optional on create: at most 10, each 1-30 chars of plain text (the UI sends a split, trimmed, non-empty list).
+const cTags = body('tags').optional({ values: 'null' }).isArray({ max: 10 }).withMessage('Tags must be a list of up to 10').bail().custom(a => a.every(t => typeof t === 'string')).withMessage('Tags must be text');
+const cTagItems = body('tags.*').optional().customSanitizer(t => typeof t === 'string' ? zwStrip(t).trim() : t).custom(t => typeof t === 'string' && t.length >= 1 && t.length <= 30 && !t.includes(' ')).withMessage('Each tag must be 1 to 30 characters');
+
 forumRouter.get('/posts', auth, async (req, res) => {
   try {
     const { exam_id, sort = 'latest' } = req.query;
@@ -408,11 +421,12 @@ forumRouter.get('/posts', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-forumRouter.post('/posts', auth, async (req, res) => {
+forumRouter.post('/posts', auth, forumPostLimiter, [cTitle, cBody, fExam, cTags, cTagItems], async (req, res) => {
+  if (fInvalid(req, res)) return;
   try {
+    // Whitelist: only these four fields are ever read from the body (never is_pinned / status / user_id / votes / reply_count / created_at).
     const { title, body, exam_category_id, tags } = req.body;
-    if (!title || !body) return res.status(400).json({ error: 'Title and body required' });
-    const post = await ForumPost.create({ user_id: req.user.id, title, body, exam_category_id, tags: tags || [] });
+    const post = await ForumPost.create({ user_id: req.user.id, title, body, exam_category_id: exam_category_id || null, tags: tags || [] });
     // Award helper badge after 5 posts
     const postCount = await ForumPost.count({ where: { user_id: req.user.id } });
     if (postCount >= 5) {
@@ -438,10 +452,10 @@ forumRouter.get('/posts/:id', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-forumRouter.post('/posts/:id/reply', auth, async (req, res) => {
+forumRouter.post('/posts/:id/reply', auth, forumReplyLimiter, [fIdParam, cBody], async (req, res) => {
+  if (fInvalid(req, res)) return;
   try {
     const { body } = req.body;
-    if (!body) return res.status(400).json({ error: 'Body required' });
     const post = await ForumPost.findByPk(req.params.id);
     if (!post || !forumOpen(post, req.user)) return res.status(404).json({ error: 'Post not found' });
     const reply = await ForumReply.create({ post_id: post.id, user_id: req.user.id, body });
@@ -495,12 +509,6 @@ forumRouter.post('/replies/:id/vote', auth, async (req, res) => {
 // votes / status / created_at). Content is stored raw like create does (clients render text, never HTML), with length caps that create lacks.
 // Not found and not yours are both 404. Items moderators removed / flagged cannot be edited or deleted by their author (keeps the evidence).
 // An admin deleting someone else's item reuses the moderation path (status 'removed' + audit log) instead of a hard delete.
-const fIdParam = param('id').isString().isUUID();
-const fInvalid = (req, res) => { const e = validationResult(req); if (e.isEmpty()) return false; res.status(400).json({ error: e.array()[0].msg }); return true; };
-const zwStrip = (v) => v.replace(/[​-‍⁠﻿]/g, '');   // zero-width characters would pass a min-length check with nothing visible
-const fTitle = body('title').optional().isString().withMessage('Title must be text').bail().customSanitizer(zwStrip).trim().isLength({ min: 1, max: 300 }).withMessage('Title must be 1 to 300 characters');
-const fBody = body('body').optional().isString().withMessage('Body must be text').bail().customSanitizer(zwStrip).trim().isLength({ min: 1, max: 10000 }).withMessage('Body must be 1 to 10000 characters');
-const fExam = body('exam_category_id').optional({ values: 'null' }).isString().withMessage('Invalid exam').bail().trim().matches(/^[A-Za-z0-9_-]{0,30}$/).withMessage('Invalid exam');
 const dropReplyCount = (postId, n, transaction) => ForumPost.update({ reply_count: sequelize.literal(`CASE WHEN reply_count > ${n | 0} THEN reply_count - ${n | 0} ELSE 0 END`) }, { where: { id: postId }, transaction, silent: true });
 
 forumRouter.put('/posts/:id', auth, forumWriteLimiter, [fIdParam, fTitle, fBody, fExam], async (req, res) => {
