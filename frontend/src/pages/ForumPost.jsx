@@ -54,7 +54,7 @@ export default function ForumPost() {
       const r = await forumAPI.post(id);
       scrollToNew.current = true;
       setSelected(r.data.post);
-    } catch { toast.error('Could not post reply. Please try again.', { id: 'forum-reply' }); }
+    } catch (e) { toast.error(e.response?.data?.error || 'Could not post reply. Please try again.', { id: 'forum-reply' }); }
     setReplySubmitting(false);
   };
 
