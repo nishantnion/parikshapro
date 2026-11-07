@@ -907,6 +907,7 @@ const TEST_MAILS = {
   resetPassword: (n) => emailTemplates.resetPassword(n, 'sample-token-not-valid'),
   accountDeleted: () => emailTemplates.accountDeleted(),
   googleLinked: (n) => emailTemplates.googleLinked(n),
+  passwordChanged: (n) => emailTemplates.passwordChanged(n),
 };
 // Where test mails go: the one fixed inbox in TEST_MAIL_TO when it is set (the seeded admin address may not be a real inbox), else the caller's own
 // address. Read from the environment per call; the request has no say in it. A set-but-malformed value yields null, so nothing is sent anywhere.

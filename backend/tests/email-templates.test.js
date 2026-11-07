@@ -13,6 +13,7 @@ const all = (n, ex) => ({
   resetPassword: T.resetPassword(n, '3f2b8c1e-5d4a-4b7e-9c10-0a1b2c3d4e5f'),
   accountDeleted: T.accountDeleted(),
   googleLinked: T.googleLinked(n),
+  passwordChanged: T.passwordChanged(n),
   invoice: T.invoice(n, { number: 'PP-1', date: new Date('2026-10-14T10:00:00Z'), description: ex, testsAdded: 5, validTill: ex, amount: 49, gst: 0, total: 49, paymentId: 'pay_' + ex, razorpayInvoiceUrl: 'https://rzp.io/i/abc' }),
 });
 
@@ -126,4 +127,13 @@ test('googleLinked: says a Google account was linked, points at password reset a
   assert.ok(m.html.includes('a Google account was just linked') && m.text.includes('A Google account was just linked'));
   assert.ok(m.html.includes('href="https://app.example.test/forgot-password"') && m.text.includes('Reset password: https://app.example.test/forgot-password'));
   assert.ok(/If this was not you/.test(m.text) && !/<h1[^>]*>[^<]*Asha/.test(m.html));
+});
+
+test('passwordChanged: says when (IST), points at the reset page and support, carries no token and no heading name', () => {
+  const m = T.passwordChanged('Asha Verma');
+  assert.match(m.subject, /password was changed/);
+  assert.ok(/ IST/.test(m.text) && /Every other device was signed out/.test(m.text));
+  assert.ok(m.html.includes('href="https://app.example.test/forgot-password"') && m.text.includes('Reset password: https://app.example.test/forgot-password'));
+  assert.ok(/If this was not you, reset your password now/.test(m.text) && /support@/.test(m.text));
+  assert.ok(!/token=/.test(m.html + m.text) && !/<h1[^>]*>[^<]*Asha/.test(m.html));
 });

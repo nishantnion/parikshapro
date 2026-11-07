@@ -21,7 +21,7 @@ require('../utils/email').sendMail = async (m) => { mailed.push(m); if (hang) re
 const M = require('../models');
 const { adminRouter } = require('../routes/misc');
 
-const TEMPLATES = ['otp', 'invoice', 'resetPassword', 'accountDeleted', 'googleLinked'];
+const TEMPLATES = ['otp', 'invoice', 'resetPassword', 'accountDeleted', 'googleLinked', 'passwordChanged'];
 let server, base, n = 0;
 const rnd = () => 1 + crypto.randomInt(250);
 const call = async (token, body) => {
