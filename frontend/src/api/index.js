@@ -2,6 +2,7 @@ import axios from 'axios';
 import toast from 'react-hot-toast';
 import { isPublicPath } from '../publicPaths';
 import { authStorage } from '../lib/authStorage';
+import { singleFlight } from '../lib/singleFlight';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -14,6 +15,14 @@ api.interceptors.request.use(config => {
   const token = authStorage.getAccess();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
+});
+
+// One /refresh at a time: a page that fires several requests at once gets several 401s, and each used to post the same stored refresh token.
+// The server rotates that token, so parallel refreshes raced each other for it. Everyone now awaits the same promise; it is cleared when it settles.
+const refreshTokens = singleFlight(async (refresh) => {
+  const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh });
+  authStorage.rotateTokens(data.tokens.access, data.tokens.refresh); // same store the session is in (session vs remembered)
+  return data.tokens.access;
 });
 
 // Auto-refresh token on 401
@@ -54,9 +63,8 @@ api.interceptors.response.use(
       if (!refresh) return Promise.reject(err);
 
       try {
-        const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh });
-        authStorage.rotateTokens(data.tokens.access, data.tokens.refresh); // same store the session is in (session vs remembered)
-        original.headers.Authorization = `Bearer ${data.tokens.access}`;
+        const access = await refreshTokens(refresh); // concurrent 401s share one /refresh
+        original.headers.Authorization = `Bearer ${access}`;
         return api(original);
       } catch (e) {
         // Only the auth keys — localStorage.clear() also threw away the theme
