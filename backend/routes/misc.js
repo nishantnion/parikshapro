@@ -395,15 +395,15 @@ const forumOpen = (post, user) => post.status === 'active' || isAdmin(user);
 // Shared forum validators (create and edit use the same ones). Only whitelisted body fields are ever read.
 const fIdParam = param('id').isString().isUUID();
 const fInvalid = (req, res) => { const e = validationResult(req); if (e.isEmpty()) return false; res.status(400).json({ error: e.array()[0].msg }); return true; };
-const zwStrip = (v) => v.replace(/[​-‍⁠﻿]/g, '');   // zero-width characters would pass a min-length check with nothing visible
+const zwStrip = (v) => v.replace(/[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202f\u2060-\u2064\u206a-\u206f\u3164\ufeff\uffa0]/g, '');   // zero-width characters would pass a min-length check with nothing visible
 // ONE definition of the forum text rules, used by create AND edit so they cannot drift. isString() runs first (arrays / objects are a 400, never coerced), then strip + trim + length; NUL bytes are refused.
-const forumText = (field, label, max, required) => { const c = required ? body(field).exists({ values: 'null' }).withMessage(label + ' required').bail() : body(field).optional(); return c.isString().withMessage(label + ' must be text').bail().customSanitizer(zwStrip).trim().custom(v => !v.includes(' ')).withMessage(label + ' has invalid characters').bail().isLength({ min: 1, max }).withMessage(label + ' must be 1 to ' + max + ' characters'); };
+const forumText = (field, label, max, required) => { const c = required ? body(field).exists({ values: 'null' }).withMessage(label + ' required').bail() : body(field).optional(); return c.isString().withMessage(label + ' must be text').bail().customSanitizer(zwStrip).trim().custom(v => !v.includes('\u0000')).withMessage(label + ' has invalid characters').bail().isLength({ min: 1, max }).withMessage(label + ' must be 1 to ' + max + ' characters'); };
 const fTitle = forumText('title', 'Title', 300), fBody = forumText('body', 'Body', 10000);
 const cTitle = forumText('title', 'Title', 300, true), cBody = forumText('body', 'Body', 10000, true);
 const fExam = body('exam_category_id').optional({ values: 'null' }).isString().withMessage('Invalid exam').bail().trim().matches(/^[A-Za-z0-9_-]{0,30}$/).withMessage('Invalid exam');
 // Tags are optional on create: at most 10, each 1-30 chars of plain text (the UI sends a split, trimmed, non-empty list).
 const cTags = body('tags').optional({ values: 'null' }).isArray({ max: 10 }).withMessage('Tags must be a list of up to 10').bail().custom(a => a.every(t => typeof t === 'string')).withMessage('Tags must be text');
-const cTagItems = body('tags.*').optional().customSanitizer(t => typeof t === 'string' ? zwStrip(t).trim() : t).custom(t => typeof t === 'string' && t.length >= 1 && t.length <= 30 && !t.includes(' ')).withMessage('Each tag must be 1 to 30 characters');
+const cTagItems = body('tags.*').optional().customSanitizer(t => typeof t === 'string' ? zwStrip(t).trim() : t).custom(t => typeof t === 'string' && t.length >= 1 && t.length <= 30 && !t.includes('\u0000')).withMessage('Each tag must be 1 to 30 characters');
 
 forumRouter.get('/posts', auth, async (req, res) => {
   try {

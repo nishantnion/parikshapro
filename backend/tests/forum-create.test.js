@@ -17,6 +17,7 @@ const express = require('express');
 let server, base, n = 0, asha, ravi;
 const mk = async (name, role = 'student') => { n++; const u = await M.User.create({ name, email: `c${n}@example.test`, password_hash: 'x', is_verified: true, referral_code: `C${n}`, role }); return { u, token: jwt.sign({ id: u.id }, process.env.JWT_SECRET) }; };
 const post = async (p, token, json) => { const r = await fetch(`${base}${p}`, { method: 'POST', headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify(json) }); const text = await r.text(); let data; try { data = JSON.parse(text); } catch { data = null; } return { status: r.status, data }; };
+const put = async (p, token, json) => { const r = await fetch(`${base}${p}`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(json) }); return { status: r.status }; };
 const ok = { title: 'Doubt', body: 'Why does this happen?' };
 
 before(async () => {
@@ -132,4 +133,27 @@ test('reply limiter: 429 after the hourly cap, per user', async () => {
   assert.strictEqual((await post(`/posts/${target.id}/reply`, spammer.token, { body: 'one more' })).status, 429);
   assert.strictEqual(await M.ForumReply.count({ where: { user_id: spammer.u.id } }), FORUM_REPLIES_PER_HOUR);
   assert.strictEqual((await post(`/posts/${target.id}/reply`, asha.token, { body: 'hello' })).status, 201, 'another user is unaffected');
+});
+
+test('a title/body made only of invisible characters is 400 on create and on edit', async () => {
+  const inv = '\u00ad\u180e\u2061\u2064\u3164\u200e\u202a\u2028\u202f';
+  const r = await post('/posts', asha.token, { title: inv, body: 'b' });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual((await post('/posts', asha.token, { title: 't', body: inv })).status, 400);
+  const p = await M.ForumPost.create({ user_id: asha.u.id, ...ok });
+  for (const f of ['title', 'body']) assert.strictEqual((await put(`/posts/${p.id}`, asha.token, { [f]: inv })).status, 400, f);
+  const row = await M.ForumPost.findByPk(p.id); assert.strictEqual(row.title, 'Doubt'); assert.strictEqual(row.body, ok.body);
+});
+
+test('a NUL byte on PUT /posts/:id is 400 and the post is unchanged', async () => {
+  const p = await M.ForumPost.create({ user_id: asha.u.id, ...ok });
+  for (const f of ['title', 'body']) assert.strictEqual((await put(`/posts/${p.id}`, asha.token, { [f]: 'a\u0000b' })).status, 400, f);
+  const row = await M.ForumPost.findByPk(p.id); assert.strictEqual(row.title, 'Doubt'); assert.strictEqual(row.body, ok.body);
+});
+
+test('an admin can still reply on a removed post (moderator note), a normal user cannot', async () => {
+  const admin = await mk('Admin One', 'admin');
+  const p = await M.ForumPost.create({ user_id: ravi.u.id, ...ok, status: 'removed' });
+  assert.strictEqual((await post(`/posts/${p.id}/reply`, admin.token, { body: 'mod note' })).status, 201);
+  assert.strictEqual((await post(`/posts/${p.id}/reply`, asha.token, { body: 'hi' })).status, 404);
 });
