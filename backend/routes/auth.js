@@ -213,7 +213,7 @@ router.post('/verify-email', [
 
     res.json({ message: 'Email verified successfully', is_verified: true });
   } catch (err) {
-    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
+    (console.error('[auth] failed:', err?.name, err?.parent?.code), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -241,7 +241,7 @@ router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()]
     }
     res.json({ message: 'OTP sent' });
   } catch (err) {
-    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
+    (console.error('[auth] failed:', err?.name, err?.parent?.code), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -262,7 +262,7 @@ router.post('/login', [
 
     res.json(await startSession(user, req.body.remember !== false)); // streak, tokens, stored refresh token
   } catch (err) {
-    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
+    (console.error('[auth] failed:', err?.name, err?.parent?.code), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -443,7 +443,7 @@ router.post('/forgot-password', [body('email').isString().isEmail().normalizeEma
     // free "does this person have an account?" oracle.
     res.json({ message: RESET_SENT });
   } catch (err) {
-    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
+    (console.error('[auth] failed:', err?.name, err?.parent?.code), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
@@ -461,7 +461,7 @@ router.post('/reset-password', async (req, res) => {
     await user.update({ password_hash, reset_token: null, reset_token_expires: null, refresh_token: null }); // a reset signs out every device
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
-    (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
+    (console.error('[auth] failed:', err?.name, err?.parent?.code), res.status(500).json({ error: 'Something went wrong' }));
   }
 });
 
