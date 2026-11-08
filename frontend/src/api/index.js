@@ -20,7 +20,7 @@ api.interceptors.request.use(config => {
 // One /refresh at a time: a page that fires several requests at once gets several 401s, and each used to post the same stored refresh token.
 // The server rotates that token, so parallel refreshes raced each other for it. Everyone now awaits the same promise; it is cleared when it settles.
 const refreshTokens = singleFlight(async (refresh) => {
-  const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh });
+  const { data } = await axios.post(`${API_BASE}/auth/refresh`, { refresh_token: refresh }, { timeout: 15000 }); // not the 120 s of the main client: a hung refresh must not freeze every waiting request
   authStorage.rotateTokens(data.tokens.access, data.tokens.refresh); // same store the session is in (session vs remembered)
   return data.tokens.access;
 });
@@ -67,6 +67,10 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${access}`;
         return api(original);
       } catch (e) {
+        // Storage already holds a newer pair than the one that failed (change-password, or another tab rotated it while we waited): this session is
+        // alive. Do not wipe it; replay once with what is stored (_retry is already set, so a second 401 cannot loop).
+        const now = authStorage.getRefresh();
+        if (now && now !== refresh) { original.headers.Authorization = `Bearer ${authStorage.getAccess()}`; return api(original); }
         // Only the auth keys — localStorage.clear() also threw away the theme
         authStorage.clear();
         // As logout() does, the open-attempt marker must not go to the next person on this device — but only when the server
