@@ -132,7 +132,7 @@ test('googleLinked: says a Google account was linked, points at password reset a
 test('passwordChanged: says when (IST), points at the reset page and support, carries no token and no heading name', () => {
   const m = T.passwordChanged('Asha Verma');
   assert.match(m.subject, /password was changed/);
-  assert.ok(/ IST/.test(m.text) && /Every other device was signed out/.test(m.text));
+  assert.ok(/ IST/.test(m.text) && /Other devices will be signed out within the hour/.test(m.text));
   assert.ok(m.html.includes('href="https://app.example.test/forgot-password"') && m.text.includes('Reset password: https://app.example.test/forgot-password'));
   assert.ok(/If this was not you, reset your password now/.test(m.text) && /support@/.test(m.text));
   assert.ok(!/token=/.test(m.html + m.text) && !/<h1[^>]*>[^<]*Asha/.test(m.html));

@@ -177,9 +177,9 @@ const emailTemplates = {
     ...render({
       pre: 'The password of your RankDesk account was just changed.',
       title: 'Your password was changed',
-      body: [para(h`Hi ${who(name)}, the password of your RankDesk account was changed on ${when}. Every other device was signed out.`)],
+      body: [para(h`Hi ${who(name)}, the password of your RankDesk account was changed on ${when}. Other devices will be signed out within the hour.`)],
       after: small(`If this was not you, reset your password now and write to ${SUPPORT_EMAIL}.`),
-      text: [`Hi ${who(name)},`, '', `The password of your RankDesk account was changed on ${when}. Every other device was signed out.`, '', `If this was not you, reset your password now and contact support: ${SUPPORT_EMAIL}.`],
+      text: [`Hi ${who(name)},`, '', `The password of your RankDesk account was changed on ${when}. Other devices will be signed out within the hour.`, '', `If this was not you, reset your password now and contact support: ${SUPPORT_EMAIL}.`],
       cta: { label: 'Reset password', url: `${base()}/forgot-password` },
     }),
   }); },

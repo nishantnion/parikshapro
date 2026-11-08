@@ -171,6 +171,7 @@ test('one email and one notification per change, no password in either, and a pe
   assert.strictEqual(mine.length, 1); assert.match(mine[0].subject, /password was changed/);
   assert.ok(mine[0].html.includes('https://app.example.test/forgot-password'));
   assert.ok(![mine[0].subject, mine[0].html, mine[0].text].join('').match(/brand-new-pw|old-secret-1|token=/));
+  await new Promise(res => setTimeout(res, 50)); // the bell is written in the background
   const ns = await M.Notification.findAll({ where: { user_id: a.u.id } });
   assert.strictEqual(ns.length, 1); assert.strictEqual(ns[0].title, 'Your password was changed');
   assert.ok(!JSON.stringify(ns[0].toJSON()).match(/brand-new-pw|old-secret-1/));
@@ -203,4 +204,70 @@ test('passwords never reach the logs, success or failure', async () => {
   } finally { Object.assign(console, keep); }
   const all = seen.join('\n');
   assert.ok(!/guess-secret-77|logged-new-pw|logged-array-pw|logged-newer-pw|old-secret-1|\$2[aby]\$/.test(all), all);
+});
+
+const pvOf = (t) => jwt.decode(t).pv;
+
+test('refresh tokens carry pv, a one-way fingerprint that is not the hash', async () => {
+  const a = await mkUser(); const hash = await hashOf(a.u.id);
+  const pv = pvOf(a.refresh);
+  assert.match(pv, /^[0-9a-f]{16}$/); assert.ok(!hash.includes(pv));
+  const r = await change(a.access, { current_password: OLD, new_password: 'brand-new-pw' });
+  assert.notStrictEqual(pvOf(r.json.tokens.refresh), pv, 'the new pair is minted from the new password');
+  assert.notStrictEqual(r.json.tokens.refresh, a.refresh, 'so it differs from the old token even in the same second');
+});
+
+test('an old token forced back into the stored column after the change is still refused (the racing /refresh case)', async () => {
+  const a = await mkUser();
+  const r = await change(a.access, { current_password: OLD, new_password: 'brand-new-pw' }); assert.strictEqual(r.status, 200);
+  await M.User.update({ refresh_token: a.refresh }, { where: { id: a.u.id } }); // what a slow /refresh would have written
+  assert.strictEqual((await M.User.findByPk(a.u.id)).refresh_token, a.refresh);
+  assert.notStrictEqual(pvOf(a.refresh), pvOf(r.json.tokens.refresh));
+  assert.strictEqual((await refreshWith(a.refresh)).status, 401);
+  await M.User.update({ refresh_token: r.json.tokens.refresh }, { where: { id: a.u.id } });
+  assert.strictEqual((await refreshWith(r.json.tokens.refresh)).status, 200, 'the new pair is fine');
+});
+
+test('/reset-password kills tokens from the old password the same way', async () => {
+  const a = await mkUser();
+  await M.User.update({ reset_token: 'pv-reset-token', reset_token_expires: new Date(Date.now() + 3600000) }, { where: { id: a.u.id } });
+  assert.strictEqual((await call('POST', '/reset-password', { token: 'pv-reset-token', password: 'reset-new-pw' })).status, 200);
+  await M.User.update({ refresh_token: a.refresh }, { where: { id: a.u.id } });
+  assert.strictEqual((await refreshWith(a.refresh)).status, 401);
+  const l = await call('POST', '/login', { email: a.email, password: 'reset-new-pw' });
+  assert.notStrictEqual(pvOf(l.json.tokens.refresh), pvOf(a.refresh));
+  assert.strictEqual((await refreshWith(l.json.tokens.refresh)).status, 200);
+});
+
+test('a legacy token with no pv still refreshes (and the new one carries pv)', async () => {
+  const a = await mkUser(); const legacy = jwt.sign({ id: a.u.id, rem: true }, 'y', { expiresIn: '60d' });
+  await M.User.update({ refresh_token: legacy }, { where: { id: a.u.id } });
+  const r = await refreshWith(legacy); assert.strictEqual(r.status, 200); assert.match(pvOf(r.json.tokens.refresh), /^[0-9a-f]{16}$/);
+});
+
+test('parallel /refresh with one token all succeed with the same token, nobody is signed out', async () => {
+  const a = await mkUser();
+  const rs = await Promise.all([refreshWith(a.refresh), refreshWith(a.refresh), refreshWith(a.refresh)]);
+  assert.deepStrictEqual(rs.map(r => r.status), [200, 200, 200]);
+  const stored = (await M.User.findByPk(a.u.id)).refresh_token;
+  assert.ok(rs.every(r => r.json.tokens.refresh === stored), 'deterministic: every caller got the stored token');
+});
+
+test('the same-password rule looks at the first 72 bytes, the part bcrypt uses', async () => {
+  const long = 'a'.repeat(72) + 'tail-one'; assert.strictEqual(long.length, 80);
+  seq++; const email = `cp${seq}@example.test`;
+  const u = await M.User.create({ name: 'Asha', email, password_hash: await bcrypt.hash(long, 4), is_verified: true, referral_code: `CP${seq}X`, tests_remaining: 5 });
+  const l = await call('POST', '/login', { email, password: long }); assert.strictEqual(l.status, 200);
+  const r = await change(l.json.tokens.access, { current_password: long, new_password: 'a'.repeat(72) + 'tail-two' });
+  assert.strictEqual(r.status, 400); assert.strictEqual(r.json.reason, 'same_password');
+  assert.ok(await bcrypt.compare(long, await hashOf(u.id)), 'unchanged');
+  assert.strictEqual((await change(l.json.tokens.access, { current_password: long, new_password: 'b' + 'a'.repeat(71) + 'tail-two' })).status, 200, 'a difference inside the first 72 bytes is fine');
+});
+
+test('a failing notification write does not turn a committed change into a 500', async () => {
+  const a = await mkUser(); const real = M.Notification.create; M.Notification.create = async () => { throw new Error('db blip'); };
+  const log = console.error; console.error = () => {};
+  let r; try { r = await change(a.access, { current_password: OLD, new_password: 'brand-new-pw' }); await new Promise(res => setTimeout(res, 30)); } finally { console.error = log; M.Notification.create = real; }
+  assert.strictEqual(r.status, 200); assert.ok(r.json.tokens.refresh);
+  assert.strictEqual((await refreshWith(r.json.tokens.refresh)).status, 200);
 });

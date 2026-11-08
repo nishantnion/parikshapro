@@ -32,7 +32,7 @@ export default function ChangePassword() {
       const { data } = await authAPI.changePassword(f.current, f.next);
       if (data?.tokens?.access && data?.tokens?.refresh) authStorage.rotateTokens(data.tokens.access, data.tokens.refresh);
       reset(); setOpen(false);
-      toast.success('Password changed. Other devices were logged out.');
+      toast.success('Password changed. Other devices will be signed out within the hour.');
     } catch (ex) {
       setErr(changePasswordError(ex));
       if (ex?.response?.data?.reason === 'wrong_password' || ex?.response?.data?.reason === 'google_account') setF(v => ({ ...v, current: '' }));
@@ -62,7 +62,7 @@ export default function ChangePassword() {
       {field('next', 'cp-new', 'New password', 'new-password')}
       <p className="cp-hint">{MIN_PASSWORD} to {MAX_PASSWORD} characters, different from your current one.</p>
       {field('confirm', 'cp-confirm', 'Confirm new password', 'new-password')}
-      {!ok && !busy && <p className={`cp-need${tapped ? ' bad' : ''}`} role={tapped ? 'alert' : undefined}>{missingSentence(missing)}</p>}
+      {!ok && !busy && <p className={`cp-need${tapped ? ' bad' : ''}`} aria-live="polite">{missingSentence(missing)}</p>}
       {err && (
         <div className="cp-error" role="alert">
           {err.message}
