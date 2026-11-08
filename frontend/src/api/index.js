@@ -88,6 +88,8 @@ export const authAPI = {
   forgotPassword: d => api.post('/auth/forgot-password', d),
   resetPassword: d => api.post('/auth/reset-password', d),
   me: () => api.get('/auth/me'),
+  // 200 { message, tokens: { access, refresh } } (replace the stored tokens: every other device is signed out) / 400 { reason: 'same_password' | 'google_account' } / 401 { reason: 'wrong_password' } / 429 { reason: 'change_password_rate_limited' }
+  changePassword: (current_password, new_password) => api.put('/auth/change-password', { current_password, new_password }),
 };
 
 // User
