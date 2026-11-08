@@ -170,6 +170,20 @@ const emailTemplates = {
     }),
   }),
 
+  // Sent to the account's own address after PUT /auth/change-password. Plain on purpose: says when (IST), points at the reset page and support. No token, no password.
+  passwordChanged: (name) => { const when = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) + ' IST';
+    return ({
+    subject: 'RankDesk — your password was changed',
+    ...render({
+      pre: 'The password of your RankDesk account was just changed.',
+      title: 'Your password was changed',
+      body: [para(h`Hi ${who(name)}, the password of your RankDesk account was changed on ${when}. Other devices will be signed out within the hour.`)],
+      after: small(`If this was not you, reset your password now and write to ${SUPPORT_EMAIL}.`),
+      text: [`Hi ${who(name)},`, '', `The password of your RankDesk account was changed on ${when}. Other devices will be signed out within the hour.`, '', `If this was not you, reset your password now and contact support: ${SUPPORT_EMAIL}.`],
+      cta: { label: 'Reset password', url: `${base()}/forgot-password` },
+    }),
+  }); },
+
   accountDeleted: () => ({
     subject: 'RankDesk — your account has been deleted',
     ...render({

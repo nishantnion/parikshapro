@@ -11,6 +11,7 @@ import { userAPI, examAPI, rankingsAPI } from '../api';
 import { examLabel as labelOf } from './shared';
 import ExamSelect from '../components/ExamSelect';
 import DeleteAccount from '../components/DeleteAccount';
+import ChangePassword from '../components/ChangePassword';
 import { useLogoutConfirm } from '../hooks/useLogoutConfirm';
 import { useCatalogue } from '../lib/catalogue';
 import { MULTI_LANGUAGE, BILLING_VISIBLE } from '../config';
@@ -297,6 +298,7 @@ export default function Profile() {
               <button type="button" className="me-btn me-btn-primary" disabled={saving} onClick={save}>
                 {saving ? 'Saving…' : 'Save'}
               </button>
+              <ChangePassword />
             </div>
           )}
 

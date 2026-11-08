@@ -109,4 +109,9 @@ const deleteAccountMsg = { error: 'Too many attempts. Please wait a while and tr
 const deleteAccountUserLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, keyGenerator: limiterKey, message: deleteAccountMsg });
 const deleteAccountIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, keyGenerator: (req) => ipKeyGenerator(req.ip), message: deleteAccountMsg });
 
-module.exports = { limiter, authLimiter, aiLimiter, startLimiter, beginLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter, forumPostLimiter, forumReplyLimiter, FORUM_POSTS_PER_HOUR, FORUM_REPLIES_PER_HOUR, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };
+// PUT /auth/change-password: each failed attempt is a bcrypt guess at the current password from a (possibly stolen) session. 5 failures per
+// 15 minutes per user; a success is not counted (it needed the password). Keyed by limiterKey, so an unauthenticated flood falls to the IP bucket.
+// `reason` is not `wrong_password`, so the client shows its own message and does not try to refresh the token.
+const changePasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, skipSuccessfulRequests: true, keyGenerator: limiterKey, message: { error: 'Too many attempts. Please wait a few minutes and try again.', reason: 'change_password_rate_limited' } });
+
+module.exports = { changePasswordLimiter, limiter, authLimiter, aiLimiter, startLimiter, beginLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter, forumPostLimiter, forumReplyLimiter, FORUM_POSTS_PER_HOUR, FORUM_REPLIES_PER_HOUR, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };

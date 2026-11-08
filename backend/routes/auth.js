@@ -8,6 +8,7 @@ const { body, validationResult } = require('express-validator');
 const { User, Referral, sequelize } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
+const { changePasswordLimiter } = require('../middleware/limiters');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore, retiredEmail } = require('../middleware/auth');
 const { wipeAccount } = require('../utils/wipeAccount');
 const { maskName, clearRankingCache } = require('./rankings');
@@ -31,9 +32,13 @@ const RESET_SENT = 'If that email is registered, a reset link is on its way.';
 // column is needed. A signed token with NO claim predates this change and keeps the LONG class; a present `rem` that is not exactly `true` is short.
 const REFRESH_LONG = '60d';
 const REFRESH_SHORT = '1d';
+// `pv` (password version): a short fingerprint of the CURRENT password hash rides in every refresh token. /refresh refuses a token whose pv no longer matches,
+// so after a password change or reset every token minted from the old password is dead, even one a racing /refresh wrote back into the column. It is a
+// one-way prefix (16 hex of sha256), the hash itself is never exposed. A token with no pv is legacy and still accepted (it must equal the stored one, as before).
+const pvOf = (hash) => (typeof hash === 'string' && hash ? crypto.createHash('sha256').update(hash).digest('hex').slice(0, 16) : undefined);
 const generateTokens = (user, remember = false) => {
   const access = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '1h' });
-  const refresh = jwt.sign({ id: user.id, rem: remember === true }, process.env.JWT_REFRESH_SECRET, { expiresIn: remember === true ? REFRESH_LONG : REFRESH_SHORT });
+  const refresh = jwt.sign({ id: user.id, rem: remember === true, pv: pvOf(user.password_hash) }, process.env.JWT_REFRESH_SECRET, { expiresIn: remember === true ? REFRESH_LONG : REFRESH_SHORT });
   return { access, refresh };
 };
 // Optional on every route that takes it: absent means the long class (a client from before this change never sent it and always got a
@@ -402,6 +407,7 @@ router.post('/refresh', async (req, res) => {
     const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET);
     const user = await User.findByPk(decoded.id);
     if (!user || isDeleted(user) || user.refresh_token !== refresh_token) return res.status(401).json({ error: 'Invalid refresh token' });
+    if (decoded.pv !== undefined && decoded.pv !== pvOf(user.password_hash)) return res.status(401).json({ error: 'Invalid refresh token' }); // minted from a password that has since changed
     const { access, refresh } = generateTokens(user, decoded.rem === undefined || decoded.rem === true); // class survives rotation; no claim = a pre-change session = long; any other value = short
     await user.update({ refresh_token: refresh });
     res.json({ tokens: { access, refresh } });
@@ -456,6 +462,56 @@ router.post('/reset-password', async (req, res) => {
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
     (console.error('[auth]', err), res.status(500).json({ error: 'Something went wrong' }));
+  }
+});
+
+// ── CHANGE PASSWORD (signed in) ───────────────────────────────────────────────
+// PUT /api/auth/change-password { current_password, new_password } -> { message, tokens: { access, refresh } } (the shape /login answers with, minus `user`)
+// 400 bad input / same password / Google-only account | 401 { reason: 'wrong_password' } | 429 { reason: 'change_password_rate_limited' } | 409 raced
+// Both fields are `.isString()` BEFORE any length check (an array would be validated element by element). The new password has the rule /reset-password
+// has (8+; /register still takes 6, which is older) and at most 128. The current one must prove itself with the same bcrypt compare as /login, at the
+// same cost for an odd account (DUMMY_HASH). A stolen session therefore cannot plant a password: no current password, no change.
+// Success revokes every other session: the stored refresh token is replaced, so every older refresh token fails /refresh. THIS device gets a new pair
+// of the same lifetime class (`rem` read from the stored token, which is our own signed JWT; never from the client). Access tokens already issued
+// to other devices live out their JWT_EXPIRES_IN (default 1h), as after /reset-password.
+const MIN_PASSWORD = 8, MAX_PASSWORD = 128;
+router.put('/change-password', changePasswordLimiter, auth, [
+  body('current_password').isString().bail().isLength({ min: 1, max: 1024 }),
+  body('new_password').isString().bail().isLength({ min: MIN_PASSWORD, max: MAX_PASSWORD }),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ error: `Enter your current password and a new one of ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.`, fields: errors.array().map(e => e.path) }); // not errors.array(): entries echo the rejected value
+  const { current_password, new_password } = req.body;
+  // bcrypt only reads the first 72 bytes, so two passwords equal up to there ARE the same password.
+  const b72 = (x) => Buffer.from(x, 'utf8').subarray(0, 72);
+  if (b72(new_password).equals(b72(current_password))) return res.status(400).json({ error: 'The new password must be different from your current one.', reason: 'same_password' });
+  try {
+    const row = await User.findByPk(req.user.id, { attributes: ['id', 'name', 'email', 'role', 'password_hash', 'refresh_token', 'google_sub'] }); // auth strips the secrets from req.user
+    const valid = await bcrypt.compare(current_password, row?.password_hash || DUMMY_HASH);
+    if (!row || isDeleted(row) || !row.password_hash || !valid) {
+      // A Google-created account has a random hash nobody knows, so its owner can never pass the compare. We cannot tell that from a typo (an account that
+      // LINKED Google keeps its real password), so the answer covers both and sends them to the email reset, which proves the mailbox. It is the
+      // owner's own session being told this, so nothing is revealed to a third party.
+      if (row?.google_sub) return res.status(400).json({ error: 'That is not your current password. If you signed up with Google and never set a password, use "Forgot password" to set one first.', reason: 'google_account' });
+      return res.status(401).json({ error: 'That is not your current password.', reason: 'wrong_password' });
+    }
+    // Lifetime class SOURCE: the stored refresh token, our own signed JWT, so its `rem` claim is trustworthy; the client never says.
+    // Class of THIS session: from the stored refresh token (signature checked, expiry ignored: an expired short session stays short). No stored token
+    // (signed out elsewhere) or one that does not verify -> the short class, the safer default. No claim = a pre-change session = long, like /refresh.
+    let remember = false;
+    try { const d = jwt.verify(row.refresh_token || '', process.env.JWT_REFRESH_SECRET, { ignoreExpiration: true }); remember = d.id === row.id && (d.rem === undefined || d.rem === true); } catch { /* short */ }
+    const password_hash = await bcrypt.hash(new_password, BCRYPT_ROUNDS);
+    const { access, refresh } = generateTokens({ id: row.id, role: row.role, password_hash }, remember); // pv of the NEW hash: every older refresh token fails /refresh from now on
+    // Conditional on the hash we verified: of two racing changes only one lands (and sends the mail), the other is told to retry.
+    const [changed] = await User.update({ password_hash, refresh_token: refresh, reset_token: null, reset_token_expires: null }, { where: { id: row.id, password_hash: row.password_hash } });
+    if (changed !== 1) return res.status(409).json({ error: 'Your password just changed. Please try again.', reason: 'account_changed' });
+    sendMail({ to: row.email, ...emailTemplates.passwordChanged(row.name) }).catch(e => console.error('[auth] password-changed email failed:', e.message)); // so the owner hears of it even if it was not them
+    // Not awaited: the change is committed, so a DB blip on the bell must not turn it into a 500 that loses the new tokens.
+    notify({ user_id: row.id, type: 'system', title: 'Your password was changed', body: 'If this was not you, reset your password now from the login page and contact support.' }).catch(e => console.error('[auth] password-changed notification failed:', e.message));
+    res.json({ message: 'Password changed', tokens: { access, refresh } });
+  } catch (err) {
+    console.error('[auth/change-password] failed:', err?.name); // never the error object: a Sequelize error carries sql parameters (the hash)
+    res.status(500).json({ error: 'Something went wrong' });
   }
 });
 
