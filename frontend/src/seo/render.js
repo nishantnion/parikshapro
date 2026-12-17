@@ -28,7 +28,7 @@ export const pageHtml = (index, site, path) => {
   return swap(h, /<noscript data-seo>[\s\S]*?<\/noscript>/, `<noscript data-seo><main><h1>${esc(p.h1)}</h1><p>${esc(p.description)}</p><p>This page needs JavaScript to show its full text.</p><nav>${nav}</nav></main></noscript>`);
 };
 
-// The built index.html while VITE_MAINTENANCE=true (src/lib/maintenance.js): the head and the no-JavaScript fallback say "almost ready", and the
+// The built index.html while VITE_MAINTENANCE=true (src/lib/maintenance.js): the head and the no-JavaScript fallback say "launching 1 January 2027", and the
 // Razorpay script is not loaded for a page that cannot sell anything. Run once on index.html; every public route then serves this same page.
 export const maintenanceHtml = (html, title, description) => {
   let h = swap(html, /<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
