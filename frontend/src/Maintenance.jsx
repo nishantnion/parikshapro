@@ -1,10 +1,13 @@
-import { useEffect } from 'react';
-import { MAINTENANCE_TITLE, MAINTENANCE_DESCRIPTION } from './lib/maintenance';
+import { useEffect, useState } from 'react';
+import { MAINTENANCE_TITLE, MAINTENANCE_DESCRIPTION, countdownParts } from './lib/maintenance';
 import './styles/maintenance.css';
 
-// The one screen the web build shows while VITE_MAINTENANCE=true (main.jsx). No router, no auth, no API calls, no state: it is all static.
+// The one screen the web build shows while VITE_MAINTENANCE=true (main.jsx). No router, no auth, no API calls; the only state is the launch-countdown clock.
 // The head tags are already swapped at build (scripts/vite-seo.mjs); the effect only keeps the tab title right if a script re-sets it.
 export default function Maintenance() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const c = countdownParts(now), pad = n => String(n).padStart(2, '0');
   useEffect(() => {
     document.title = MAINTENANCE_TITLE;
     document.querySelector('meta[name="description"]')?.setAttribute('content', MAINTENANCE_DESCRIPTION);
@@ -23,6 +26,11 @@ export default function Maintenance() {
             <span className="mt-stamp">Under construction</span>
             <h1 className="mt-h1">Your desk is <em>almost ready.</em></h1>
             <p className="mt-lead">RankDesk is an AI mock-test desk for Indian exams. Take a test, see where your marks went, then practise your mistakes. We are still setting things up.</p>
+
+            <div className="mt-count" role="timer" aria-label="Time left until launch on 1 January 2027">
+              <h2>{c.done ? 'Launching today' : 'Launching 1 January 2027'}</h2>
+              <div className="mt-cd">{[['Days', c.d], ['Hours', c.h], ['Min', c.m], ['Sec', c.s]].map(([l, v]) => <div key={l}><b>{l === 'Days' ? v : pad(v)}</b><span>{l}</span></div>)}</div>
+            </div>
 
             <div className="mt-board" aria-label="What is being set up">
               <h2>Being set up</h2>

@@ -34,3 +34,11 @@ test('maintenanceHtml: title, description, share tags and the no-JavaScript text
 test('sitemapXml: a custom path list (home only while in maintenance)', () => {
   assert.deepEqual([...sitemapXml('https://example.test', ['/']).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]), ['https://example.test/']);
 });
+
+test('countdownParts: days/hours/min/sec to 1 Jan 2027 IST, clamps at zero', async () => {
+  const { countdownParts, LAUNCH_AT } = await import('../maintenance.js');
+  assert.deepEqual(countdownParts(LAUNCH_AT - ((2 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000)), { d: 2, h: 3, m: 4, s: 5, done: false });
+  assert.deepEqual(countdownParts(LAUNCH_AT), { d: 0, h: 0, m: 0, s: 0, done: true });
+  assert.equal(countdownParts(LAUNCH_AT + 99999).done, true);
+  assert.equal(new Date(LAUNCH_AT).toISOString(), '2026-12-31T18:30:00.000Z');
+});
