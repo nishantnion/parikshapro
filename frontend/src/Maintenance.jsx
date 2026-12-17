@@ -28,8 +28,9 @@ export default function Maintenance() {
             <p className="mt-lead">RankDesk is an AI mock-test desk for Indian exams. Take a test, see where your marks went, then practise your mistakes. We are still setting things up.</p>
 
             <div className="mt-count" role="timer" aria-label="Time left until launch on 1 January 2027">
-              <h2>{c.done ? 'Launching today' : 'Launching 1 January 2027'}</h2>
-              <div className="mt-cd">{[['Days', c.d], ['Hours', c.h], ['Min', c.m], ['Sec', c.s]].map(([l, v]) => <div key={l}><b>{l === 'Days' ? v : pad(v)}</b><span>{l}</span></div>)}</div>
+              <h2><span className="mt-dot" />{c.done ? 'Launching today' : 'Doors open 1 January 2027'}</h2>
+              <div className="mt-cd">{[['Days', c.d], ['Hours', c.h], ['Minutes', c.m], ['Seconds', c.s]].map(([l, v], i) => <div key={l} className={i === 3 ? 'mt-sec' : ''}><b key={v}>{l === 'Days' ? v : pad(v)}</b><span>{l}</span></div>)}</div>
+              <p className="mt-at">Midnight IST · be at your desk before the crowd</p>
             </div>
 
             <div className="mt-board" aria-label="What is being set up">
@@ -43,7 +44,7 @@ export default function Maintenance() {
 
           <aside aria-hidden="true">
             <div className="mt-paper">
-              <div className="mt-ph"><span>Practice paper · Section A</span><span className="mt-timer">29:41</span></div>
+              <div className="mt-ph"><span>Practice paper · Section A</span><span className="mt-timer">{pad(c.m)}:{pad(c.s)}</span></div>
               <p className="mt-q">If 3x + 5 = 20, what is the value of x?</p>
               <div className="mt-opt"><span className="mt-bub">A</span>3</div>
               <div className="mt-opt mt-pick"><span className="mt-bub">B</span>4</div>
