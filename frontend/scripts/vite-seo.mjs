@@ -1,7 +1,7 @@
 // Vite plugin: (1) fills __SITE_URL__ in index.html from VITE_SITE_URL (default https://rankdeskai.in), in dev and build;
 // (2) after a build writes dist/sitemap.xml, dist/robots.txt and one head-only variant per public route (dist/pricing.html ...), which
 // vercel.json serves for those exact paths so crawlers that do not run JavaScript still read the right title, description and canonical.
-// While VITE_MAINTENANCE=true (src/lib/maintenance.js) the head and the no-JavaScript text of index.html say "almost ready", every public route
+// While VITE_MAINTENANCE=true (src/lib/maintenance.js) the head and the no-JavaScript text of index.html say "launching 1 January 2027", every public route
 // serves that same page, and the sitemap lists only the home page.
 import fs from 'node:fs';
 import path from 'node:path';

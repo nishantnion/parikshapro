@@ -99,7 +99,7 @@ Dono projects same repo se, bas branch aur env var alag:
 | `VITE_SITE_URL` (optional) | public site URL, e.g. `https://www.rankdeskai.in` (no trailing slash). Khaali = `https://rankdeskai.in` | test site ka apna URL. Canonical link, share tags, `sitemap.xml`, `robots.txt` isse bante hain (build time, domain badalne par redeploy). Test site ko Google index na kare: Vercel test project par Deployment Protection rakho |
 | `VITE_APK_URL` (optional) | `https://...` link to a hosted APK, or leave empty. When set, the landing page shows an "Android app" button in the hero and an App section, and an Android phone sees the app first | same, or empty |
 | `VITE_PAYMENTS_LIVE` (optional) | `true` = web par kharidna khulta hai (buy buttons). Khaali / `false` = band (default). Backend ke `PAYMENTS_LIVE` ke saath hi `true` karo, Razorpay test-mode ka poora run hone ke baad. APK ke liye wahi naam ka GitHub repository variable | same, ya khaali |
-| `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Under construction" page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
+| `VITE_MAINTENANCE` (optional) | `true` = poori website ki jagah "Launching soon" (countdown) page. Khaali / `false` / hata do = normal app (default) | same. Neeche "Under-construction page" dekho |
 | `VITE_GOOGLE_CLIENT_ID` (optional) | Google OAuth *Web* client id (`...apps.googleusercontent.com`; public, secret nahi, client secret hota hi nahi). Set = Login/Register par "Continue with Google" button (web par Google ka button, Android app mein apna button; app ke liye wahi naam ka GitHub repository variable). Khaali = button nahi. Backend ke `GOOGLE_CLIENT_ID` jaisa hi; Google Cloud Console mein is client ke "Authorised JavaScript origins" mein site ka origin daalo. Build time: redeploy chahiye | same, par **alag** test client id (test site ka origin us client mein) |
 
 Steps: [vercel.com](https://vercel.com) → GitHub se login → **Add New → Project** → repo import →
@@ -120,7 +120,7 @@ APK `.github/workflows/android.yml` se banta hai. Ye settings **GitHub repo → 
 
 ### Under-construction page (domain set up hone tak)
 
-`VITE_MAINTENANCE=true` par web build app ki jagah ek static "Your desk is almost ready" page dikhata hai: koi router, login ya API call nahi chalti. Title `RankDesk: your desk is almost ready`; description, share tags aur no-JavaScript text bhi wahi; sab public routes (`/pricing`, `/privacy` ...) wahi page dete hain aur `sitemap.xml` mein sirf home hai.
+`VITE_MAINTENANCE=true` par web build app ki jagah ek static "Launching soon" countdown page dikhata hai: koi router, login ya API call nahi chalti. Title `RankDesk: launching 1 January 2027`; description, share tags aur no-JavaScript text bhi wahi; sab public routes (`/pricing`, `/privacy` ...) wahi page dete hain aur `sitemap.xml` mein sirf home hai.
 
 - **Chalu karna:** Vercel project → Settings → Environment Variables → `VITE_MAINTENANCE` = `true` → **Redeploy** (build time hai, bina redeploy kuch nahi badlega).
 - **Launch / band karna:** `VITE_MAINTENANCE` hata do (ya `false` karo) → **Redeploy**. Is project mein jo bhi aur vars hain (`VITE_API_URL` ...) wahi rehne do.

@@ -23,9 +23,9 @@ export default function Maintenance() {
 
         <main className="mt-main">
           <section>
-            <span className="mt-stamp">Under construction</span>
-            <h1 className="mt-h1">Your desk is <em>almost ready.</em></h1>
-            <p className="mt-lead">RankDesk is an AI mock-test desk for Indian exams. Take a test, see where your marks went, then practise your mistakes. We are still setting things up.</p>
+            <span className="mt-stamp">Launching soon</span>
+            <h1 className="mt-h1">Your desk is <em>ready.</em> Doors open soon.</h1>
+            <p className="mt-lead">RankDesk is an AI mock-test desk for Indian exams. Take a test, see where your marks went, then practise your mistakes.</p>
 
             <div className="mt-count" role="timer" aria-label="Time left until launch on 1 January 2027">
               <h2><span className="mt-dot" />{c.done ? 'Launching today' : 'Doors open 1 January 2027'}</h2>
@@ -33,13 +33,13 @@ export default function Maintenance() {
               <p className="mt-at">Midnight IST · be at your desk before the crowd</p>
             </div>
 
-            <div className="mt-board" aria-label="What is being set up">
-              <h2>Being set up</h2>
-              <div className="mt-row"><b>Mock tests in the exam's pattern</b><div className="mt-bar"><i /></div></div>
-              <div className="mt-row"><b>Where did my marks go?</b><div className="mt-bar"><i /></div></div>
-              <div className="mt-row"><b>Your mistakes, brought back for revision</b><div className="mt-bar"><i /></div></div>
+            <div className="mt-board" aria-label="What you get">
+              <h2>What is waiting for you</h2>
+              <div className="mt-row"><b>Mock tests in the exam's pattern</b><i className="mt-tick" aria-hidden="true">✓</i></div>
+              <div className="mt-row"><b>Where did my marks go?</b><i className="mt-tick" aria-hidden="true">✓</i></div>
+              <div className="mt-row"><b>Your mistakes, brought back for revision</b><i className="mt-tick" aria-hidden="true">✓</i></div>
             </div>
-            <p className="mt-foot">Check back soon. Practice first, panic later.</p>
+            <p className="mt-foot">Practice first, panic later.</p>
           </section>
 
           <aside aria-hidden="true">
@@ -51,7 +51,7 @@ export default function Maintenance() {
               <div className="mt-opt"><span className="mt-bub">C</span>5<span className="mt-tag">Pakka</span></div>
               <div className="mt-opt"><span className="mt-bub">D</span>6</div>
               <div className="mt-conf">How sure? <span>Tukka</span><span>50-50</span><span className="on">Pakka</span></div>
-              <div className="mt-soon">Soon</div>
+              <div className="mt-soon">1 Jan</div>
             </div>
           </aside>
         </main>
