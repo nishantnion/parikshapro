@@ -124,6 +124,7 @@ APK `.github/workflows/android.yml` se banta hai. Ye settings **GitHub repo → 
 
 - **Chalu karna:** Vercel project → Settings → Environment Variables → `VITE_MAINTENANCE` = `true` → **Redeploy** (build time hai, bina redeploy kuch nahi badlega).
 - **Launch / band karna:** `VITE_MAINTENANCE` hata do (ya `false` karo) → **Redeploy**. Is project mein jo bhi aur vars hain (`VITE_API_URL` ...) wahi rehne do.
+- **Festive theme:** 25 Dec 2026 (IST) tak Christmas (snowfall, lights), 26 Dec 00:00 IST se New Year (confetti); apne aap badalta hai (`themeFor`, `frontend/src/lib/maintenance.js`). Preview ke liye URL par `?theme=xmas` ya `?theme=ny`.
 - **Countdown:** page par 1 Jan 2027 00:00 IST tak ka timer chalta hai (`LAUNCH_AT`, `frontend/src/lib/maintenance.js`); date badalni ho to wahi ek line. Timer 0 par "Launching today" dikhata hai, page apne aap launch nahi hota: asli site ke liye `VITE_MAINTENANCE` hata kar redeploy karo.
 - **Android app par asar nahi:** native app is flag ko ignore karta hai, even agar APK build mein set ho.
 - Static hosting par page `200` ke saath aata hai (`503` nahi), isliye Google ise normal page ki tarah padh sakta hai. Launch par redeploy karte hi asli page wapas aa jata hai.
