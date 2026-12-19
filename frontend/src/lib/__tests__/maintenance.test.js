@@ -42,3 +42,12 @@ test('countdownParts: days/hours/min/sec to 1 Jan 2027 IST, clamps at zero', asy
   assert.equal(countdownParts(LAUNCH_AT + 99999).done, true);
   assert.equal(new Date(LAUNCH_AT).toISOString(), '2026-12-31T18:30:00.000Z');
 });
+
+test('themeFor: Christmas skin until the end of 25 Dec IST, New Year skin from 26 Dec 00:00 IST, ?theme= forces one', async () => {
+  const { themeFor } = await import('../maintenance.js');
+  assert.equal(themeFor(Date.parse('2026-12-19T10:00:00+05:30')), 'xmas');
+  assert.equal(themeFor(Date.parse('2026-12-25T23:59:59+05:30')), 'xmas');
+  assert.equal(themeFor(Date.parse('2026-12-26T00:00:00+05:30')), 'ny');
+  assert.equal(themeFor(Date.parse('2027-01-02T00:00:00+05:30')), 'ny');
+  assert.equal(themeFor(0, 'ny'), 'ny'); assert.equal(themeFor(Date.parse('2030-01-01'), 'xmas'), 'xmas'); assert.equal(themeFor(0, 'junk'), 'xmas');
+});
