@@ -109,7 +109,7 @@ test('wrong password and unknown email still 401 whatever remember says', async 
 test('password reset signs out every device: an older refresh token stops working, a new login works', async () => {
   const { u, email } = await mkUser();
   const old = (await post('/login', { email, password: 'secret1', remember: true })).json.tokens.refresh;
-  await u.update({ reset_token: 'reset-tok-1', reset_token_expires: new Date(Date.now() + 600000) });
+  await u.update({ reset_token: require('node:crypto').createHash('sha256').update('reset-tok-1').digest('hex'), reset_token_expires: new Date(Date.now() + 600000) });
   assert.strictEqual((await post('/reset-password', { token: 'reset-tok-1', password: 'newsecret1' })).status, 200);
   assert.strictEqual((await M.User.findByPk(u.id)).refresh_token, null);
   assert.strictEqual((await post('/refresh', { refresh_token: old })).status, 401);

@@ -3,12 +3,12 @@ const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { v4: uuidv4 } = require('uuid');
 const { body, validationResult } = require('express-validator');
 const { User, Referral, sequelize } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { changePasswordLimiter } = require('../middleware/limiters');
+const { attempts } = require('../utils/attempts');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore, retiredEmail } = require('../middleware/auth');
 const { wipeAccount } = require('../utils/wipeAccount');
 const { maskName, clearRankingCache } = require('./rankings');
@@ -45,8 +45,16 @@ const generateTokens = (user, remember = false) => {
 // persistent session); anything present must be a real boolean, so 'true', 1, [] and {} are a 400 rather than guessed at.
 const rememberRule = body('remember').optional().custom(v => typeof v === 'boolean').withMessage('remember must be true or false');
 
-const generateReferralCode = () => 'PP' + Math.random().toString(36).slice(2, 7).toUpperCase();
-const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
+// crypto, not Math.random: an OTP guessed from a predictable generator is a verified account.
+const generateReferralCode = () => 'PP' + crypto.randomBytes(5).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase().padEnd(5, '0');
+const generateOTP = () => String(crypto.randomInt(100000, 1000000));
+// Per-ACCOUNT brakes (the route limiters are per IP). Wrong codes: 5 per OTP, then the code is burnt and a new one must be requested.
+// Wrong passwords: 10 per 15 min per address. New codes: one per 60s and 5 per hour per address (an inbox is not a target). Reset links the same.
+const otpFails = attempts(5, 10 * 60 * 1000), loginFails = attempts(10, 15 * 60 * 1000), otpSends = attempts(5, 60 * 60 * 1000), otpCooldown = attempts(1, 60 * 1000), resetSends = attempts(5, 60 * 60 * 1000);
+const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+const sameStr = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+// An email is logged as a***@host, never whole.
+const maskMail = (e) => String(e || '').replace(/^(.).*(@.*)$/, '$1***$2');
 
 // The one copy of "this student's address just became verified": pays the referrer. Used by /verify-email (the OTP) and /google (Google
 // proved the address). The pending row is CLAIMED with a conditional UPDATE (`status = 'pending'` in the WHERE) and only the caller whose
@@ -107,9 +115,12 @@ const startSession = async (user, remember = true) => {
 // array of recipients. Together that mailed a victim's password-reset link to the attacker
 // as well, which is a full account takeover from one unauthenticated request.
 router.post('/register', [
-  body('name').trim().isLength({ min: 2, max: 100 }),
+  body('name').isString().trim().isLength({ min: 2, max: 100 }),
   body('email').isString().isEmail().normalizeEmail(),
-  body('password').isLength({ min: 6 }),
+  body('password').isString().isLength({ min: 6, max: 1024 }),
+  body('referral_code').optional({ values: 'falsy' }).isString().isLength({ max: 20 }),
+  body('target_exams').optional({ values: 'null' }).isArray({ min: 1, max: 20 }),
+  body('target_exams.*').isString().isLength({ min: 1, max: 30 }),
 ], async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -197,13 +208,16 @@ router.post('/verify-email', [
   try {
     const { email, otp } = req.body;
     const user = await User.findOne({ where: { email } });
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user) return res.status(400).json({ error: 'Invalid OTP' }); // same as a wrong code: not an "is this address registered" oracle
     if (user.is_verified) return res.json({ message: 'Email already verified', is_verified: true });
-    if (!user.otp || user.otp !== otp) return res.status(400).json({ error: 'Invalid OTP' });
+    // Five wrong tries burn the code (per account, so rotating IPs does not help); the student asks for a new one.
+    if (otpFails.over(user.id)) { await User.update({ otp: null, otp_expires: null }, { where: { id: user.id, is_verified: false } }); return res.status(429).json({ error: 'Too many wrong codes. Request a new code.', reason: 'otp_attempts' }); }
+    if (!user.otp || !sameStr(user.otp, otp)) { otpFails.hit(user.id); return res.status(400).json({ error: 'Invalid OTP' }); }
     if (new Date() > user.otp_expires) return res.status(400).json({ error: 'OTP expired' });
 
     // The state transition false -> true is CLAIMED with a conditional UPDATE (like completeReferral): of two verifications racing, one changes
     // the row, the other is told it is already verified. Only the winner goes on to the referral bonus.
+    otpFails.reset(user.id);
     const [won] = await User.update({ is_verified: true, otp: null, otp_expires: null }, { where: { id: user.id, is_verified: false, otp } });
     if (won !== 1) return res.json({ message: 'Email already verified', is_verified: true });
 
@@ -223,9 +237,13 @@ router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()]
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
   try {
     const { email } = req.body;
+    // One code per minute and five per hour per address, for any address: the answer must not depend on whether it is registered.
+    if (otpCooldown.over(email) || otpSends.over(email)) return res.status(429).json({ error: 'Please wait a minute before asking for another code.', reason: 'otp_cooldown' });
+    otpCooldown.hit(email); otpSends.hit(email);
     const user = await User.findOne({ where: { email } });
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user || isDeleted(user) || user.is_verified) return res.json({ message: 'OTP sent' }); // no oracle, and nothing to send
     const otp = generateOTP();
+    otpFails.reset(user.id);
     await user.update({ otp, otp_expires: new Date(Date.now() + 10 * 60 * 1000) });
     let result;
     try {
@@ -248,7 +266,7 @@ router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()]
 // ── LOGIN ─────────────────────────────────────────────────────────────────────
 router.post('/login', [
   body('email').isString().isEmail().normalizeEmail(),
-  body('password').notEmpty(),
+  body('password').isString().isLength({ min: 1, max: 1024 }),
   rememberRule,
 ], async (req, res) => {
   const errors = validationResult(req);
@@ -256,9 +274,11 @@ router.post('/login', [
 
   try {
     const { email, password } = req.body;
+    if (loginFails.over(email)) { res.set('Retry-After', String(loginFails.wait(email))); return res.status(429).json({ error: 'Too many failed sign-in attempts. Try again in a few minutes, or reset your password.', reason: 'login_locked' }); }
     const user = await User.findOne({ where: { email } });
     const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
-    if (!user || !valid) return res.status(401).json({ error: 'Invalid credentials' });
+    if (!user || !valid || isDeleted(user)) { loginFails.hit(email); return res.status(401).json({ error: 'Invalid credentials' }); }
+    loginFails.reset(email);
 
     res.json(await startSession(user, req.body.remember !== false)); // streak, tokens, stored refresh token
   } catch (err) {
@@ -403,8 +423,8 @@ router.post('/google', [
 router.post('/refresh', async (req, res) => {
   try {
     const { refresh_token } = req.body;
-    if (!refresh_token) return res.status(401).json({ error: 'No refresh token' });
-    const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET);
+    if (!refresh_token || typeof refresh_token !== 'string') return res.status(401).json({ error: 'No refresh token' });
+    const decoded = jwt.verify(refresh_token, process.env.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
     const user = await User.findByPk(decoded.id);
     if (!user || isDeleted(user) || user.refresh_token !== refresh_token) return res.status(401).json({ error: 'Invalid refresh token' });
     if (decoded.pv !== undefined && decoded.pv !== pvOf(user.password_hash)) return res.status(401).json({ error: 'Invalid refresh token' }); // minted from a password that has since changed
@@ -433,11 +453,15 @@ router.post('/forgot-password', [body('email').isString().isEmail().normalizeEma
       // Same response either way, so the API can't be used to discover who has
       // an account — but log it, or "the reset mail never arrived" is
       // impossible to debug.
-      console.warn(`[auth] password reset requested for unregistered email: ${email}`);
+      console.warn(`[auth] password reset requested for unregistered email: ${maskMail(email)}`);
       return res.json({ message: RESET_SENT });
     }
-    const token = uuidv4();
-    await user.update({ reset_token: token, reset_token_expires: new Date(Date.now() + 3600000) });
+    // Five links an hour per address, the same silent answer past that: a victim's inbox is not a target. Deleted accounts get none.
+    if (isDeleted(user) || resetSends.over(email)) return res.json({ message: RESET_SENT });
+    resetSends.hit(email);
+    // 256 random bits, and only their SHA-256 is stored: a read of the table (backup, injection, a curious query) yields no usable link.
+    const token = crypto.randomBytes(32).toString('hex');
+    await user.update({ reset_token: sha256(token), reset_token_expires: new Date(Date.now() + 3600000) });
     await sendMail({ to: email, ...emailTemplates.resetPassword(user.name, token) }); // the template builds /reset-password?token= from FRONTEND_URL
     // Byte-identical to the unknown-email branch: a different wording is a
     // free "does this person have an account?" oracle.
@@ -454,8 +478,9 @@ router.post('/reset-password', async (req, res) => {
     // Without the non-null guard a body of {"token": null} matches
     // `reset_token IS NULL`, i.e. every account that never asked for a reset.
     if (!token || typeof token !== 'string') return res.status(400).json({ error: 'Invalid or expired reset token' });
-    if (!password || String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
-    const user = await User.findOne({ where: { reset_token: token } });
+    if (!password || typeof password !== 'string' || password.length < 8 || password.length > 128) return res.status(400).json({ error: 'Password must be 8 to 128 characters' });
+    if (token.length > 200) return res.status(400).json({ error: 'Invalid or expired reset token' });
+    const user = await User.findOne({ where: { reset_token: sha256(token) } });
     if (!user || !user.reset_token_expires || new Date() > user.reset_token_expires) return res.status(400).json({ error: 'Invalid or expired reset token' });
     const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     await user.update({ password_hash, reset_token: null, reset_token_expires: null, refresh_token: null }); // a reset signs out every device

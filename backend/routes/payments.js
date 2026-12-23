@@ -1,6 +1,8 @@
 const router = require('express').Router();
 const crypto = require('crypto');
+const { body, validationResult } = require('express-validator');
 const { auth, DELETED_DOMAIN } = require('../middleware/auth');
+const { paymentLimiter } = require('../middleware/limiters');
 const { Op } = require('sequelize');
 const { sequelize, User, Transaction, Subscription, ContestEnrollment, Contest } = require('../models');
 const { sendMail, emailTemplates } = require('../utils/email');
@@ -300,13 +302,16 @@ const activatePlan = async ({ user, transaction, metadata, paymentId, isMock }) 
 };
 
 // ── CREATE ORDER ──────────────────────────────────────────────────────────────
-router.post('/create-order', auth, async (req, res) => {
+// isString() first: an object or array in plan_id / contest_id must be a 400, never a lookup key (PLANS['constructor'] is truthy; an object in a where is an operator).
+const orderRules = [body('type').isString().withMessage('Invalid order type'), body('plan_id').optional({ values: 'null' }).isString().isLength({ max: 40 }), body('contest_id').optional({ values: 'null' }).isString().isLength({ max: 64 })];
+router.post('/create-order', auth, paymentLimiter, orderRules, async (req, res) => {
   try {
+    if (!validationResult(req).isEmpty()) return res.status(400).json({ error: 'Invalid order request' });
     const { type, plan_id, contest_id } = req.body;
     let amount, description, metadata = {};
 
     if (type === 'plan_purchase') {
-      const plan = PLANS[plan_id];
+      const plan = Object.prototype.hasOwnProperty.call(PLANS, plan_id) ? PLANS[plan_id] : null;
       if (!plan) return res.status(400).json({ error: 'Invalid plan' });
       amount = plan.price;
       description = plan.name;
@@ -405,8 +410,9 @@ const alreadyVerified = async (transaction) => {
 };
 
 // ── VERIFY PAYMENT ────────────────────────────────────────────────────────────
-router.post('/verify', auth, async (req, res) => {
+router.post('/verify', auth, paymentLimiter, [body('transaction_id').optional().isString().isLength({ max: 64 }), body(['razorpay_order_id', 'razorpay_payment_id', 'razorpay_signature']).optional().isString().isLength({ max: 200 })], async (req, res) => {
   try {
+    if (!validationResult(req).isEmpty()) return res.status(400).json({ error: 'Payment verification failed' });
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, transaction_id } = req.body;
     if (!transaction_id) return res.status(400).json({ error: 'transaction_id required' });
 
@@ -549,7 +555,7 @@ router.post('/webhook', async (req, res) => {
 });
 
 // ── MOCK PAYMENT (for testing without Razorpay) ───────────────────────────────
-router.post('/mock-complete', auth, async (req, res) => {
+router.post('/mock-complete', auth, paymentLimiter, async (req, res) => {
   try {
     // This route hands out a paid plan for nothing. It exists so the checkout
     // flow can be exercised without Razorpay keys, and it must never be

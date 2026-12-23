@@ -159,6 +159,10 @@ router.get('/categories', async (req, res) => {
 
 // ── SCHEDULE EXAM ─────────────────────────────────────────────────────────────
 router.post('/schedule', auth, [
+  body('difficulty').optional({ values: 'null' }).isString().withMessage('Invalid difficulty'),
+  body('language').optional({ values: 'null' }).isString().isIn(['en', 'hi']).withMessage('Invalid language'),
+  body('exam_category_id').isString().withMessage('Invalid exam category'),
+  body('scheduled_at').optional({ values: 'null' }).isString().isISO8601().withMessage('Invalid scheduled_at'),
   body('class_level').optional({ nullable: true }).isInt({ min: 1, max: 12 }).withMessage('class_level must be 1-12'),
   body('paper_variant').optional({ nullable: true }).isString().matches(/^[a-z0-9_]{1,30}$/).withMessage('Bad paper_variant'),
 ], async (req, res) => {
@@ -196,6 +200,7 @@ router.post('/schedule', auth, [
     }
     // Server-side, so a hand-built request cannot skip the lock the schedule screen shows. A missing difficulty defaults to Medium below, so it is refused too.
     if (!series && needsPack(user, difficulty || 'Medium')) return res.status(403).json({ error: EASY_ONLY_MSG, reason: 'plan_required' });
+    if (!series && difficulty != null && !['Easy', 'Medium', 'Hard', 'AI-Based'].includes(difficulty)) return res.status(400).json({ error: 'Invalid difficulty' }); // after the plan gate, so a free account still hears plan_required
 
     const scheduledDate = new Date(scheduled_at || Date.now());
     const expiresAt = new Date(scheduledDate.getTime() + 2 * 60 * 60 * 1000); // 2hr grace

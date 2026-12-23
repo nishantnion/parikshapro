@@ -29,6 +29,7 @@ before(async () => {
       CORS_EXTRA_ORIGINS: 'https://parikshapro.in, https://www.parikshapro.in, https://rankdeskai.in, https://www.rankdeskai.in',
       ALLOW_VERCEL_PREVIEWS: 'false',
       ALLOW_LAN_ORIGINS: 'true',
+      JWT_SECRET: 'smoke-test-access-secret-0123456789abcdef', JWT_REFRESH_SECRET: 'smoke-test-refresh-secret-0123456789abcdef', // production refuses to boot without real ones
       GOOGLE_CLIENT_ID: '',        // a developer's .env must not change what these tests mean (dotenv never overrides a variable that is set)
       AUTH_RATE_LIMIT_MAX: '',     // '' = the built-in 10 per window, shared by every /api/auth route below: keep this file under it (it uses 8)
     },

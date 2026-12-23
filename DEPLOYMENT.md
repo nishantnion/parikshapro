@@ -236,6 +236,8 @@ Domain add karne ke baad (prod):
 | `GEMINI_API_KEY` | same key chalega | same |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | same |
 | `PAPER_QUESTIONS_CAP` | `15` | `15` — har non-olympiad paper itne questions par cap. **Khaali / unset = 15** ("no cap" nahi). **`0` = no cap**: har paper exam ka asli size (JEE Main 75, NEET 180, NDA 270 ...) sabke liye, free ya paid. Asli size 6-23 provider calls aur ~₹8-48 ka hai (15-question paper ke mukable kai guna) aur `GLOBAL_DAILY_AI` bhi jaldi bharta hai (23-call paper = 400 ka ~6%) — `0` tabhi lagao jab cost reconcile ho. Per-user daily limit nahi hai; purane `FREE_DAILY_CAP` / `FREE_QUESTIONS` / `PAID_QUESTIONS` / `TEST_MODE_QUESTIONS` ignore hote hain |
+| `TRUST_PROXY` | `1` | `1` — kitne proxy hop app ke aage hain (Northflank ingress = 1). **Cloudflare/WAF aage lagao to `2` karo**, warna rate limiter ya to sab users ko ek IP samjhega ya X-Forwarded-For spoof ho sakta hai |
+| `PAYMENT_RATE_LIMIT_MAX` | `20` | `20` — `/payments/create-order` aur `/verify` per user per minute |
 | `START_RATE_LIMIT_MAX` | `10` | `10` — `POST /exams/:id/start` (paper generation) per user per minute; per-user daily cap hat gaya hai, ye uski jagah per-minute bound hai |
 | `GLOBAL_DAILY_AI` | `400` | `400` — provider requests/day across all users; at the ceiling generation stops, nothing else does |
 | `FALLBACK_DAILY_PAISE` | `5000` | `5000` — ₹50/day ceiling on the Claude fallback |
