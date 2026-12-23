@@ -21,7 +21,7 @@ android {
         applicationId "in.parikshapro.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode (System.getenv('RANKDESK_VERSION_CODE') ?: '1').toInteger() // CI passes the run number so every Play upload is higher
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
