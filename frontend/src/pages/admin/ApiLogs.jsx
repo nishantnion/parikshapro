@@ -9,13 +9,15 @@ const SLOW_MS = 1000, ERR_PCT = 5, MIN_HITS = 5;
 const n = (v) => Number(v || 0).toLocaleString('en-IN');
 const ms = (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)} s` : `${n(v)} ms`);
 const pctOf = (r) => (r.requests ? ((r.errors_4xx + r.errors_5xx) / r.requests) * 100 : 0);
-const errMsg = (e) => e.response?.data?.error || (e.response ? 'Could not load API stats. If this keeps happening, check that the api_metrics_hourly table exists (docs/migrations/2026-10-api-metrics.sql).' : 'Could not reach the server. Check your connection.');
+const HINT = ' If this keeps happening, check that the api_metrics_hourly table exists (docs/migrations/2026-10-api-metrics.sql).';
+const errMsg = (e) => (e.response ? ((e.response.status >= 500 ? '' : e.response.data?.error) || 'Could not load API stats.') + (e.response.status >= 500 ? HINT : '') : 'Could not reach the server. Check your connection.');
 const COLS = [['route', 'Route', 'left'], ['method', 'Method', 'left'], ['requests', 'Hits', 'right'], ['errors', 'Errors (4xx / 5xx)', 'right'], ['err_pct', 'Error %', 'right'], ['avg_ms', 'Avg', 'right'], ['p95_ms', 'p95 (est.)', 'right'], ['max_ms', 'Max', 'right']];
 const val = (r, k) => (k === 'errors' ? r.errors_4xx + r.errors_5xx : k === 'err_pct' ? pctOf(r) : r[k]);
-const tick = (iso, hourly) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : hourly ? d.toLocaleTimeString('en-IN', { hour: 'numeric' }) : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+const tick = (iso, hourly) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : hourly ? d.toLocaleTimeString('en-IN', { hour: 'numeric' }) : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
 
 // Tiny inline bars: height = hits, the red part = errors (4xx + 5xx). No chart library.
 function Bars({ series, hourly }) {
+  if (!series.length) return null;
   const W = 600, H = 120, max = Math.max(1, ...series.map(s => s.requests)), bw = W / series.length;
   return (
     <svg viewBox={`0 0 ${W} ${H + 18}`} width="100%" role="img" aria-label="Requests over time" style={{ display: 'block' }}>
@@ -90,7 +92,7 @@ export default function ApiLogs() {
 
           {data.series.length > 0 && (
             <div className="card mb-16">
-              <div className="bold mb-8">Requests {data.granularity === 'hour' ? 'per hour' : 'per day'} <span className="text-muted text-xs">(red = errors)</span></div>
+              <div className="bold mb-8">Requests {data.granularity === 'hour' ? 'per hour' : 'per day'} <span className="text-muted text-xs">(red = errors){data.granularity === 'day' ? ', days are UTC days' : ', hours in your local time'}</span></div>
               <Bars series={data.series} hourly={data.granularity === 'hour'} />
             </div>
           )}
