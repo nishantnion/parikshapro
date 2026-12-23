@@ -135,12 +135,12 @@ export default function Profile() {
       await userAPI.updateProfile({
         name: form.name.trim() || user?.name,
         preferred_language: form.preferred_language,
-        target_exams: [form.exam, ...rest],
+        target_exams: [form.exam, ...rest].slice(0, 20), // the server takes at most 20; an older account with more is trimmed here, not locked out
       });
       await refreshUser();
       toast.success('Saved');
       setOpen(null);
-    } catch { toast.error('Could not save. Please try again.'); }
+    } catch (err) { toast.error(err?.response?.data?.error || 'Could not save. Please try again.'); }
     setSaving(false);
   };
 

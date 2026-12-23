@@ -14,13 +14,14 @@ const assert = require('node:assert');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const mailed = [];
-require('../utils/email').sendMail = async (m) => { mailed.push(m); return { sent: true }; };
+let mailSent = true; // flip to simulate a mail server that refuses
+require('../utils/email').sendMail = async (m) => { mailed.push(m); return { sent: mailSent }; };
 const M = require('../models');
 
 let srv, base, n = 0;
 before(async () => {
   await M.sequelize.sync({ force: true });
-  const app = express(); app.use(express.json());
+  const app = express(); app.set('trust proxy', 1); app.use(express.json());
   app.use('/api/auth', require('../routes/auth'));
   const { userRouter, forumRouter, studyRouter } = require('../routes/misc');
   app.use('/api/user', userRouter); app.use('/api/forum', forumRouter); app.use('/api/study', studyRouter);
@@ -32,8 +33,9 @@ before(async () => {
 });
 after(async () => { srv.close(); await M.sequelize.close(); try { fs.rmSync(scratch, { recursive: true, force: true }); } catch {} });
 
-const call = async (method, p, body, token) => {
-  const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+let ipSeq = 0; const newIp = () => `10.1.${(++ipSeq >> 8) & 255}.${ipSeq & 255}`;
+const call = async (method, p, body, token, ip = '10.0.0.1') => {
+  const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text, headers: r.headers };
 };
@@ -48,36 +50,67 @@ const reg = async (extra = {}) => {
 const row = (id) => M.User.findByPk(id);
 
 // ── OTP ──────────────────────────────────────────────────────────────────────
-test('OTP: five wrong codes burn the code (429), the right old code no longer works, a resent code does', async () => {
-  const a = await reg(); const old = (await row(a.id)).otp;
-  const wrong = old === '000000' ? '111111' : '000000';
-  for (let i = 0; i < 5; i++) assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: wrong })).status, 400);
-  const sixth = await call('POST', '/auth/verify-email', { email: a.email, otp: old });
-  assert.strictEqual(sixth.status, 429); assert.strictEqual(sixth.json.reason, 'otp_attempts');
-  assert.strictEqual((await row(a.id)).otp, null, 'the guessed-at code is gone');
-  assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: old })).status, 429, 'still locked until a new code is asked for');
-  assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email })).status, 200);
-  const fresh = (await row(a.id)).otp; assert.match(fresh, /^\d{6}$/);
-  const ok = await call('POST', '/auth/verify-email', { email: a.email, otp: fresh });
+test('OTP: five wrong tries from one IP lock THAT IP (429) without burning the code; the owner on another IP still verifies', async () => {
+  const a = await reg(); const code = (await row(a.id)).otp; const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: wrong }, undefined, '10.5.5.5')).status, 400);
+  const locked = await call('POST', '/auth/verify-email', { email: a.email, otp: code }, undefined, '10.5.5.5');
+  assert.strictEqual(locked.status, 429); assert.strictEqual(locked.json.reason, 'otp_attempts'); assert.ok(Number(locked.headers.get('retry-after')) > 0);
+  assert.strictEqual((await row(a.id)).otp, code, 'the code was not burnt by an outsider');
+  const ok = await call('POST', '/auth/verify-email', { email: a.email, otp: code }, undefined, '10.6.6.6');
   assert.strictEqual(ok.status, 200, ok.text); assert.strictEqual((await row(a.id)).is_verified, true);
 });
 
-test('OTP: a correct code within the budget still verifies; an unknown address gets the same 400 as a wrong code (no oracle)', async () => {
-  const a = await reg(); const r = await call('POST', '/auth/verify-email', { email: a.email, otp: (await row(a.id)).otp });
-  assert.strictEqual(r.status, 200);
-  const ghost = await call('POST', '/auth/verify-email', { email: 'nobody-here@example.test', otp: '123456' });
-  assert.strictEqual(ghost.status, 400); assert.strictEqual(ghost.json.error, 'Invalid OTP');
+test('OTP: 30 wrong tries across many IPs burn the code; a resent code works', async () => {
+  const a = await reg(); const code = (await row(a.id)).otp; const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 30; i++) assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: wrong }, undefined, newIp())).status, 400);
+  const burnt = await call('POST', '/auth/verify-email', { email: a.email, otp: code }, undefined, newIp());
+  assert.strictEqual(burnt.status, 429); assert.strictEqual((await row(a.id)).otp, null);
+  assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email })).status, 200);
+  const fresh = (await row(a.id)).otp; assert.match(fresh, /^\d{6}$/);
+  assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: fresh }, undefined, newIp())).status, 200);
 });
 
-test('resend-otp: one per minute per address (429), and an unknown address looks exactly like a known one', async () => {
-  const a = await reg();
-  assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email })).status, 200);
-  const again = await call('POST', '/auth/resend-otp', { email: a.email });
-  assert.strictEqual(again.status, 429); assert.strictEqual(again.json.reason, 'otp_cooldown');
-  const before = await M.User.count();
-  const ghost = await call('POST', '/auth/resend-otp', { email: `ghost-${crypto.randomBytes(3).toString('hex')}@example.test` });
-  assert.strictEqual(ghost.status, 200); assert.deepStrictEqual(ghost.json, { message: 'OTP sent' });
+test('verify-email: unknown, wrong code and already-verified-to-a-stranger are the same 400; only the owner\'s own session hears "already verified"', async () => {
+  const a = await reg(); await call('POST', '/auth/verify-email', { email: a.email, otp: (await row(a.id)).otp });
+  const unknown = await call('POST', '/auth/verify-email', { email: 'nobody-here@example.test', otp: '123456' }, undefined, newIp());
+  const verified = await call('POST', '/auth/verify-email', { email: a.email, otp: '123456' }, undefined, newIp());
+  assert.strictEqual(unknown.status, 400); assert.strictEqual(verified.status, 400); assert.deepStrictEqual(verified.json, unknown.json);
+  const other = await reg();
+  assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: '123456' }, other.access, newIp())).status, 400, 'another signed-in user');
+  const own = await call('POST', '/auth/verify-email', { email: a.email, otp: '123456' }, a.access, newIp());
+  assert.strictEqual(own.status, 200); assert.strictEqual(own.json.is_verified, true);
+});
+
+test('resend-otp: unknown, unverified and VERIFIED addresses answer alike; 1/min with the real wait; 5/h with its own message', async () => {
+  const a = await reg(), v = await reg(); await call('POST', '/auth/verify-email', { email: v.email, otp: (await row(v.id)).otp });
+  const ghostEmail = `ghost-${crypto.randomBytes(3).toString('hex')}@example.test`; const before = await M.User.count();
+  const [known, verified, ghost] = await Promise.all([a.email, v.email, ghostEmail].map(email => call('POST', '/auth/resend-otp', { email }, undefined, newIp())));
+  for (const r of [known, verified, ghost]) { assert.strictEqual(r.status, 200); assert.deepStrictEqual(r.json, { message: 'OTP sent' }); }
   assert.strictEqual(await M.User.count(), before);
+  const again = await call('POST', '/auth/resend-otp', { email: a.email });
+  assert.strictEqual(again.status, 429); assert.strictEqual(again.json.reason, 'otp_cooldown'); assert.match(again.json.error, /\d+ seconds/); assert.ok(Number(again.headers.get('retry-after')) > 0);
+  const gAgain = await call('POST', '/auth/resend-otp', { email: ghostEmail }); assert.strictEqual(gAgain.status, 429, 'an unknown address is throttled the same way');
+});
+
+test('resend-otp: hourly cap has its own message and wait; the signed-in owner has a separate budget', async () => {
+  const a = await reg(); const cap = crypto.randomBytes(3).toString('hex');
+  // five accepted sends need the minute cooldown out of the way: use the hourly counter directly through distinct calls is not possible, so drive it with the clock
+  const real = Date.now; let t = real();
+  Date.now = () => t;
+  try {
+    for (let i = 0; i < 5; i++) { assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email })).status, 200, 'send ' + i); t += 61000; }
+    const capped = await call('POST', '/auth/resend-otp', { email: a.email });
+    assert.strictEqual(capped.status, 429); assert.strictEqual(capped.json.reason, 'otp_hourly_cap'); assert.match(capped.json.error, /minutes/); assert.ok(Number(capped.headers.get('retry-after')) > 60);
+    const own = await call('POST', '/auth/resend-otp', { email: a.email }, a.access);
+    assert.strictEqual(own.status, 200, 'the owner is not locked out by strangers: ' + own.text);
+  } finally { Date.now = real; }
+});
+
+test('resend-otp: a mail that fails to send is given back, it does not use up the minute', async () => {
+  const a = await reg();
+  mailSent = false;
+  try { assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email })).status, 200); await new Promise(r => setTimeout(r, 50)); } finally { mailSent = true; }
+  assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email })).status, 200, 'allowed again at once');
 });
 
 test('OTP and referral codes come from a CSPRNG shape: 6 digits, PP + 5 alphanumerics', async () => {
@@ -86,12 +119,30 @@ test('OTP and referral codes come from a CSPRNG shape: 6 digits, PP + 5 alphanum
 });
 
 // ── login ────────────────────────────────────────────────────────────────────
-test('login: ten wrong passwords for one address lock it for a while (429 + Retry-After), even for the right password; another address is unaffected', async () => {
+test('login: ten wrong passwords from ONE IP lock that IP for that address (429 + Retry-After); the owner on another IP is not locked out', async () => {
   const a = await reg(); const b = await reg();
-  for (let i = 0; i < 10; i++) assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' })).status, 401);
-  const locked = await call('POST', '/auth/login', { email: a.email, password: PW });
+  for (let i = 0; i < 10; i++) assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' }, undefined, '10.8.8.8')).status, 401);
+  const locked = await call('POST', '/auth/login', { email: a.email, password: PW }, undefined, '10.8.8.8');
   assert.strictEqual(locked.status, 429); assert.strictEqual(locked.json.reason, 'login_locked'); assert.ok(Number(locked.headers.get('retry-after')) > 0);
-  assert.strictEqual((await call('POST', '/auth/login', { email: b.email, password: PW })).status, 200);
+  assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: PW }, undefined, '10.9.9.9')).status, 200, 'the real owner, another IP');
+  assert.strictEqual((await call('POST', '/auth/login', { email: b.email, password: PW }, undefined, '10.8.8.8')).status, 200, 'another address from the same IP');
+});
+
+test('login: the address-wide ceiling (100) still stops a botnet; a password reset clears every lock on the address', async () => {
+  const a = await reg();
+  for (let i = 0; i < 100; i++) await call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' }, undefined, newIp());
+  const all = await call('POST', '/auth/login', { email: a.email, password: PW }, undefined, newIp()); assert.strictEqual(all.status, 429);
+  mailed.length = 0; await call('POST', '/auth/forgot-password', { email: a.email });
+  const token = (mailed.find(m => m.to === a.email).html).match(/token=([0-9a-f]{64})/)[1];
+  assert.strictEqual((await call('POST', '/auth/reset-password', { token, password: 'brand-new-pw-1' })).status, 200);
+  assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: 'brand-new-pw-1' }, undefined, newIp())).status, 200, 'unlocked by the reset');
+});
+
+test('login: parallel guesses are all counted (the count happens before the first await)', async () => {
+  const a = await reg();
+  const rs = await Promise.all(Array.from({ length: 25 }, () => call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' }, undefined, '10.7.7.7')));
+  assert.strictEqual(rs.filter(r => r.status === 401).length, 10, 'at most ten real guesses got through');
+  assert.strictEqual(rs.filter(r => r.status === 429).length, 15);
 });
 
 test('login: a success clears the failure count; unknown address and wrong password answer the same', async () => {
@@ -111,7 +162,6 @@ test('typed input: arrays / objects / numbers where a string belongs are a 400, 
     ['/auth/login', { email: 'x@example.test', password: { $ne: '' } }],
     ['/auth/register', { name: ['Asha', 'Bob'], email: 'z1@example.test', password: PW }],
     ['/auth/register', { name: 'Asha Z', email: 'z2@example.test', password: ['abcdefg'] }],
-    ['/auth/register', { name: 'Asha Z', email: 'z3@example.test', password: PW, referral_code: { $ne: null } }],
     ['/auth/register', { name: 'Asha Z', email: 'z4@example.test', password: PW, target_exams: 'jee' }],
     ['/auth/verify-email', { email: 'x@example.test', otp: { $ne: '' } }],
     ['/auth/forgot-password', { email: ['a@example.test', 'b@example.test'] }],
@@ -181,6 +231,26 @@ test('mass assignment: extra privileged fields on register and profile update ar
   assert.strictEqual(u.name, 'Renamed Student'); assert.strictEqual(u.email, a.email);
   for (const [k, v] of Object.entries(before)) assert.strictEqual(u[k], v, k);
   assert.ok(!/password_hash|refresh_token|"otp"|reset_token/.test(r.text), 'no secrets in the profile response: ' + Object.keys(r.json.user).filter(k => /password|token|otp/.test(k)).join(','));
+});
+
+test('register: an over-long or non-text referral code is ignored (sign-up still works); 21 exams is a 400 with a readable error', async () => {
+  for (const [i, referral_code] of [['a', 'X'.repeat(50)], ['b', { $ne: null }], ['c', 12345]]) {
+    const r = await call('POST', '/auth/register', { name: 'Asha Ref', email: `ref${i}-${crypto.randomBytes(3).toString('hex')}@example.test`, password: PW, referral_code });
+    assert.strictEqual(r.status, 201, r.text);
+  }
+  const many = await call('POST', '/auth/register', { name: 'Asha Many', email: 'many@example.test', password: PW, target_exams: new Array(21).fill('jee') });
+  assert.strictEqual(many.status, 400); assert.match(many.json.error, /1 to 20 exams/); assert.ok(Array.isArray(many.json.errors));
+  const short = await call('POST', '/auth/register', { name: 'A', email: 'short@example.test', password: PW }); assert.ok(short.json.error && short.json.errors);
+});
+
+test('profile: an older account with more than 20 exams can still save other fields; changing the list to more than 20 is a 400 with a message', async () => {
+  const a = await reg(); const legacy = Array.from({ length: 25 }, (_, i) => 'ex' + i);
+  await M.User.update({ target_exams: legacy }, { where: { id: a.id } });
+  const ok = await call('PUT', '/user/profile', { name: 'Legacy Student', target_exams: legacy }, a.access);
+  assert.strictEqual(ok.status, 200, ok.text); assert.strictEqual((await row(a.id)).name, 'Legacy Student');
+  const trimmed = await call('PUT', '/user/profile', { target_exams: legacy.slice(0, 20) }, a.access); assert.strictEqual(trimmed.status, 200);
+  const more = await call('PUT', '/user/profile', { target_exams: [...legacy.slice(0, 20), 'one-more'] }, a.access);
+  assert.strictEqual(more.status, 400); assert.match(more.json.error, /1 to 20 exams/);
 });
 
 test('profile: language / exams are typed and bounded', async () => {

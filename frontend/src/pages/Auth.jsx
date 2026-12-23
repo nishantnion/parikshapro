@@ -132,6 +132,7 @@ export function Login() {
 // returns here. The password is never written down: the student types it again. Cleared once the
 // account exists.
 const DRAFT_KEY = 'pp_register_draft';
+const MAX_EXAMS = 20;
 const BLANK_FORM = { name: '', email: '', password: '', target_exams: ['jee'], referral_code: '' };
 const readDraft = () => {
   if (!Capacitor.isNativePlatform()) return BLANK_FORM;
@@ -165,6 +166,7 @@ export function Register() {
   useEffect(() => { if (Capacitor.isNativePlatform() && step === 1) writeDraft(form); }, [form, step]);
 
   const toggleExam = (id) => {
+    if (!form.target_exams.includes(id) && form.target_exams.length >= MAX_EXAMS) { toast.error('You can pick up to ' + MAX_EXAMS + ' exams'); return; } // the server refuses more
     setForm(f => ({
       ...f,
       target_exams: f.target_exams.includes(id)
@@ -300,8 +302,8 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
   const [cooldown, setCooldown] = useState(0);
   const [notSent, setNotSent] = useState(initialSent === false);
 
-  // One tick a second while a cooldown runs. The server rate-limits resend per IP only; this
-  // just stops a student hammering it and getting a wall of identical mails.
+  // One tick a second while a cooldown runs. The server allows one new code per minute per address (and 5 an hour); this matches the minute,
+  // so the button re-enables exactly when the server would accept another request.
   useEffect(() => {
     if (cooldown <= 0) return undefined;
     const t = setTimeout(() => setCooldown(c => c - 1), 1000);
@@ -331,10 +333,11 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
     try {
       await authAPI.resendOTP({ email });
       setNotSent(false);
-      setCooldown(30);
+      setCooldown(60);
       toast.success('Code sent. Check your inbox and spam folder.');
     } catch (err) {
       // The server now says when it could not send (503) instead of "OTP sent" either way.
+      if (err.response?.status === 429) setCooldown(Number(err.response.headers?.['retry-after']) || 60);
       toast.error(err.response?.data?.error || 'Could not send the code. Try again in a minute.');
     }
     setResending(false);
@@ -391,7 +394,7 @@ export function ResetPassword() {
 
   const handleSubmit = async () => {
     if (!token) { toast.error('Invalid or missing reset token'); return; }
-    if (form.password.length < 6) { toast.error('Password must be at least 6 characters'); return; }
+    if (form.password.length < 8) { toast.error('Password must be at least 8 characters'); return; }
     if (form.password !== form.confirm) { toast.error('Passwords do not match'); return; }
     setLoading(true);
     try {
@@ -438,7 +441,7 @@ export function ResetPassword() {
               <div className="form-group" style={{ textAlign: 'left' }}>
                 <label className="label" htmlFor="reset-password">New Password</label>
                 <div style={{ position: 'relative' }}>
-                  <input className="input" id="reset-password" name="new-password" type={showPw ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Min 6 characters" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} style={{ paddingRight: 40 }} />
+                  <input className="input" id="reset-password" name="new-password" type={showPw ? 'text' : 'password'} autoComplete="new-password" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="Min 8 characters" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} style={{ paddingRight: 40 }} />
                   <button type="button" onClick={() => setShowPw(v => !v)} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: 0, display: 'flex', alignItems: 'center' }}>
                     {showPw ? <EyeOff /> : <Eye />}
                   </button>
