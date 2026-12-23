@@ -228,6 +228,7 @@ export const adminAPI = {
   forumPosts: () => api.get('/admin/forum/posts'),
   updateForumPost: (id, d) => api.put(`/admin/forum/posts/${id}`, d),
   audit: (params) => api.get('/admin/audit', { params }),
+  apiStats: (params) => api.get('/admin/api-stats', { params }),
 };
 
 // Olympiad question bank — the admin side (backend/routes/olympiad.js). These work while the

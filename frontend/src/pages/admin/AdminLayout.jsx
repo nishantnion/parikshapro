@@ -1,6 +1,6 @@
 import { useState, useEffect, Suspense } from 'react';
 import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, CreditCard, BookOpen, Trophy, MessageSquare, Megaphone, BarChart3, Activity, ScrollText, Menu, X, LogOut, Sun, Moon, GraduationCap } from 'lucide-react';
+import { LayoutDashboard, Users, CreditCard, BookOpen, Trophy, MessageSquare, Megaphone, BarChart3, Activity, ScrollText, Gauge, Menu, X, LogOut, Sun, Moon, GraduationCap } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import useTheme from '../../hooks/useTheme';
 import { systemAPI } from '../../api';
@@ -22,6 +22,7 @@ const NAV = [
   { label: 'System', items: [
     { to: '/admin/system', icon: Activity, text: 'System' },
     { to: '/admin/audit', icon: ScrollText, text: 'Audit log' },
+    { to: '/admin/api-logs', icon: Gauge, text: 'API Logs' },
   ] },
 ];
 const ITEMS = NAV.flatMap(s => s.items);
