@@ -336,7 +336,8 @@ export function OTPVerify({ email, onSuccess, initialSent }) {
       setCooldown(60);
       toast.success('Code sent. Check your inbox and spam folder.');
     } catch (err) {
-      // The server now says when it could not send (503) instead of "OTP sent" either way.
+      // The signed-in student is told the truth: 503 (and the code they already hold still works) when the mail server is down. A stranger always gets 200, so this
+      // message only ever reaches the owner. 429 carries the real wait.
       if (err.response?.status === 429) setCooldown(Number(err.response.headers?.['retry-after']) || 60);
       toast.error(err.response?.data?.error || 'Could not send the code. Try again in a minute.');
     }

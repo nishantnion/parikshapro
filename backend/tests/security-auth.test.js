@@ -128,14 +128,47 @@ test('login: ten wrong passwords from ONE IP lock that IP for that address (429 
   assert.strictEqual((await call('POST', '/auth/login', { email: b.email, password: PW }, undefined, '10.8.8.8')).status, 200, 'another address from the same IP');
 });
 
-test('login: the address-wide ceiling (100) still stops a botnet; a password reset clears every lock on the address', async () => {
-  const a = await reg();
-  for (let i = 0; i < 100; i++) await call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' }, undefined, newIp());
-  const all = await call('POST', '/auth/login', { email: a.email, password: PW }, undefined, newIp()); assert.strictEqual(all.status, 429);
+test('login: 10 IPs x 10 wrong passwords do NOT lock the owner out: a clean IP still signs in; a stranger IP is cut to 2 tries; a reset clears it', async () => {
+  const a = await reg(); const owner = newIp();
+  for (let ip = 0; ip < 10; ip++) { const x = newIp(); for (let i = 0; i < 10; i++) assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' }, undefined, x)).status, 401); }
+  const stranger = newIp(); const rs = [];
+  for (let i = 0; i < 4; i++) rs.push((await call('POST', '/auth/login', { email: a.email, password: 'nope-nope-1' }, undefined, stranger)).status);
+  assert.deepStrictEqual(rs, [401, 401, 429, 429], 'over the ceiling a new IP gets two tries');
+  const clean = await call('POST', '/auth/login', { email: a.email, password: PW }, undefined, owner);
+  assert.strictEqual(clean.status, 200, 'the owner from a clean IP: ' + clean.text);
   mailed.length = 0; await call('POST', '/auth/forgot-password', { email: a.email });
   const token = (mailed.find(m => m.to === a.email).html).match(/token=([0-9a-f]{64})/)[1];
   assert.strictEqual((await call('POST', '/auth/reset-password', { token, password: 'brand-new-pw-1' })).status, 200);
-  assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: 'brand-new-pw-1' }, undefined, newIp())).status, 200, 'unlocked by the reset');
+  assert.strictEqual((await call('POST', '/auth/login', { email: a.email, password: 'brand-new-pw-1' }, undefined, stranger)).status, 200, 'unlocked by the reset (stranger IP, new password)');
+});
+
+test('OTP: resending does not reset the per-address budget: 100 wrong codes in 24h and the address answers the generic 400, even to the right code; the owner is exempt', async () => {
+  const a = await reg(); const real = Date.now; let t = real(); Date.now = () => t;
+  try {
+    let code = (await row(a.id)).otp, wrongs = 0;
+    while (wrongs < 100) {
+      const wrong = code === '000000' ? '111111' : '000000';
+      const r = await call('POST', '/auth/verify-email', { email: a.email, otp: wrong }, undefined, newIp());
+      if (r.status === 400) wrongs++; else { assert.strictEqual(r.status, 429); t += 61000; assert.strictEqual((await call('POST', '/auth/resend-otp', { email: a.email }, undefined, newIp())).status, 200); code = (await row(a.id)).otp; }
+    }
+    const right = await call('POST', '/auth/verify-email', { email: a.email, otp: code }, undefined, newIp());
+    assert.strictEqual(right.status, 400); assert.strictEqual(right.json.error, 'Invalid OTP'); assert.strictEqual((await row(a.id)).is_verified, false);
+    assert.strictEqual((await call('POST', '/auth/verify-email', { email: a.email, otp: code }, a.access, newIp())).status, 200, 'the signed-in owner still can');
+  } finally { Date.now = real; }
+});
+
+test('resend-otp for the signed-in OWNER tells the truth: mail down -> 503 and the previous code still works; a stranger still gets the uniform 200', async () => {
+  const a = await reg(); const old = (await row(a.id)).otp;
+  mailSent = false;
+  try {
+    const r = await call('POST', '/auth/resend-otp', { email: a.email }, a.access, newIp());
+    assert.strictEqual(r.status, 503); assert.strictEqual(r.json.reason, 'email_unavailable');
+    assert.strictEqual((await row(a.id)).otp, old, 'the code they already hold was not overwritten');
+    const again = await call('POST', '/auth/resend-otp', { email: a.email }, a.access, newIp()); assert.strictEqual(again.status, 503, 'the failed send was given back, so not a 429');
+    const stranger = await call('POST', '/auth/resend-otp', { email: a.email }, undefined, newIp()); assert.strictEqual(stranger.status, 200);
+  } finally { mailSent = true; }
+  const ok = await call('POST', '/auth/resend-otp', { email: a.email }, a.access, newIp()); assert.strictEqual(ok.status, 200, ok.text);
+  assert.notStrictEqual((await row(a.id)).otp, old);
 });
 
 test('login: parallel guesses are all counted (the count happens before the first await)', async () => {

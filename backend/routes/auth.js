@@ -9,6 +9,7 @@ const { sendMail, emailTemplates } = require('../utils/email');
 const { notify } = require('../utils/notify');
 const { changePasswordLimiter } = require('../middleware/limiters');
 const { attempts } = require('../utils/attempts');
+const { ipKeyGenerator } = require('express-rate-limit');
 const { tokenOf, verifyAccess } = require('../utils/bearer');
 const { auth, isDeleted, DELETED_DOMAIN, deletedBefore, retiredEmail } = require('../middleware/auth');
 const { wipeAccount } = require('../utils/wipeAccount');
@@ -49,15 +50,19 @@ const rememberRule = body('remember').optional().custom(v => typeof v === 'boole
 // crypto, not Math.random: an OTP guessed from a predictable generator is a verified account.
 const generateReferralCode = () => 'PP' + crypto.randomBytes(5).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 5).toUpperCase().padEnd(5, '0');
 const generateOTP = () => String(crypto.randomInt(100000, 1000000));
-// Brakes per ACCOUNT and per ACCOUNT+IP (the route limiters are per IP only). Two layers on purpose: the tight one is keyed on address + caller IP, so an
-// outsider can only ever lock THEMSELVES out of an account (never the owner on another IP, an admin included); the loose one is an address-wide ceiling
-// that still stops a botnet. Counted BEFORE the first await, so parallel requests cannot all slip under the line; a success clears them.
-//  login: 10 per address+IP and 100 per address, per 15 min.   OTP guesses: 5 per address+IP (429, the code stays), 30 per address (the code is burnt), per 10 min.
-//  new codes: 1 per minute and 5 per hour per address (a signed-in owner has a separate budget of their own); a send that FAILED is given back. Reset mails: 5 per hour.
-const loginFailsIp = attempts(10, 15 * 60 * 1000), loginFailsAll = attempts(100, 15 * 60 * 1000), otpFailsIp = attempts(5, 10 * 60 * 1000), otpFails = attempts(30, 10 * 60 * 1000);
+// Brakes per ACCOUNT and per ACCOUNT+IP (the route limiters are per IP only), all counted BEFORE the first await so parallel requests cannot slip under the line.
+//  login: 10 wrong per address+IP per 15 min (429). Past 100 wrong per address (a botnet) the address is NEVER shut for everybody: every IP is cut to 2 tries per 15 min,
+//  and an IP that signed in successfully to this address in the last 30 days (a bounded map) keeps the normal allowance. So an outsider can only lock their own IP out; under
+//  a distributed attack the owner on a clean IP still gets 2 tries, and on a usual IP the full 10. Cleared by a successful login and by a password reset.
+//  OTP guesses: 5 per address+IP (429, the code stays), 30 per code (the code is burnt), 100 per address per 24h that a new code does NOT clear (then verification answers
+//  with the generic 400 for that address, except to the owner's own signed-in session). New codes: 1/min and 5/h per address (a signed-in owner has their own budget);
+//  a send that FAILED is given back. Reset mails: 5/h.
+const loginFailsIp = attempts(10, 15 * 60 * 1000), loginFailsAll = attempts(100, 15 * 60 * 1000), loginFailsHard = attempts(2, 15 * 60 * 1000), loginTrusted = attempts(1, 30 * 24 * 3600 * 1000);
+const otpFailsIp = attempts(5, 10 * 60 * 1000), otpFails = attempts(30, 10 * 60 * 1000), otpDaily = attempts(100, 24 * 3600 * 1000);
 const otpSends = attempts(5, 60 * 60 * 1000), otpCooldown = attempts(1, 60 * 1000), resetSends = attempts(5, 60 * 60 * 1000);
+const ipOf = (req) => ipKeyGenerator(req.ip || ''); // IPv6 collapsed to its /56, like the route limiters
 const callerId = (req) => { try { const t = tokenOf(req); return t ? verifyAccess(t).id : null; } catch { return null; } }; // who is asking, if they hold a valid access token
-const clearLogin = (email, ip) => { loginFailsAll.reset(email); ip ? loginFailsIp.reset(email + '|' + ip) : loginFailsIp.resetPrefix(email + '|'); };
+const clearLogin = (email, ip) => { loginFailsAll.reset(email); loginFailsHard.resetPrefix(email + '|'); if (ip) { loginFailsIp.reset(email + '|' + ip); loginTrusted.hit(email + '|' + ip); } else loginFailsIp.resetPrefix(email + '|'); };
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 const sameStr = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 // An email is logged as a***@host, never whole.
@@ -215,12 +220,17 @@ router.post('/verify-email', [
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array(), error: 'Enter the 6-digit code from your email.' });
   try {
     const { email, otp } = req.body;
+    const caller = callerId(req);
+    const dailyOver = otpDaily.over(email); // per ADDRESS, counted whether or not it is registered, so unknown / verified / unverified behave the same
     const user = await User.findOne({ where: { email } });
-    if (!user) return res.status(400).json({ error: 'Invalid OTP' }); // same as a wrong code: not an "is this address registered" oracle
+    const owner = !!user && caller === user.id;
+    if (!user || (dailyOver && !owner)) { otpDaily.hit(email); return res.status(400).json({ error: 'Invalid OTP' }); } // same as a wrong code: not an "is this address registered" oracle
     // "Already verified" is only said to the account's own signed-in session; anybody else gets the answer a wrong code gets (no oracle on verified addresses).
-    if (user.is_verified) return callerId(req) === user.id ? res.json({ message: 'Email already verified', is_verified: true }) : res.status(400).json({ error: 'Invalid OTP' });
+    if (user.is_verified && !owner) otpDaily.hit(email);
+    if (user.is_verified) return owner ? res.json({ message: 'Email already verified', is_verified: true }) : res.status(400).json({ error: 'Invalid OTP' });
     // Per address+IP first (an outsider can only lock themselves out); the address-wide ceiling burns the code, which is what stops a botnet.
-    const kIp = user.id + '|' + req.ip;
+    otpDaily.hit(email); // a guess until proven otherwise (undone on success); this counter survives a resend
+    const kIp = user.id + '|' + ipOf(req);
     if (otpFails.over(user.id)) { await User.update({ otp: null, otp_expires: null }, { where: { id: user.id, is_verified: false } }); return res.status(429).json({ error: 'Too many wrong codes. Request a new code.', reason: 'otp_attempts' }); }
     if (otpFailsIp.over(kIp)) { res.set('Retry-After', String(otpFailsIp.wait(kIp))); return res.status(429).json({ error: 'Too many wrong codes. Wait a few minutes, or request a new code.', reason: 'otp_attempts' }); }
     if (!user.otp || !sameStr(user.otp, otp)) { otpFails.hit(user.id); otpFailsIp.hit(kIp); return res.status(400).json({ error: 'Invalid OTP' }); }
@@ -228,7 +238,7 @@ router.post('/verify-email', [
 
     // The state transition false -> true is CLAIMED with a conditional UPDATE (like completeReferral): of two verifications racing, one changes
     // the row, the other is told it is already verified. Only the winner goes on to the referral bonus.
-    otpFails.reset(user.id); otpFailsIp.resetPrefix(user.id + '|');
+    otpFails.reset(user.id); otpFailsIp.resetPrefix(user.id + '|'); otpDaily.reset(email);
     const [won] = await User.update({ is_verified: true, otp: null, otp_expires: null }, { where: { id: user.id, is_verified: false, otp } });
     if (won !== 1) return res.json({ message: 'Email already verified', is_verified: true });
 
@@ -258,9 +268,20 @@ router.post('/resend-otp', [body('email').isString().isEmail().normalizeEmail()]
     otpCooldown.hit(key); otpSends.hit(key);
     if (!user || isDeleted(user) || user.is_verified) return res.json({ message: 'OTP sent' }); // no oracle, and nothing to send
     const otp = generateOTP();
-    otpFails.reset(user.id); otpFailsIp.resetPrefix(user.id + '|');
+    otpFails.reset(user.id); otpFailsIp.resetPrefix(user.id + '|'); // the per-code counters only: otpDaily is NOT cleared, so resending does not reset the per-address guess budget
+    const prev = { otp: user.otp, otp_expires: user.otp_expires };
     await user.update({ otp, otp_expires: new Date(Date.now() + 10 * 60 * 1000) });
-    // Not awaited: the answer and its timing are the same whether or not a mail goes out. A send that fails is logged and given back, so it does not use up the allowance.
+    // The signed-in OWNER is told the truth: the send is awaited (6s at most), and if it fails the code they already hold is put back and they get a 503.
+    if (caller === user.id) {
+      const sent = await Promise.race([sendMail({ to: email, ...emailTemplates.otp(user.name, otp) }).then(r => !!r?.sent).catch(e => { console.error('[auth] resend otp failed:', e.message); return false; }), new Promise(r => setTimeout(() => r(false), 6000))]);
+      if (!sent) {
+        await User.update(prev, { where: { id: user.id, otp } }).catch(() => {});
+        otpCooldown.unhit(key); otpSends.unhit(key);
+        return res.status(503).json({ error: 'We could not send the email right now. Your last code still works. Please try again in a minute.', reason: 'email_unavailable' });
+      }
+      return res.json({ message: 'OTP sent' });
+    }
+    // A stranger: not awaited, the answer and its timing are the same whether or not a mail goes out. A send that fails is logged and given back, so it does not use up the allowance.
     const giveBack = () => { otpCooldown.unhit(key); otpSends.unhit(key); };
     sendMail({ to: email, ...emailTemplates.otp(user.name, otp) }).then(r => { if (!r?.sent) giveBack(); }).catch(e => { console.error('[auth] resend otp failed:', e.message); giveBack(); });
     res.json({ message: 'OTP sent' });
@@ -280,13 +301,15 @@ router.post('/login', [
 
   try {
     const { email, password } = req.body;
-    const kIp = email + '|' + req.ip;
-    if (loginFailsIp.over(kIp) || loginFailsAll.over(email)) { res.set('Retry-After', String(Math.max(loginFailsIp.wait(kIp), loginFailsAll.wait(email)))); return res.status(429).json({ error: 'Too many failed sign-in attempts. Try again in a few minutes, or reset your password.', reason: 'login_locked' }); }
-    loginFailsIp.hit(kIp); loginFailsAll.hit(email); // counted NOW, before any await: parallel guesses all land in the count; a success below clears it
+    const kIp = email + '|' + ipOf(req);
+    // Past the address-wide ceiling nobody is shut out: every IP that has not signed in to this address before is cut to 2 tries per window.
+    const crowded = loginFailsAll.over(email) && !loginTrusted.over(kIp);
+    if (loginFailsIp.over(kIp) || (crowded && loginFailsHard.over(kIp))) { res.set('Retry-After', String(Math.max(loginFailsIp.wait(kIp), loginFailsHard.wait(kIp)))); return res.status(429).json({ error: 'Too many failed sign-in attempts. Try again in a few minutes, or reset your password.', reason: 'login_locked' }); }
+    loginFailsIp.hit(kIp); loginFailsAll.hit(email); if (crowded) loginFailsHard.hit(kIp); // counted NOW, before any await: parallel guesses all land in the count; a success below clears it
     const user = await User.findOne({ where: { email } });
     const valid = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
     if (!user || !valid || isDeleted(user)) return res.status(401).json({ error: 'Invalid credentials' });
-    clearLogin(email, req.ip);
+    clearLogin(email, ipOf(req));
 
     res.json(await startSession(user, req.body.remember !== false)); // streak, tokens, stored refresh token
   } catch (err) {
