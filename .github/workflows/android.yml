@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Google sign-in in the app only works when Google knows the SHA-1 of the key that signed the APK, so every build has to use the SAME key.
       # Both repository secrets set (docs/android-google-login.md): the APK is signed with that key.
@@ -97,6 +99,15 @@ jobs:
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
 
+      # The Play Store takes an app bundle, not an APK, and never a debuggable one. This builds the release variant (debuggable=false) so a broken release
+      # config shows up here, not on the day of the upload. Signed with the repository key when the secrets exist (that key is then the Play UPLOAD key).
+      - name: Assemble release bundle (AAB)
+        working-directory: frontend/android
+        env:
+          RANKDESK_KEYSTORE: ${{ steps.key.outputs.path }}
+          RANKDESK_KEYSTORE_PASSWORD: ${{ steps.key.outputs.path != '' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+        run: ./gradlew bundleRelease --no-daemon
+
       # Only Google's provider is wanted from the social-login plugin; fail if the Facebook SDK (and its tracking permissions) ever gets bundled again.
       - name: Check no Facebook SDK is bundled
         working-directory: frontend/android
@@ -131,4 +142,10 @@ jobs:
         with:
           name: rankdesk-apk
           path: out/*.apk
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rankdesk-aab
+          path: frontend/android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
