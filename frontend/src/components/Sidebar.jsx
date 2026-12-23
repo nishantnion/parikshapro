@@ -2,6 +2,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { userAPI } from '../api';
+import { BILLING_VISIBLE } from '../config';
+import { PLAN_NAMES, tutorAllowed, packExpired, testsLeft } from '../legal/facts';
+import usePlans from '../hooks/usePlans';
+import useContestsEnabled from '../hooks/useContestsEnabled';
+import { useLogoutConfirm } from '../hooks/useLogoutConfirm';
 
 const NAV = [
   { label: 'Main', items: [
@@ -17,16 +22,18 @@ const NAV = [
   ]},
   { label: 'Account', items: [
     { path: '/notifications', icon: '🔔', label: 'Notifications', badge: true },
-    { path: '/billing', icon: '💳', label: 'Billing' },
+    ...(!BILLING_VISIBLE ? [] : [{ path: '/billing', icon: '💳', label: 'Billing' }]),
     { path: '/profile', icon: '👤', label: 'Profile' },
   ]},
 ];
 
 export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [unread, setUnread] = useState(0);
+  const plans = usePlans();   // the tutor entry shows a lock when the plan table says this account does not have it
+  const contestsOn = useContestsEnabled();   // Contests stay out of the menu while the flag is off, like on the dashboard
 
   useEffect(() => {
     if (!user) return;
@@ -54,15 +61,12 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
   // On mobile the sidebar is a drawer — every navigation must close it
   const go = (path) => { navigate(path); onNavigate?.(); };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
-  };
+  const { askLogout, logoutDialog } = useLogoutConfirm();
 
   return (
     <div className={`sidebar${open ? ' sidebar-open' : ''}`}>
       <div className="sidebar-logo" onClick={() => go('/dashboard')}>
-        Pariksha<span>Pro</span>
+        Rank<span>Desk</span>
       </div>
 
       {/* User mini-card */}
@@ -73,7 +77,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
           </div>
           <div style={{ overflow: 'hidden', flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</div>
-            <div className="text-xs text-muted">{user.plan_type?.toUpperCase()} • {user.tests_remaining} tests</div>
+            <div className="text-xs text-muted">{(packExpired(user) ? 'Free' : (PLAN_NAMES[user.plan_type] || user.plan_type))?.toUpperCase()} • {testsLeft(user)} tests</div>
           </div>
         </div>
       )}
@@ -82,7 +86,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
       {NAV.map(section => (
         <div key={section.label}>
           <div className="nav-section">{section.label}</div>
-          {section.items.map(item => (
+          {section.items.filter(item => item.path !== '/contests' || contestsOn).map(item => (
             <button
               key={item.path}
               className={`nav-item ${pathname === item.path || pathname.startsWith(item.path + '/') ? 'active' : ''}`}
@@ -90,6 +94,7 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
             >
               <span style={{ fontSize: 16 }}>{item.icon}</span>
               <span style={{ flex: 1 }}>{item.label}</span>
+              {item.path === '/ai-tutor' && !tutorAllowed(user, plans) && <span aria-label="Not in your plan" title="Not in your plan" style={{ fontSize: 12 }}>🔒</span>}
               {item.badge && unread > 0 && (
                 <span style={{ background: 'var(--red)', color: '#fff', borderRadius: 10, padding: '1px 6px', fontSize: 10, fontWeight: 700 }}>{unread}</span>
               )}
@@ -113,10 +118,11 @@ export default function Sidebar({ theme, toggleTheme, open = false, onNavigate }
         <button className="btn btn-ghost btn-sm" style={{ width: '100%', justifyContent: 'flex-start', marginBottom: 4 }} onClick={toggleTheme}>
           {theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode'}
         </button>
-        <button className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={handleLogout}>
-          🚪 Logout
+        <button className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={askLogout}>
+          🚪 Log out
         </button>
       </div>
+      {logoutDialog}
     </div>
   );
 }

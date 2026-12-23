@@ -3,12 +3,93 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <!-- viewport-fit=cover: draw edge to edge and report the system-bar insets as env(safe-area-inset-*) (see --safe-* in tokens.css). Without it the Android WebView reports 0 and the bars overlap the app. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#2563EB" />
+    <!-- __SITE_URL__ is filled from VITE_SITE_URL (default https://rankdeskai.in) by scripts/vite-seo.mjs. The public routes get their own copy of these tags at build (dist/pricing.html ...), see src/seo/. -->
+    <title>RankDesk: AI mock tests for JEE, NEET, SSC, UPSC and more</title>
+    <meta name="description" content="RankDesk AI makes mock tests for JEE, NEET, UPSC, SSC and more with a timer and negative marking. See where your marks went. Free to start." />
+    <link rel="canonical" href="__SITE_URL__/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RankDesk" />
+    <meta property="og:title" content="RankDesk: AI mock tests for JEE, NEET, SSC, UPSC and more" />
+    <meta property="og:description" content="RankDesk AI makes mock tests for JEE, NEET, UPSC, SSC and more with a timer and negative marking. See where your marks went. Free to start." />
+    <meta property="og:url" content="__SITE_URL__/" />
+    <meta property="og:image" content="__SITE_URL__/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="RankDesk: AI mock tests for JEE, NEET, SSC, UPSC and more" />
+    <meta property="og:locale" content="en_IN" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="RankDesk: AI mock tests for JEE, NEET, SSC, UPSC and more" />
+    <meta name="twitter:description" content="RankDesk AI makes mock tests for JEE, NEET, UPSC, SSC and more with a timer and negative marking. See where your marks went. Free to start." />
+    <meta name="twitter:image" content="__SITE_URL__/og-image.png" />
+    <!-- Structured data. Only what is true: no ratings, reviews, user counts or prices. A data block, so the script-src CSP does not apply to it. -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "__SITE_URL__/#organization",
+          "name": "RankDesk",
+          "alternateName": ["RankDesk AI", "RankDeskAI"],
+          "legalName": "Nion Group",
+          "url": "__SITE_URL__/",
+          "logo": "__SITE_URL__/logo-512.png"
+        },
+        {
+          "@type": "WebSite",
+          "@id": "__SITE_URL__/#website",
+          "name": "RankDesk",
+          "alternateName": ["RankDesk AI", "RankDeskAI"],
+          "url": "__SITE_URL__/",
+          "inLanguage": "en-IN",
+          "publisher": { "@id": "__SITE_URL__/#organization" }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "__SITE_URL__/#app",
+          "name": "RankDesk",
+          "alternateName": ["RankDesk AI", "RankDeskAI"],
+          "url": "__SITE_URL__/",
+          "applicationCategory": "EducationalApplication",
+          "operatingSystem": "Web browser",
+          "inLanguage": "en-IN",
+          "description": "AI-made practice mock tests for Indian competitive exams (JEE, NEET, UPSC, SSC and more) with a timer and negative marking, a breakdown of where your marks went, and practice for your mistakes. Free to start. Questions are written by AI for practice and can contain errors. Not affiliated with NTA, UPSC, SSC or any exam body.",
+          "publisher": { "@id": "__SITE_URL__/#organization" }
+        }
+      ]
+    }
+    </script>
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- The same text the home page shows, for visitors and crawlers that do not run JavaScript. Browsers that do run it never show this block. -->
+    <noscript data-seo>
+      <main>
+        <h1>RankDesk by Nion Group</h1>
+        <p>AI mock tests for Indian exams that show you where your marks went.</p>
+        <p>With RankDesk AI you practise JEE, NEET, UPSC, SSC, banking and more in the exam’s pattern, with a timer and negative marking. Then tag your guesses, see the marks you lost, and practise your mistakes.</p>
+        <h2>What is different</h2>
+        <ul>
+          <li><strong>Tukka Meter.</strong> Tag an answer Pakka, 50-50 or Tukka as you take the test. Afterwards see how each kind did on that paper, in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking.</li>
+          <li><strong>Where did my marks go?</strong> Your score broken down into marks not attempted, marks wrong answers did not earn, and the negative-marking penalty. Worked out from the paper’s own marking.</li>
+          <li><strong>Meri galtiyan.</strong> Redo the questions you got wrong, untimed, without using a test. Questions you fix come back after 1, 3, 7 and 21 days.</li>
+          <li><strong>Analysis and solutions.</strong> Right answers by section, strong and weak topics, an AI analysis, and a worked solution for every question.</li>
+        </ul>
+        <h2>Good to know</h2>
+        <ul>
+          <li>Questions are written by AI for practice and can contain errors. Check important points with official sources.</li>
+          <li>Papers are not real past papers, and can be shorter than the real exam.</li>
+          <li>Not affiliated with NTA, UPSC, SSC or any exam body. No promise of marks, ranks or selection.</li>
+          <li>Free accounts take Easy papers. Medium, Hard and Adaptive need a pack.</li>
+        </ul>
+        <p>This page needs JavaScript to show its full text and to run the tests.</p>
+        <nav><a href="/">Home</a> · <a href="/pricing">Pricing</a> · <a href="/about">About Us</a> · <a href="/contact">Contact Us</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms &amp; Conditions</a> · <a href="/refund">Refund &amp; Cancellation Policy</a></nav>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

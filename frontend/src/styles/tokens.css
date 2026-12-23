@@ -1,0 +1,121 @@
+/* RankDesk design system — the token layer.
+ *
+ * Derived from the approved mockups. Two surfaces, deliberately:
+ *   - a LIGHT reading surface for everything a student browses (home, lists,
+ *     questions, analysis). White cards on a cool grey page.
+ *   - a DARK focus surface for the handful of moments that should feel like the
+ *     app taking over: splash, paper generation, the result reveal.
+ *
+ * Every colour below has been checked against its own background. Ratios are
+ * noted where the value is text — this product is read on cheap screens in
+ * daylight and that is the constraint that decides these numbers.
+ */
+
+:root {
+  /* ── Safe area ─────────────────────────────────────────────────────────────
+     Room the system bars, the gesture bar and any camera cut-out take. Needs
+     viewport-fit=cover (index.html), otherwise nothing reports an inset.
+     In the Android app Capacitor's SystemBars plugin writes --safe-area-inset-*
+     onto <html> (and zeroes the bottom one while the keyboard is up, which the
+     WebView's own env() gets wrong before v144). Anywhere else env() is the
+     source: an iPhone, or 0px on a desktop. Every sticky bar, pinned footer and
+     full-screen layout pads itself with these four and nothing else, so one
+     override of them (devtools, or a test) shows what a notched phone will get. */
+  --safe-top:    var(--safe-area-inset-top,    env(safe-area-inset-top,    0px));
+  --safe-right:  var(--safe-area-inset-right,  env(safe-area-inset-right,  0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left:   var(--safe-area-inset-left,   env(safe-area-inset-left,   0px));
+
+  /* ── Brand ─────────────────────────────────────────────────────────────── */
+  --blue:        #2563EB;   /* primary action. 4.6:1 on --card, 8.6:1 as a fill with white text */
+  --blue-press:  #1D4ED8;   /* pressed */
+  --blue-soft:   #EFF4FF;   /* selected chip / info panel fill */
+  --blue-ink:    #FFFFFF;   /* text on a blue fill */
+
+  /* ── Light surface — the reading surface ───────────────────────────────── */
+  --page:        #F5F7FA;
+  --card:        #FFFFFF;
+  --card-2:      #F8FAFC;   /* nested rows, inputs */
+  --line:        #E5E9F0;   /* 1px borders */
+  --line-strong: #CBD5E1;
+
+  --ink:         #0F172A;   /* primary text. 16.8:1 on --card */
+  --ink-2:       #475569;   /* secondary text. 7.9:1 on --card */
+  --ink-3:       #64748B;   /* metadata. 5.3:1 on --card — the floor for text */
+  --ink-faint:   #94A3B8;   /* icons and dividers only. NEVER text. */
+
+  /* ── Dark surface — splash, generating, result reveal ──────────────────── */
+  --dark:        #0B1220;
+  --dark-2:      #121C2E;   /* raised card on dark */
+  --dark-line:   #1E293B;
+  --dark-ink:    #F1F5F9;   /* 15.9:1 on --dark */
+  --dark-ink-2:  #94A3B8;   /* 6.4:1 on --dark */
+
+  /* ── Semantic ──────────────────────────────────────────────────────────── */
+  /* The bright values are FILLS AND GLYPHS ONLY — bars, dots, icons, badge
+     backgrounds. Measured on --card they are good 2.54:1, bad 3.76:1 and
+     warn 2.15:1, so all three fail AA as text and none of them may ever be
+     used for a word a student has to read. Use the -ink pair for that. */
+  --good:        #10B981;   /* correct — fill only */
+  --good-soft:   #ECFDF5;
+  --good-ink:    #047857;   /* 5.48:1 on white, 5.21:1 on --good-soft */
+  --bad:         #EF4444;   /* incorrect — fill only */
+  --bad-soft:    #FEF2F2;
+  --bad-ink:     #B91C1C;   /* 6.47:1 on white, 5.91:1 on --bad-soft */
+  --warn:        #F59E0B;   /* marked for review — fill only */
+  --warn-soft:   #FFFBEB;
+  --warn-ink:    #B45309;   /* 5.02:1 on white, 4.84:1 on --warn-soft */
+  --info:        #3B82F6;
+
+  /* Subject accents — used for the round subject badge, nothing else */
+  --subj-physics:   #2563EB;
+  --subj-chemistry: #F59E0B;
+  --subj-maths:     #8B5CF6;
+  --subj-biology:   #10B981;
+
+  /* ── Type ──────────────────────────────────────────────────────────────── */
+  /* Body is 15px. Not bigger. Density on a phone comes from fewer things per
+     screen, never from inflating the type. */
+  --f-display: 30px;  /* the score number, once per screen at most */
+  --f-h1:      22px;  /* screen title */
+  --f-h2:      17px;  /* card title, list row primary */
+  --f-body:    15px;  /* ← body */
+  --f-sub:     13px;  /* secondary line */
+  --f-cap:     12px;  /* timestamps, tab labels. FLOOR. */
+
+  --w-reg: 400; --w-med: 500; --w-semi: 600; --w-bold: 700;
+
+  /* ── Space, radius, elevation ──────────────────────────────────────────── */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+
+  --rad-sm: 8px; --rad: 12px; --rad-lg: 16px; --rad-xl: 20px; --rad-full: 999px;
+
+  /* Soft and low. A phone card should look like paper lifted off a page, not
+     like a floating panel. */
+  --lift-1: 0 1px 2px rgba(15, 23, 42, .06);
+  --lift-2: 0 2px 8px rgba(15, 23, 42, .08);
+  --lift-3: 0 8px 24px rgba(15, 23, 42, .12);
+
+  /* ── Layout ────────────────────────────────────────────────────────────── */
+  --gutter: 16px;
+  --tabbar: 58px;
+  --header: 52px;
+  --tap: 44px;            /* minimum touch target, everywhere */
+}
+
+/* ── Dark theme ───────────────────────────────────────────────────────────────
+ * Opt-in (Sidebar / admin topbar toggle, saved in localStorage as pp_theme). It only re-points the tokens above, so every
+ * component that uses a token follows; the aliases in global.css (--bg, --surface, --text ...) resolve through them.
+ * Contrast of these values was NOT measured like the light set was: check text on --card and --card-2 before relying on it.
+ * Fixed-dark focus screens (splash, generating, result reveal) keep their own --dark tokens. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --blue: #3B82F6; --blue-press: #2563EB; --blue-soft: rgba(59, 130, 246, .16); --blue-ink: #FFFFFF;
+  --page: #0E1522; --card: #16203A; --card-2: #1B2744; --line: #28344F; --line-strong: #3A4967;
+  --ink: #E8EDF5; --ink-2: #AAB6C9; --ink-3: #8C9BB1; --ink-faint: #5F6E86;
+  --good-soft: rgba(16, 185, 129, .15); --good-ink: #34D399;
+  --bad-soft: rgba(239, 68, 68, .15);   --bad-ink: #F87171;
+  --warn-soft: rgba(245, 158, 11, .15); --warn-ink: #FBBF24;
+  --surface3: #223052;
+  --lift-1: 0 1px 2px rgba(0, 0, 0, .4); --lift-2: 0 2px 8px rgba(0, 0, 0, .45); --lift-3: 0 8px 24px rgba(0, 0, 0, .55);
+}

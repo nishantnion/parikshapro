@@ -1,15 +1,19 @@
-# ParikshaPro — agent team
+# RankDesk — agent team
 
-Dus specialized agents, do-do har role mein. `.claude/agents/*.md` mein defined hain.
-Claude khud relevant agent uthata hai, ya aap naam lekar bol sakte ho:
-*"dev-backend se ye fix karwao"*.
+Chaudah specialized agents, `.claude/agents/*.md` mein defined. Claude khud relevant agent
+uthata hai, ya aap naam lekar bol sakte ho: *"dev-backend se ye fix karwao"*.
 
 | Agent | Role | Kab use karo |
 |---|---|---|
+| `cto` | CTO | Ship karein ya nahi, do agents ki raay alag ho to faisla, asli risk kya hai |
+| `tech-lead` | Tech lead | System design, API contract, kaam ka order, cross-layer decisions |
 | `dev-backend` | Backend developer | Express routes, Sequelize models, auth, payments, AI, cron |
 | `dev-frontend` | Frontend developer | React pages, exam UI, API integration, styling |
+| `reviewer-security` | Code reviewer (security) | Auth, ownership checks, payments, data leak — har diff jo paise ya user data chhuta hai |
+| `reviewer-logic` | Code reviewer (correctness) | Scoring maths, React state/effects, contract drift, error states, dead code |
 | `qa-functional` | Manual/exploratory QA | Release se pehle flows todna, bug reports |
 | `qa-automation` | Test automation | Regression tests, CI test suite |
+| `designer` | Product designer | Screen layout, navigation, visual hierarchy, design tokens — app web se kaise alag dikhe |
 | `pm-product` | Product manager | Kya banana hai, PRD, scope, kya *nahi* banana |
 | `pm-growth` | Growth/market PM | Users kaise laayein, pricing, competitors |
 | `analyst-data` | Data analyst | SQL, funnels, retention, actual numbers |
@@ -20,32 +24,52 @@ Claude khud relevant agent uthata hai, ya aap naam lekar bol sakte ho:
 ## Kaam karne ka tarika
 
 ```
-pm-product      → kya banana hai decide karta hai
-dev-backend     → backend likhta hai        ⟷ ek dusre ka code review karte hain
-dev-frontend    → frontend likhta hai       ⟷
-qa-automation   → regression tests likhta hai
-qa-functional   → test env par thok-bajaakar dekhta hai
-devops-deploy   → staging par bhejta hai, phir production par
-devops-sre      → deploy ke baad watch karta hai
-analyst-data    → kya hua, numbers mein batata hai
-analyst-business→ paisa ka ganit
-pm-growth       → users aur revenue
+pm-product / pm-growth  → kya banana hai, kis ke liye
+        ↓
+tech-lead               → design aur contract likhta hai, kaam ka order decide karta hai
+designer                → screen kaisa dikhega aur kaise chalega, tokens aur states
+        ↓
+dev-backend             → backend likhta hai
+dev-frontend            → frontend likhta hai
+        ↓
+reviewer-security       → auth, ownership, paisa            ⟷ dono parallel review karte hain
+reviewer-logic          → maths, state, contract, dead code ⟷
+        ↓
+qa-automation           → regression test likhta hai
+qa-functional           → local stack chala kar thok-bajaakar todta hai
+        ↓
+cto                     → go / no-go
+        ↓
+devops-deploy           → staging par, phir production par
+devops-sre              → deploy ke baad watch karta hai
+        ↓
+analyst-data            → kya hua, numbers mein
+analyst-business        → paisa ka ganit
 ```
+
+Devs ab ek dusre ka code review **nahi** karte — wo do dedicated reviewers ka kaam hai.
+Devs apne layer par focus karte hain.
+
+## Testers ko app chala kar test karna hai, sirf padh kar nahi
+
+Poora backend bina MySQL aur bina Docker ke local chal jaata hai:
+
+```bash
+cd backend
+npm run qa:mail      # terminal 1 — SMTP sink (iske bina registration 500 deta hai)
+npm run qa:seed      # ek baar — tests/qa.sqlite mein categories + admin
+npm run qa:server    # terminal 2 — asli server :5055 par, SQLite ke saath
+```
+
+`backend/tests/qa.sqlite` delete karo to database fresh. Limiters hatane ke liye
+`AUTH_RATE_LIMIT_MAX=5000 RATE_LIMIT_MAX=100000` pass karo — aur baad mein wapas laga kar
+check karo ki wo abhi bhi chalte hain.
 
 ## Slash commands
 
 | Command | Kya karta hai |
 |---|---|
 | `/standup` | Repo ka current state — kya chal raha hai, kya toota hai, aaj kya karna chahiye |
-| `/feature <idea>` | Poora pipeline: PM spec → dev → test → staging deploy |
-| `/bugbash` | qa-functional test env par bugs dhoondhta hai, prioritized list deta hai |
-| `/ship` | Staging ko production par promote karta hai, verification ke saath |
-
-## Ye agents kya NAHI kar sakte
-
-- **24/7 apne aap nahi chalte.** Ye tabhi kaam karte hain jab aap session chalu karke kaam
-  dete ho. Recurring kaam chahiye to scheduled tasks set up karne padenge (bol dena).
-- **Hosting accounts nahi bana sakte**, na card details daal sakte hain. Signup, card verify
-  aur dashboard mein secrets paste karna aapko karna padega — agent aapko exact steps dega.
-- **Cloud dashboards nahi padh sakte** jab tak aap API token na do. Logs abhi aapko paste
-  karne padenge (ya CLI token do to khud padh lenge).
+| `/feature <idea>` | Poora pipeline: PM spec → design → dev → review → test → staging deploy |
+| `/bugbash` | QA agents ko local stack par chhod deta hai, ranked bug list ke saath wapas |
+| `/ship` | Pre-flight checks, phir staging se production par promote |

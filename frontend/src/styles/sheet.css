@@ -1,0 +1,75 @@
+/* Shared bottom sheet (components/Sheet.jsx): receipts, notifications. Tokens from tokens.css only. */
+.pp-sheet-scrim {
+  position: fixed; inset: 0; z-index: 80;
+  background: rgba(15, 23, 42, .45);
+  display: flex; align-items: flex-end; justify-content: center;
+  animation: pp-fade .16s ease;
+}
+.pp-sheet {
+  width: 100%; max-width: 560px; max-height: 85vh; max-height: 85dvh; display: flex; flex-direction: column;
+  background: var(--card); color: var(--ink);
+  border-radius: var(--rad-xl) var(--rad-xl) 0 0;
+  padding-bottom: var(--safe-bottom);
+  animation: pp-rise .2s cubic-bezier(.2, .8, .3, 1);
+}
+.pp-sheet:focus { outline: none; }
+.pp-sheet-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  padding: var(--s4) var(--s4) var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.pp-sheet-title { font-size: var(--f-h2); font-weight: var(--w-semi); min-width: 0; overflow-wrap: anywhere; }
+.pp-sheet-close {
+  flex: none; width: var(--tap); height: var(--tap); margin-right: calc(-1 * var(--s2));
+  display: grid; place-items: center; border: none; background: none;
+  color: var(--ink-2); cursor: pointer; border-radius: var(--rad-full);
+  -webkit-tap-highlight-color: transparent;
+}
+.pp-sheet-close:active { background: var(--card-2); }
+.pp-sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+.pp-sheet-actions { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); }
+.pp-btn {
+  width: 100%; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  border: 1px solid transparent; border-radius: var(--rad); cursor: pointer;
+  font-family: inherit; font-size: var(--f-body); font-weight: var(--w-semi);
+  -webkit-tap-highlight-color: transparent;
+}
+.pp-btn:disabled { opacity: .45; cursor: not-allowed; }
+.pp-btn-primary { background: var(--blue); color: var(--blue-ink); }
+.pp-btn-primary:active:not(:disabled) { background: var(--blue-press); }
+.pp-btn-ghost { background: var(--card); color: var(--ink-2); border-color: var(--line); }
+.pp-btn-ghost:active:not(:disabled) { background: var(--card-2); }
+
+.pp-btn-danger { background: var(--bad-ink); border-color: var(--bad-ink); color: #fff; }
+.pp-btn-danger:active:not(:disabled) { opacity: .9; }
+
+/* Centred confirmation (log out): a stop, not a sheet. */
+.pp-dialog-scrim { position: fixed; inset: 0; z-index: 90; background: rgba(15, 23, 42, .5); display: grid; place-items: center; padding: var(--s4); animation: pp-fade .16s ease; }
+.pp-dialog { width: 100%; max-width: 360px; background: var(--card); color: var(--ink); border-radius: var(--rad-xl); padding: var(--s5); display: flex; flex-direction: column; gap: var(--s3); }
+.pp-dialog-title { font-size: var(--f-h2); font-weight: var(--w-bold); }
+.pp-dialog-body { margin: 0; font-size: var(--f-body); color: var(--ink-2); line-height: 1.5; }
+.pp-dialog-actions { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.pp-dialog-actions .pp-btn { flex: 1; }
+
+/* Receipt rows */
+.rc-brand { font-weight: var(--w-semi); }
+.rc-rows { display: flex; flex-direction: column; margin: 0; }
+.rc-row { display: flex; justify-content: space-between; gap: var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-size: var(--f-sub); }
+.rc-row dt { color: var(--ink-3); flex: none; }
+.rc-row dd { margin: 0; text-align: right; font-weight: var(--w-med); overflow-wrap: anywhere; min-width: 0; }
+.rc-total dt, .rc-total dd { color: var(--ink); font-weight: var(--w-bold); font-size: var(--f-body); }
+.rc-foot { font-size: var(--f-cap); color: var(--ink-3); line-height: 1.5; }
+
+@keyframes pp-fade { from { opacity: 0; } }
+@keyframes pp-rise { from { transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .pp-sheet, .pp-sheet-scrim { animation: none; } }
+
+/* Print / Save as PDF: only while the receipt's own button is printing (body.pp-printing, set around window.print()), the page is hidden and
+   only the sheet is printed, on white. Ctrl+P anywhere else prints the page as usual. */
+@media print {
+  body.pp-printing #root, body.pp-printing .pp-no-print { display: none !important; }
+  body.pp-printing .pp-sheet-scrim { position: static; background: none; display: block; animation: none; }
+  body.pp-printing .pp-sheet { max-height: none; max-width: none; border-radius: 0; padding: 0; animation: none; }
+  body.pp-printing .pp-sheet-body { overflow: visible; padding: 0; }
+  body.pp-printing { background: #fff; }
+}

@@ -1,0 +1,81 @@
+/* First-run onboarding. Dark focus surface, like the splash it follows —
+   so the first thing after launch is continuous, not a white flash. */
+
+.wl {
+  position: relative;
+  display: flex; flex-direction: column;
+  height: 100vh; height: 100dvh;
+  background: var(--dark); color: var(--dark-ink);
+  padding: calc(var(--safe-top) + var(--s6)) var(--s6)
+           calc(var(--safe-bottom) + var(--s6));
+}
+
+.wl-skip {
+  position: absolute; top: calc(var(--safe-top) + var(--s3)); right: var(--s3);
+  min-height: var(--tap); padding: 0 var(--s4);
+  border: none; background: none; cursor: pointer;
+  color: var(--dark-ink-2); font: inherit; font-size: var(--f-sub); font-weight: var(--w-semi);
+  -webkit-tap-highlight-color: transparent;
+}
+.wl-skip:active { color: var(--dark-ink); }
+
+/* Centred, but pushed slightly above centre so the primary button sits in the
+   lower third where a thumb actually reaches. */
+.wl-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--s4); padding-bottom: var(--s8); overflow-y: auto; }
+
+.wl-h1 { font-size: 26px; font-weight: var(--w-bold); line-height: 1.25; letter-spacing: -0.4px; }
+.wl-p { font-size: var(--f-body); line-height: 1.6; color: var(--dark-ink-2); }
+
+.wl-chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.wl-chip {
+  padding: 6px var(--s3); border-radius: var(--rad-full);
+  background: var(--dark-2); border: 1px solid var(--dark-line);
+  font-size: var(--f-cap); font-weight: var(--w-med); color: var(--dark-ink-2);
+}
+
+.wl-card {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left;
+  min-height: 64px; padding: var(--s3) var(--s4);
+  border: 1px solid var(--dark-line); border-radius: var(--rad-lg);
+  background: var(--dark-2); color: var(--dark-ink);
+  font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.wl-card:active { background: #18243a; }
+.wl-card-icon { color: var(--blue); flex-shrink: 0; }
+.wl-card-text { flex: 1; min-width: 0; display: block; }
+.wl-card-title { display: block; font-size: var(--f-body); font-weight: var(--w-semi); }
+.wl-card-sub { display: block; font-size: var(--f-sub); color: var(--dark-ink-2); margin-top: 1px; }
+.wl-card-chev { color: var(--dark-ink-2); flex-shrink: 0; }
+
+.wl-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: var(--s2); }
+
+.wl-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: var(--s4); }
+.wl-dots span { width: 6px; height: 6px; border-radius: var(--rad-full); background: var(--dark-line); transition: width .25s, background .25s; }
+.wl-dots span.on { width: 20px; background: var(--blue); }
+
+.wl-btn {
+  min-height: 52px; border-radius: var(--rad); border: none; cursor: pointer;
+  font: inherit; font-size: var(--f-body); font-weight: var(--w-semi);
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s, transform .1s;
+}
+.wl-btn-primary { background: var(--blue); color: var(--blue-ink); }
+.wl-btn-primary:active { background: var(--blue-press); transform: scale(.98); }
+.wl-btn-ghost { background: none; color: var(--dark-ink-2); }
+.wl-btn-ghost:active { color: var(--dark-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-btn-primary:active { transform: none; }
+  .wl-dots span { transition: none; }
+}
+
+@media (min-width: 769px) {
+  .wl { max-width: 480px; margin: 0 auto; }
+}
+
+/* Intro slides — the large mark above the headline. */
+.wl-hero {
+  width: 72px; height: 72px; border-radius: var(--rad-xl);
+  display: grid; place-items: center; margin-bottom: var(--s2);
+  background: var(--dark-2); border: 1px solid var(--dark-line); color: var(--blue);
+}

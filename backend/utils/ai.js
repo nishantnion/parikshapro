@@ -1,5 +1,6 @@
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const Anthropic = require('@anthropic-ai/sdk');
+const { buildTutorPrompt } = require('./tutorContext');
 
 const CLAUDE_MODEL = 'claude-haiku-4-5';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -11,6 +12,15 @@ const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const QUESTIONS_PER_CHUNK = Number(process.env.AI_CHUNK_SIZE) || 15;
 const TOKENS_PER_QUESTION = 600;
 const MAX_PARALLEL_CHUNKS = Number(process.env.AI_MAX_PARALLEL) || 5;
+
+// Claude Haiku output is $5/M tokens; at ~₹88/$ that is ~₹440/M, i.e. 0.044
+// paise per token. The daily ceiling is ₹50 — roughly 18 fifteen-question
+// papers of fallback, which makes a $5 balance last ten days instead of a night.
+const HAIKU_PAISE_PER_TOKEN = Number(process.env.HAIKU_PAISE_PER_TOKEN) || 0.044;
+// ?? not ||: reserve() already refuses a cap of 0, so 0 is the natural way to
+// turn the paid fallback off entirely — and `||` would quietly resurrect the
+// 5000 default for exactly that value.
+const FALLBACK_DAILY_PAISE = Number(process.env.FALLBACK_DAILY_PAISE ?? 5000);
 // Cache TTL: exam papers cached for 6 hours, study notes for 24 hours
 const EXAM_CACHE_TTL_MS  = 6  * 60 * 60 * 1000;
 const NOTE_CACHE_TTL_MS  = 24 * 60 * 60 * 1000;
@@ -72,20 +82,29 @@ const setCache = async (key, data, ttlMs) => {
 
 // ── GEMINI CALL ───────────────────────────────────────────────────────────────
 
+// Gemini counts its internal "thinking" tokens against maxOutputTokens, so a ceiling sized for the visible answer alone
+// ends the reply early (MAX_TOKENS) and every call then fell through to paid Claude. Only the tokens actually produced
+// are billed, so headroom is free; Claude keeps the tight ceiling because callAI prices the fallback on it.
+const geminiCeiling = (maxTokens) => Math.min(maxTokens * 2 + 2000, 60000);
+
 const callGemini = async (prompt, maxTokens, json) => {
   const model = getGemini();
   if (!model) throw new Error('No Gemini key');
+  const ceiling = maxTokens ? geminiCeiling(maxTokens) : 0;
   const result = await model.generateContent({
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
-      ...(maxTokens ? { maxOutputTokens: maxTokens } : {}),
+      ...(ceiling ? { maxOutputTokens: ceiling } : {}),
       ...(json ? { responseMimeType: 'application/json' } : {}),
     },
   });
   // A truncated response still returns 200 — parsing it would throw something
   // unhelpful further down, so fail here where the cause is obvious.
   const finish = result.response.candidates?.[0]?.finishReason;
-  if (finish && finish !== 'STOP') throw new Error(`Gemini stopped early: ${finish}`);
+  if (finish && finish !== 'STOP') {
+    const u = result.response.usageMetadata || {};
+    throw new Error(`Gemini stopped early: ${finish} (answer ${u.candidatesTokenCount ?? '?'} tokens, thinking ${u.thoughtsTokenCount ?? '?'}, ceiling ${ceiling || 'none'})`);
+  }
   return result.response.text();
 };
 
@@ -112,12 +131,41 @@ const callClaude = async ({ system, userPrompt, maxTokens }) => {
 };
 
 // Gemini first (free tier), Claude as fallback when it fails or is unavailable
-const callAI = async ({ prompt, system, maxTokens, json = false }) => {
+// `trace`, when given, is filled with { provider: 'gemini' | 'claude' } so a caller can tell
+// which one actually answered (the olympiad verifier must be a DIFFERENT provider).
+const callAI = async ({ prompt, system, maxTokens, json = false, trace }) => {
   try {
-    return await callGemini(prompt, maxTokens, json);
+    const out = await callGemini(prompt, maxTokens, json);
+    if (trace) trace.provider = 'gemini';
+    return out;
   } catch (geminiErr) {
-    console.warn(`[AI] Gemini (${GEMINI_MODEL}) failed, falling back to Claude:`, geminiErr.message);
-    return await callClaude({ system, userPrompt: prompt, maxTokens });
+    // Falling back is ~2x the cost per token, and it used to happen silently
+    // against a prepaid balance with nothing watching it — a provider outage
+    // drained the lot in under 200 papers and the first anyone knew was the
+    // bill. maxTokens is a ceiling rather than actual usage, so this
+    // over-estimates, which is the right direction for a guard to be wrong in.
+    const paise = Math.ceil(maxTokens * HAIKU_PAISE_PER_TOKEN);
+    const { reserve } = require('./quota');
+    // If the counter itself is unreachable — the usual cause is usage_counters
+    // not existing yet on a fresh deploy — this throw would replace geminiErr
+    // and the logs would blame the wrong provider for an outage that is really
+    // a missing table. Refuse the paid fallback (an unmeasurable spend is not
+    // one to make) and surface the original error.
+    let budget;
+    try {
+      budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
+    } catch (quotaErr) {
+      console.error('[AI] fallback budget could not be read, refusing Claude:', quotaErr.message);
+      throw geminiErr;
+    }
+    if (!budget.ok) {
+      console.error(`[AI] Claude fallback refused — daily cap of ₹${FALLBACK_DAILY_PAISE / 100} reached (Gemini: ${geminiErr.message})`);
+      throw geminiErr;
+    }
+    console.warn(`[AI] Gemini (${GEMINI_MODEL}) failed, falling back to Claude (~₹${(paise / 100).toFixed(2)}, ₹${(budget.used / 100).toFixed(2)} of ₹${FALLBACK_DAILY_PAISE / 100} today):`, geminiErr.message);
+    const out = await callClaude({ system, userPrompt: prompt, maxTokens });
+    if (trace) trace.provider = 'claude';
+    return out;
   }
 };
 
@@ -139,6 +187,15 @@ const runWithLimit = async (items, limit, fn) => {
 
 // ── GENERATE EXAM PAPER ───────────────────────────────────────────────────────
 
+// A section may carry its own `marking` (NDA: Maths and GAT are scored differently); the
+// exam-level scheme is the default for the rest.
+const markOf = (section, markingScheme) => section.marking || markingScheme;
+
+// Provider requests a section costs: one per chunk. /start reserves this many against the global daily AI ceiling.
+const round2 = (n) => Math.round(n * 100) / 100;
+const chunksFor = (count) => Math.ceil(count / QUESTIONS_PER_CHUNK);
+const chunkCalls = (sections) => sections.reduce((a, s) => a + chunksFor(s.count), 0);
+
 const generateExamPaper = async ({ examName, sections, difficulty, markingScheme, weakTopics = [], language = 'en' }) => {
   const totalQ = sections.reduce((a, s) => a + s.count, 0);
 
@@ -148,6 +205,7 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
     'exam', examName, difficulty, language,
     sections.map(s => `${s.name}-${s.count}`).join('_'),
     markingScheme.correct, markingScheme.wrong,
+    sections.map(s => s.marking ? `${s.marking.correct}/${s.marking.wrong}` : '-').join('_'),
   ]);
 
   const cached = await getCached(cacheKey);
@@ -165,10 +223,11 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
   // single call is ~28k output tokens and takes minutes.
   const chunks = [];
   for (const s of sections) {
-    const parts = Math.ceil(s.count / QUESTIONS_PER_CHUNK);
+    const parts = chunksFor(s.count);
     for (let p = 0; p < parts; p++) {
       chunks.push({
         section: s.name,
+        marking: markOf(s, markingScheme),
         count: Math.min(QUESTIONS_PER_CHUNK, s.count - p * QUESTIONS_PER_CHUNK),
         part: p + 1,
         parts,
@@ -176,10 +235,10 @@ const generateExamPaper = async ({ examName, sections, difficulty, markingScheme
     }
   }
 
-  const chunkPrompt = ({ section, count, part, parts }) => `Generate EXACTLY ${count} ${examName} exam questions for the section "${section}".
+  const chunkPrompt = ({ section, marking, count, part, parts }) => `Generate EXACTLY ${count} ${examName} exam questions for the section "${section}".
 
 - Difficulty: ${difficulty}
-- Marking scheme: +${markingScheme.correct} correct, ${markingScheme.wrong} wrong
+- Marking scheme: +${marking.correct} correct, ${marking.wrong} wrong
 - Language: ${bilingual ? 'Bilingual Hindi+English' : 'English only'}
 ${parts > 1 ? `- This is part ${part} of ${parts} for this section. Cover DIFFERENT topics from the other parts — no repeated or near-duplicate questions.` : ''}
 ${weakTopics.length ? `- Focus more on weak topics: ${weakTopics.join(', ')}` : ''}
@@ -235,8 +294,8 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
       ...q,
       id: nextId++,
       type: q.type || 'MCQ',
-      marks: markingScheme.correct,
-      negative: markingScheme.wrong,
+      marks: markOf(s, markingScheme).correct,
+      negative: markOf(s, markingScheme).wrong,
     })),
   }));
 
@@ -246,13 +305,87 @@ Generate realistic, exam-standard questions matching the actual ${examName} patt
 
   const data = {
     exam_title: `${examName} Mock Test`,
-    total_marks: produced * markingScheme.correct,
+    // Rounded section by section: 0.83 / 1.33 style marks sum to 12.299999999999999 in floating point, and this is max_score.
+    total_marks: round2(builtSections.reduce((a, s) => a + round2(s.questions.reduce((b, q) => b + q.marks, 0)), 0)),
     duration_minutes: 0, // the caller recomputes this from the exam config
     sections: builtSections,
   };
 
   await setCache(cacheKey, data, EXAM_CACHE_TTL_MS);
   return data;
+};
+
+// ── OLYMPIAD BANK DRAFTS ──────────────────────────────────────────────────────
+// Offline, admin-triggered only (routes/olympiad.js). Never reachable from a
+// student request. One call per chunk of <=10 questions; the caller bounds the
+// number of chunks and has already reserved the quota for them. No retry here: a
+// failed chunk yields fewer drafts and the admin re-runs, so the number of
+// provider calls is exactly the number reserved. Design: docs/olympiad-design.md §9, §10.
+//
+// Everything goes in `prompt`: callGemini never sends `system` (design §9.1).
+const OLYMPIAD_MAX_TOKENS_PER_Q = 700; // olympiad solutions run longer than the 370 measured for ordinary MCQs
+
+const generateOlympiadDrafts = async ({ pattern, section, topic, count }) => {
+  const def = pattern.section_defs.find(s => s.name === section);
+  const prompt = `You are an expert olympiad paper setter. Write EXACTLY ${count} ORIGINAL multiple-choice questions for ${pattern.name}, section "${section}", focused on the topic "${topic}".
+
+SYLLABUS BOUNDARY: ${pattern.syllabus}
+SECTION STYLE: ${def.style}
+MARKING (for your information): +${def.marking.correct} for a correct answer, ${def.marking.wrong} for a wrong one.
+
+RULES
+- Text only. No question may need a diagram, figure, picture, mirror image or paper folding. If the natural question needs one, write a different question.
+- Exactly four options A, B, C, D with exactly one correct. Each wrong option must be the result of a specific plausible error (a sign slip, an off-by-one, the wrong formula), never a random number. The correct option must not be identifiable as the only "nice" value.
+- The solution must be a full step-by-step worked solution.
+- After writing each question, solve it again independently from scratch and put the letter you get in "answer_check". Do not copy "correct" into it without recomputing.
+- Cover different sub-topics across the questions; no near-duplicates.
+- The example below shows FORMAT and STYLE only. Do not reuse or paraphrase it.
+
+EXAMPLE: ${JSON.stringify(def.exemplar)}
+
+Return ONLY this JSON:
+{"questions":[{"question":"...","options":["A) ...","B) ...","C) ...","D) ..."],"correct":"A","topic":"<specific topic>","solution":"...","answer_check":"A"}]}`;
+  const trace = {};
+  const text = await callAI({ prompt, system: 'You are an expert olympiad paper setter. Return ONLY valid JSON.', maxTokens: count * OLYMPIAD_MAX_TOKENS_PER_Q + 800, json: true, trace });
+  const parsed = parseJSON(text);
+  const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+  if (!Array.isArray(questions)) throw new Error('draft chunk returned no questions array');
+  return { questions, provider: trace.provider, model: trace.provider === 'claude' ? CLAUDE_MODEL : GEMINI_MODEL, exemplar: def.exemplar.question };
+};
+
+// Gate 3: a DIFFERENT provider answers each question cold, without the key.
+// The generator was Gemini -> Claude Haiku answers (paid, so it is reserved
+// against the SAME daily rupee ceiling as the student fallback and shares it).
+// The generator was Claude -> Gemini answers (free tier).
+const hasVerifier = () => !!(process.env.GEMINI_API_KEY && process.env.ANTHROPIC_API_KEY);
+
+const verifyAnswers = async (questions, generatorProvider) => {
+  const prompt = `Solve each multiple-choice question independently. Work briefly (one or two sentences), then give the letter of the single correct option. You are NOT given any answer key.
+
+${JSON.stringify(questions.map((q, i) => ({ i, question: q.question, options: q.options })))}
+
+Return ONLY this JSON: {"answers":[{"i":0,"work":"...","answer":"B"}]}`;
+  const maxTokens = questions.length * 120 + 300;
+  const system = 'You are a careful mathematics olympiad solver. Return ONLY valid JSON.';
+  let text;
+  if (generatorProvider === 'claude') {
+    text = await callGemini(prompt, maxTokens, true);
+  } else {
+    if (!getClaude()) throw new Error('No Claude key');
+    // Verification sends the whole batch IN (10 questions + options ~ 1-2k tokens), so unlike generation the input is not
+    // negligible next to the output. Priced at the output rate (input is cheaper): over-estimating is the safe direction.
+    const paise = Math.ceil((maxTokens + Math.ceil(prompt.length / 4)) * HAIKU_PAISE_PER_TOKEN);
+    const { reserve } = require('./quota');
+    const budget = await reserve({ scope: 'global', metric: 'fallback_paise', cap: FALLBACK_DAILY_PAISE, amount: paise });
+    if (!budget.ok) throw new Error('Claude daily rupee ceiling reached');
+    text = await callClaude({ system, userPrompt: prompt, maxTokens });
+  }
+  const parsed = parseJSON(text);
+  const list = Array.isArray(parsed) ? parsed : parsed.answers;
+  if (!Array.isArray(list)) throw new Error('verifier returned no answers array');
+  const byIndex = {};
+  for (const a of list) if (a && Number.isInteger(a.i)) byIndex[a.i] = String(a.answer || '').trim().toUpperCase().charAt(0);
+  return byIndex;
 };
 
 // ── TRANSLATE A PAPER TO HINDI ────────────────────────────────────────────────
@@ -360,16 +493,9 @@ Return:
 
 // ── CHAT TUTOR ────────────────────────────────────────────────────────────────
 
+// The prompt is built in utils/tutorContext.js (pure, tested): no name/email/phone ever goes to the provider.
 const chatWithTutor = async ({ messages, examName, userContext }) => {
-  const system = `You are an expert AI tutor for Indian competitive exams, specializing in ${examName}. Be concise (2-4 sentences unless complex explanation needed), encouraging, and use simple language. For math/science problems, show key steps. You can respond in Hindi if the student uses Hindi. Always relate answers to the actual exam pattern and syllabus.`;
-
-  const history = messages.map((m, i) =>
-    i === 0
-      ? `Student context: ${JSON.stringify(userContext)}\n\n${m.content}`
-      : m.content
-  ).join('\n\n');
-
-  const prompt = `${system}\n\nConversation:\n${history}`;
+  const { system, prompt } = buildTutorPrompt({ messages, examName, userContext });
   const text = await callAI({ prompt, system, maxTokens: 600 });
   return text;
 };
@@ -384,4 +510,4 @@ const getAIDifficulty = async (recentScores) => {
   return 'Easy';
 };
 
-module.exports = { generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty };
+module.exports = { QUESTIONS_PER_CHUNK, MAX_PARALLEL_CHUNKS, chunkCalls, generateExamPaper, translateToHindi, analyzePerformance, generateStudyNote, chatWithTutor, getAIDifficulty, generateOlympiadDrafts, verifyAnswers, hasVerifier };

@@ -1,6 +1,6 @@
-# 🎯 ParikshaPro — India's AI-Powered Exam Prep Platform
+# 🎯 RankDesk — India's AI-Powered Exam Prep Platform
 
-**parikshapro.in** | JEE • NEET • UPSC • IBPS • SSC • GATE • NDA • RRB
+**rankdeskai.in** (RankDesk, formerly ParikshaPro; the domain is planned, see DEPLOYMENT.md Step 10) | JEE • NEET • UPSC • IBPS • SSC • GATE • NDA • RRB
 
 ---
 
@@ -146,17 +146,19 @@ parikshapro/
 ### Payments
 - 💳 Razorpay integration (UPI, cards, net banking)
 - 🧪 **Mock mode** — Works without Razorpay keys for testing
-- 🧾 GST invoices generated automatically
+- 🧾 Payment receipts emailed automatically (GST is added only once GST_RATE is set)
 
 ### Plans
 | Plan | Price | Tests | Validity |
 |------|-------|-------|----------|
-| Free | ₹0 | 5 | Forever |
-| Starter | ₹9 | 5 | 30 days |
-| Monthly | ₹49 | 20 | 1 month |
-| Semester | ₹59 | 15 | 2 months |
-| Annual | ₹299 | 100 | 1 year |
-| Elite | ₹499 | Unlimited | 1 year |
+| Free | ₹0 | 5 | 30 days from sign-up (7 with a referral code) |
+| Starter | ₹19 | 5 | 30 days |
+| Monthly | ₹59 | 20 | 30 days |
+| Monthly Plus | ₹89 | 21 | 30 days |
+| 3 Month Pack | ₹299 | 45 | 90 days |
+| Annual | ₹699 | 120 | 1 year |
+
+Prices are before GST. The tests in a pack are valid for the pack's validity period (30 days for Starter, Monthly and Plus, 90 for the 3 Month pack, 365 for Annual), counted from purchase; tests left when it ends expire. The same period is how long the plan's extras stay on (Medium, Hard and Adaptive papers; the AI Tutor on Monthly Plus and above). Buying another pack before the end adds the tests and keeps the later end date. Free accounts take Easy papers; the AI Tutor is open to them for their first 30 days.
 
 ### Admin Panel (/admin)
 - 📊 Dashboard stats
@@ -185,8 +187,8 @@ JWT_SECRET=your_production_secret
 ANTHROPIC_API_KEY=sk-ant-...
 RAZORPAY_KEY_ID=rzp_live_...
 RAZORPAY_KEY_SECRET=...
-FRONTEND_URL=https://parikshapro.in
-EMAIL_USER=noreply@parikshapro.in
+FRONTEND_URL=https://www.rankdeskai.in
+EMAIL_USER=noreply@rankdeskai.in
 EMAIL_PASS=your_app_password
 ```
 
@@ -211,7 +213,7 @@ npm install --legacy-peer-deps && npm run build
 dist
 
 # Environment variables
-VITE_API_URL=https://api.parikshapro.in/api
+VITE_API_URL=https://api.rankdeskai.in/api
 VITE_RAZORPAY_KEY=rzp_live_...
 ```
 
@@ -230,7 +232,7 @@ cd frontend && npm run build
 
 | Job | Frequency | Purpose |
 |-----|-----------|---------|
-| Exam reminders | Every 5 min | Email + notify students before exam |
+| Exam reminders | Every 5 min | Push + in-app notification before exam (no email) |
 | Contest status | Every 1 min | Auto-open, go-live, complete contests |
 | Plan expiry | Daily | Mark expired subscriptions |
 

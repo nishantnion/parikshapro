@@ -8,3 +8,11 @@ backend/uploads/
 frontend/dist/
 *.log
 .DS_Store
+backend/tests/qa.sqlite
+backend/tests/mail.log
+
+# Locally downloaded CI build artifacts (APKs)
+build-output/
+
+# Agent worktrees
+.claude/worktrees/

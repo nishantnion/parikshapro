@@ -1,0 +1,74 @@
+/* Practise your mistakes (/mistakes). Tokens only, so light and dark both follow. Shares ui-* with Home (screens-home.css). */
+
+.mk-stack { display: flex; flex-direction: column; gap: var(--s4); }
+
+.mk-top { display: flex; align-items: center; gap: var(--s2); min-height: 64px; padding-top: var(--s2); }
+.mk-back {
+  flex-shrink: 0; width: var(--tap); height: var(--tap); margin-left: calc(var(--s2) * -1);
+  display: grid; place-items: center; border: 0; border-radius: var(--rad-full);
+  background: none; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.mk-back:active { background: var(--card-2); }
+.mk-title { font-size: var(--f-h1); font-weight: var(--w-bold); line-height: 1.25; color: var(--ink); }
+
+.mk-chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+.mk-chip {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); max-width: 100%; padding: 0 var(--s4);
+  border: 1px solid var(--line-strong); border-radius: var(--rad-full); background: var(--card); color: var(--ink);
+  font-size: var(--f-sub); font-weight: var(--w-med); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.mk-chip b { font-weight: var(--w-bold); color: var(--ink-2); }
+.mk-chip.on { border-color: var(--blue); background: var(--blue-soft); color: var(--ink); }
+.mk-chip.on b { color: var(--blue); }
+
+.mk-rev { display: flex; flex-direction: column; gap: var(--s3); }
+.mk-note { font-size: var(--f-sub); line-height: 1.5; color: var(--ink-3); }
+
+.mk-prog { height: 6px; border-radius: var(--rad-full); background: var(--line); overflow: hidden; }
+.mk-prog span { display: block; height: 100%; border-radius: inherit; background: var(--blue); transition: width .25s ease; }
+
+.mk-q { padding: var(--s4); }
+.mk-qh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink-3); margin-bottom: var(--s3); outline: none; }
+.mk-topic { font-size: var(--f-cap); font-weight: var(--w-semi); color: var(--ink-2); background: var(--card-2); border: 1px solid var(--line); border-radius: var(--rad-full); padding: 2px var(--s3); max-width: 100%; }
+.mk-text { font-size: var(--f-body); line-height: 1.6; color: var(--ink); margin-bottom: var(--s4); overflow-wrap: anywhere; }
+
+.mk-opts { display: flex; flex-direction: column; gap: var(--s2); }
+.mk-opt {
+  display: flex; align-items: flex-start; gap: var(--s3); width: 100%; min-height: var(--tap); padding: var(--s3); text-align: left;
+  border: 1px solid var(--line-strong); border-radius: var(--rad); background: var(--card); color: var(--ink);
+  font-size: var(--f-body); line-height: 1.45; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.mk-opt:active:not(:disabled) { background: var(--card-2); transform: scale(.99); }
+.mk-opt:disabled { cursor: default; }
+.mk-opt-l { display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: var(--rad-full); border: 1px solid var(--line-strong); font-size: var(--f-cap); font-weight: var(--w-semi); color: var(--ink-3); }
+.mk-opt-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mk-opt-tag { flex-shrink: 0; align-self: center; font-size: var(--f-cap); font-weight: var(--w-semi); color: var(--ink-2); }
+.mk-opt.is-correct { border-color: var(--good); background: var(--good-soft); }
+.mk-opt.is-correct .mk-opt-l { border-color: var(--good); background: var(--good); color: #fff; }
+.mk-opt.is-wrong { border-color: var(--bad); background: var(--bad-soft); }
+.mk-opt.is-wrong .mk-opt-l { border-color: var(--bad); background: var(--bad); color: #fff; }
+.mk-opt.dim { opacity: .65; }
+
+.mk-res { display: flex; align-items: center; gap: var(--s2); margin-top: var(--s4); padding: var(--s3); border-radius: var(--rad); font-size: var(--f-body); font-weight: var(--w-semi); }
+.mk-res.good { background: var(--good-soft); color: var(--good-ink); }
+.mk-res.bad { background: var(--bad-soft); color: var(--bad-ink); }
+.mk-why { margin-top: var(--s3); padding: var(--s3); background: var(--card-2); border-radius: var(--rad); }
+.mk-why-l { font-size: var(--f-cap); font-weight: var(--w-bold); letter-spacing: .4px; text-transform: uppercase; color: var(--ink-3); margin-bottom: var(--s1); }
+.mk-why p { font-size: var(--f-body); line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* Next stays reachable while a long solution scrolls. The bottom inset is the gesture bar's. */
+.mk-foot { position: sticky; bottom: 0; z-index: 2; margin: 0 calc(var(--gutter) * -1); padding: var(--s3) var(--gutter) calc(var(--s3) + var(--safe-bottom)); background: linear-gradient(to top, var(--page) 70%, transparent); }
+
+.mk-sum { text-align: center; padding: var(--s6) var(--s4); }
+.mk-sum-n { font-size: var(--f-display); font-weight: var(--w-bold); color: var(--ink); outline: none; }
+.mk-still { padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.mk-still:first-of-type { margin-top: var(--s2); }
+.mk-still .mk-topic { display: inline-block; margin-bottom: var(--s2); }
+.mk-clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: var(--s1); color: var(--ink); overflow-wrap: anywhere; }
+.mk-actions { display: flex; flex-direction: column; gap: var(--s2); }
+.mk-actions .ui-btn-outline { width: 100%; min-height: 48px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-prog span { transition: none; }
+  .mk-opt:active:not(:disabled) { transform: none; }
+}

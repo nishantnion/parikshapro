@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "487321963084",
+    "project_id": "pariksha-pro-e9902",
+    "storage_bucket": "pariksha-pro-e9902.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:487321963084:android:88bd28f648f43fd8c902e9",
+        "android_client_info": {
+          "package_name": "com.pariksha.pro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIwp1Gnrqt6PR23qqZ3O90cZGs6l0bWP0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:487321963084:android:22d88ad77a5130a4c902e9",
+        "android_client_info": {
+          "package_name": "in.parikshapro.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDIwp1Gnrqt6PR23qqZ3O90cZGs6l0bWP0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

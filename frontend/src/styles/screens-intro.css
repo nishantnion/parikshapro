@@ -1,0 +1,103 @@
+/* Pre-login intro: real screens in a phone frame, on the dark focus surface so
+   it continues straight on from the splash. */
+
+.in {
+  position: relative; display: flex; flex-direction: column; overflow: hidden;
+  height: 100vh; height: 100dvh;
+  background:
+    radial-gradient(120% 60% at 50% 38%, rgba(37, 99, 235, .22), transparent 60%),
+    var(--dark);
+  color: var(--dark-ink);
+  padding-top: var(--safe-top);
+}
+
+.in-skip {
+  position: absolute; z-index: 5; top: calc(var(--safe-top) + var(--s2)); right: var(--s2);
+  min-height: var(--tap); padding: 0 var(--s4);
+  border: none; background: none; cursor: pointer;
+  color: var(--dark-ink-2); font: inherit; font-size: var(--f-sub); font-weight: var(--w-semi);
+  -webkit-tap-highlight-color: transparent;
+}
+.in-skip:active { color: var(--dark-ink); }
+
+/* The slides sit side by side and the track slides under the viewport. */
+.in-track { flex: 1; min-height: 0; display: flex; transition: transform .38s cubic-bezier(.4, 0, .2, 1); will-change: transform; }
+/* Top padding clears the Skip button, which used to sit on top of the title. */
+.in-slide { flex: 0 0 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 64px var(--s6) 0; overflow: hidden; }
+
+.in-copy { text-align: center; max-width: 320px; flex-shrink: 0; }
+.in-h1 { font-size: 24px; font-weight: var(--w-bold); line-height: 1.22; letter-spacing: -0.4px; }
+.in-p { margin-top: var(--s2); font-size: var(--f-body); line-height: 1.5; color: var(--dark-ink-2); }
+
+/* The phone is clipped by the bottom of the slide on purpose: a screen that runs
+   off the edge reads as "there is more of this", and lets it be large enough to
+   actually read at a normal phone height. */
+/* The frame is as tall as the screenshot makes it, not as tall as the space left. It
+   used to be `flex: 1`, so on a tall phone the bezel ran past the end of the image and
+   the rest was an empty strip: a long, stretched-looking phone. Width follows the
+   viewport (capped), the height follows from that, and whatever does not fit is cut off
+   under the footer on purpose. */
+.in-phone {
+  position: relative; flex: 0 1 auto; min-height: 0; width: min(74vw, 280px);
+  margin-top: var(--s5);
+  padding: 7px 7px 0; border-radius: 34px 34px 0 0;
+  background: linear-gradient(180deg, #1c2740, #0f172a);
+  border: 1px solid #2a3753; border-bottom: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .03), 0 24px 60px rgba(0, 0, 0, .55), 0 0 80px rgba(37, 99, 235, .18);
+}
+.in-phone::before { /* camera pill */
+  content: ''; position: absolute; z-index: 2; top: 13px; left: 50%; transform: translateX(-50%);
+  width: 56px; height: 14px; border-radius: 999px; background: #05080f;
+}
+/* A strip above the screenshot for the camera pill to sit in, painted per slide
+   in the screenshot's own top colour so the join is invisible. Without it the pill
+   covered the timer. */
+.in-phone-screen { overflow: hidden; border-radius: 28px 28px 0 0; padding-top: 30px; box-sizing: border-box; }
+.in-shot {
+  display: block; width: 100%; height: auto;
+  /* The screenshots are 750x1624. Stating the ratio keeps the box that shape even
+     before the image has loaded (they are lazy), and cover + top means that if it is
+     ever squeezed it is cropped from the bottom rather than distorted. */
+  aspect-ratio: 750 / 1624; object-fit: cover; object-position: top;
+  user-select: none; -webkit-user-drag: none; pointer-events: none;
+}
+
+
+.in-foot {
+  flex-shrink: 0; display: flex; flex-direction: column; gap: var(--s2);
+  padding: var(--s4) var(--s6) calc(var(--safe-bottom) + var(--s5));
+  background: linear-gradient(180deg, rgba(11, 18, 32, 0), var(--dark) 28%);
+  margin-top: calc(var(--s8) * -1); position: relative; z-index: 3; padding-top: var(--s8);
+}
+.in-dots { display: flex; justify-content: center; gap: 6px; margin-bottom: var(--s2); }
+.in-dots span { width: 6px; height: 6px; border-radius: var(--rad-full); background: var(--dark-line); transition: width .25s, background .25s; }
+.in-dots span.on { width: 20px; background: var(--blue); }
+
+.in-btn {
+  min-height: 52px; border-radius: var(--rad); border: none; cursor: pointer;
+  font: inherit; font-size: var(--f-body); font-weight: var(--w-semi);
+  -webkit-tap-highlight-color: transparent; transition: background .15s, transform .1s;
+}
+.in-btn-primary { background: var(--blue); color: var(--blue-ink); }
+.in-btn-primary:active { background: var(--blue-press); transform: scale(.98); }
+.in-btn-ghost { background: none; color: var(--dark-ink-2); }
+.in-btn-ghost:active { color: var(--dark-ink); }
+
+/* Quiet small print under the copy, so it is read but never fights the screenshot. */
+.in-sample { margin-top: var(--s2); font-size: 11px; letter-spacing: .4px; text-transform: uppercase; color: var(--dark-ink-2); opacity: .65; }
+
+@media (max-height: 700px) {
+  .in-slide { padding-top: 52px; }
+  .in-h1 { font-size: 21px; }
+  .in-phone { width: min(60vw, 210px); margin-top: var(--s3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .in-track { transition: none; }
+  .in-btn-primary:active { transform: none; }
+  .in-dots span { transition: none; }
+}
+
+@media (min-width: 769px) {
+  .in { max-width: 480px; margin: 0 auto; }
+}

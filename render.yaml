@@ -34,8 +34,6 @@ services:
         value: "true"
       - key: JWT_EXPIRES_IN
         value: 1h
-      - key: JWT_REFRESH_EXPIRES_IN
-        value: 30d
       - key: EMAIL_HOST
         value: smtp.gmail.com
       - key: EMAIL_PORT

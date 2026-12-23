@@ -7,7 +7,11 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node config/seed.js",
-    "test": "node --test tests/"
+    "test": "node --test tests/",
+    "qa:mail": "node tests/smtp-sink.js",
+    "qa:seed": "node -r ./tests/sqlite-db.js config/seed.js",
+    "qa:server": "node -r ./tests/sqlite-db.js server.js",
+    "qa:olympiad": "node tests/olympiad.e2e.js"
   },
   "keywords": [],
   "author": "",
@@ -22,17 +26,21 @@
     "express": "^4.22.2",
     "express-rate-limit": "^8.5.2",
     "express-validator": "^7.3.2",
+    "google-auth-library": "^10.9.1",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.1",
     "mysql2": "^3.22.3",
     "node-cron": "^4.2.1",
-    "nodemailer": "^8.0.7",
+    "nodemailer": "^10.0.13",
     "razorpay": "^2.9.6",
     "sequelize": "^6.37.8",
     "uuid": "^9.0.1"
   },
   "engines": {
     "node": ">=20 <23"
+  },
+  "devDependencies": {
+    "sqlite3": "^5.1.7"
   }
 }

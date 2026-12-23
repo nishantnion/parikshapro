@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen: the dark focus surface with the mark centred on it.
+
+     The mark is a VECTOR, so it goes in as the item's own drawable. It must not be
+     wrapped in a <bitmap>: a bitmap's src is decoded as an image, a vector is XML,
+     and inflating it fails with "<bitmap> requires a valid 'src' attribute". This file
+     is the launch theme's window background, so that failure happens before the app has
+     drawn anything and the app closes the moment it opens. aapt compiles it happily,
+     which is why CI never saw it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splashBackground" />
+    <item
+        android:drawable="@drawable/ic_splash_logo"
+        android:gravity="center" />
+</layer-list>

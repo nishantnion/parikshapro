@@ -1,0 +1,77 @@
+/* Admin panel shell (docs/admin-portal.md §3). Loaded only by the lazy AdminLayout chunk, so students never
+   download it. Reuses the global tokens; nothing here touches the student shell classes. */
+.adm { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--ink); }
+.adm-top { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 16px; background: var(--card); border-bottom: 1px solid var(--line); flex-shrink: 0; z-index: 60; }
+.adm-menu { display: none; background: none; border: none; color: var(--ink); padding: 8px; cursor: pointer; border-radius: var(--rad); }
+.adm-brand { font-weight: 700; font-size: 17px; letter-spacing: -0.2px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.adm-grow { flex: 1; }
+.adm-user { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); min-width: 0; }
+.adm-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.adm-body { flex: 1; min-height: 0; display: flex; position: relative; }
+.adm-side { width: 220px; flex-shrink: 0; background: var(--card); border-right: 1px solid var(--line); overflow-y: auto; padding-bottom: 16px; }
+.adm-sec { padding: 16px 20px 6px; font-size: 10px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 2px; font-family: 'JetBrains Mono', monospace; }
+.adm-link { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 20px; color: var(--ink-2); font-size: 14px; font-weight: 500; text-decoration: none; border-left: 3px solid transparent; }
+.adm-link:hover { color: var(--ink); background: var(--card-2); }
+.adm-link.active { color: var(--blue); background: var(--blue-soft); border-left-color: var(--blue); }
+.adm-main { flex: 1; min-width: 0; overflow-y: auto; }
+.adm-scrim { display: none; }
+.adm-h { font-size: 22px; font-weight: 700; letter-spacing: -0.2px; margin-bottom: 16px; }
+.adm-soon-card { text-align: center; padding: 40px 20px; }
+.adm-soon-card p { color: var(--ink-3); font-size: 14px; max-width: 420px; margin: 8px auto 0; }
+
+@media (max-width: 900px) {
+  .adm-menu { display: inline-flex; }
+  .adm-top { padding: 6px 10px; padding-top: calc(6px + var(--safe-top)); gap: 8px; }
+  .adm-user-name, .adm-hide-sm { display: none; }
+  .adm-top .btn, .adm-top .badge { flex-shrink: 0; }
+  .adm-side { position: absolute; top: 0; bottom: 0; left: 0; width: min(82vw, 280px); z-index: 70; transform: translateX(-100%); transition: transform .22s ease; }
+  .adm-side.open { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,.25); }
+  .adm-scrim.open { display: block; position: absolute; inset: 0; background: rgba(0,0,0,.45); z-index: 65; }
+}
+
+/* Phones: the role badge goes (it is in the drawer-less topbar only for context) so Log out can never be pushed off screen. */
+@media (max-width: 600px) { .adm-user { display: none; } }
+
+/* Admin forum post card: text on the left, actions on the right; stacked on a phone. */
+.fm-post { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.fm-main { flex: 1; min-width: 0; }
+.fm-body { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 640px; }
+.fm-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+@media (max-width: 700px) { .fm-post { flex-direction: column; align-items: stretch; } .fm-actions { justify-content: flex-start; } }
+/* Contest list rows (admin Contests): date | title and facts | status and Edit; stacked on a phone. */
+.ct-list { list-style: none; margin: 0; padding: 0; }
+.ct-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.ct-row:first-child { border-top: 0; padding-top: 0; }
+.ct-what { min-width: 0; overflow-wrap: anywhere; }
+.ct-act { display: flex; align-items: center; gap: 8px; }
+@media (max-width: 700px) { .ct-row { grid-template-columns: minmax(0, 1fr); } }
+/* Admin Users: the table on a wide screen, one card per user on a phone. */
+.usr-cards { display: none; list-style: none; margin: 0; padding: 0; }
+.usr-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.usr-card:first-child { border-top: 0; padding-top: 0; }
+.usr-card-main { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
+.usr-card-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 700px) { .usr-table { display: none; } .usr-cards { display: block; } }
+/* Phones: the name and role move into the drawer (.adm-who) so the title and Log out always fit in the topbar. */
+.adm-who { display: none; }
+@media (max-width: 600px) {
+  .adm-user { display: none; }
+  .adm-hide-xs { display: none; }
+  .adm-top { gap: 4px; }
+  .adm-brand { flex-shrink: 0; font-size: 16px; }
+  .adm-who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 20px 4px; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+}
+/* Phones: the role badge goes (it is in the drawer-less topbar only for context) so Log out can never be pushed off screen. */
+@media (max-width: 600px) { .adm-user { display: none; } }
+
+/* Audit log rows: one grid row on a wide screen, stacked on a phone. */
+.aud-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.aud-filters .select { flex: 1 1 160px; min-width: 0; width: auto; }
+.aud-list { list-style: none; margin: 0; padding: 0; }
+.aud-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.aud-row:first-child { border-top: 0; padding-top: 0; }
+.aud-what, .aud-diff, .aud-change { min-width: 0; overflow-wrap: anywhere; }
+.aud-from { color: var(--bad-ink); }
+.aud-to { color: var(--good-ink); font-weight: 600; }
+.aud-reason { margin-top: 4px; }
+@media (max-width: 700px) { .aud-row { grid-template-columns: minmax(0, 1fr); } }
