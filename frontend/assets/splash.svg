@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732">
-  <!-- Dark focus surface, matching the splash in docs/design-system-v2.md §1.
-       The app itself is light; the splash is deliberately dark so the launch
-       reads as the app taking over rather than a white page loading. -->
-  <rect width="2732" height="2732" fill="#0B1220"/>
-  <g transform="translate(1366 1366)">
-    <!-- Rounded-square tile with the P mark -->
-    <rect x="-150" y="-150" width="300" height="300" rx="76" fill="#2563EB"/>
-    <path d="M-44 -74 h74 a58 58 0 0 1 0 116 h-74 v74"
-          fill="none" stroke="#FFFFFF" stroke-width="34"
-          stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732"><rect width="2732" height="2732" fill="#0B1220"/><g transform="translate(1166 1166)"><rect width="400" height="400" rx="90" fill="#2563EB"/><path fill="#fff" fill-rule="evenodd" transform="translate(-12.5 0) scale(6.25)" d="M20 14h15.5a11.5 11.5 0 0 1 4.2 22.2L48 50h-9.8l-7.2-12H29.8v12H20Zm9.8 8v8.5h5.4a4.25 4.25 0 0 0 0-8.5Z"/></g></svg>
