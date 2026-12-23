@@ -1054,4 +1054,14 @@ adminRouter.get('/audit', adminAuth, adminReadLimiter, [
   } catch (err) { aFail(res)(err); }
 });
 
+// API monitoring (docs/admin-portal.md 4.5): per-route hits, errors and latency from api_metrics_hourly. Read-only, counts per server instance;
+// the last ~60 s may be missing and p95 is estimated from latency buckets. No user data exists in the table. Empty (not an error) while the table has no rows;
+// 500 only if the table itself is missing (docs/migrations/2026-10-api-metrics.sql).
+adminRouter.get('/api-stats', adminAuth, adminReadLimiter, [
+  query('range').optional().isString().bail().isIn(['1d', '7d', '30d']).withMessage('range must be 1d, 7d or 30d'),
+], async (req, res) => {
+  if (aInvalid(req, res)) return;
+  try { res.json(await require('../utils/apiStats').stats(req.query.range || '1d')); } catch (err) { aFail(res)(err); }
+});
+
 module.exports = { userRouter, contestRouter, forumRouter, studyRouter, tutorRouter, adminRouter };

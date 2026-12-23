@@ -225,6 +225,8 @@ Domain add karne ke baad (prod):
 | `CORS_EXTRA_ORIGINS` | khaali | khaali, ya domain ke baad `https://rankdeskai.in` (comma-separated) |
 | `SERVE_FRONTEND` | `false` | `false` |
 | `ENABLE_CRON` | `false` | `true` |
+| `API_METRICS_ENABLED` | `true` | `true` (default; `false` = per-route metrics collector off. Needs `docs/migrations/2026-10-api-metrics.sql` applied, else flushes are dropped + logged and Admin > API Logs shows an error) |
+| `API_METRICS_RETENTION_DAYS` | `40` | `40` (default; daily cron deletes older `api_metrics_hourly` rows; keep >= 30 for the 30-day view) |
 | `DB_HOST` / `DB_PORT` | TiDB test | TiDB prod |
 | `DB_NAME` | `parikshapro` | `parikshapro` |
 | `DB_USER` / `DB_PASSWORD` | TiDB test creds | TiDB prod creds |

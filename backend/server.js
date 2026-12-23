@@ -81,6 +81,7 @@ app.use(helmet({
       },
 }));
 app.use(compression());
+app.use(require('./middleware/apiMetrics').middleware);   // per-route hit/latency counters, in memory; never throws (docs/admin-portal.md 4.5)
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(cors({
   origin: (origin, cb) => {
@@ -310,6 +311,10 @@ const startServer = async () => {
       try { await require('./utils/notifyJobs').runPlanExpiry(); } catch (e) { console.error('[cron] plan expiry:', e.message); }
     }, { timezone: 'Asia/Kolkata' });
 
+    // API metrics: flush timer + daily retention (rows older than API_METRICS_RETENTION_DAYS, default 40, in small batches). Drops on error; table: 2026-10-api-metrics.sql.
+    require('./middleware/apiMetrics').start();
+    schedule('30 3 * * *', async () => { try { const n = await require('./middleware/apiMetrics').purge(); if (n) console.log(`[api-metrics] purged ${n} old rows`); } catch (e) {} }, { timezone: 'Asia/Kolkata' });
+
     // Purge expired question cache rows every hour
     schedule('0 * * * *', async () => {
       try {
@@ -350,7 +355,9 @@ const startServer = async () => {
     // Platforms send SIGTERM on redeploy — finish in-flight requests first
     const shutdown = (signal) => {
       console.log(`\n${signal} received — shutting down`);
-      server.close(() => sequelize.close().finally(() => process.exit(0)));
+      // best effort: write the last <60 s of metrics before the pool closes (capped at 3 s; the 10 s kill timer below still fires)
+      const flushed = Promise.race([require('./middleware/apiMetrics').flush(), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+      server.close(() => flushed.finally(() => sequelize.close()).finally(() => process.exit(0)));
       setTimeout(() => process.exit(1), 10000).unref();
     };
     ['SIGTERM', 'SIGINT'].forEach(sig => process.on(sig, () => shutdown(sig)));
