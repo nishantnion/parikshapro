@@ -81,6 +81,7 @@ app.use(helmet({
       },
 }));
 app.use(compression());
+app.use(require('./middleware/apiMetrics').middleware);   // per-route hit/latency counters, in memory; never throws (docs/admin-portal.md 4.5)
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(cors({
   origin: (origin, cb) => {
@@ -271,6 +272,7 @@ const startServer = async () => {
     await checkTable('GeneratedExam', ['source']);
     await checkTable('User', ['google_sub'], '         Apply docs/migrations/2026-10-google-login.sql (not DB_SYNC=alter) BEFORE this code runs. Until then EVERY authenticated route and login return 500.');
     // Admin audit log: user PATCH (role / plan / credits / verified) FAILS CLOSED without it, so those admin actions return 500.
+    await checkTable('ApiMetricHourly', ['hour_start', 'route', 'status', 'count', 'total_ms', 'max_ms', 'b_lt100', 'b_ge10000'], '         Apply docs/migrations/2026-10-api-metrics.sql (not DB_SYNC=alter). Until then API metrics flushes are dropped and Admin > API Logs shows an error; nothing else is affected.');
     await checkTable('AdminAuditLog', ['id', 'actor_id', 'actor_role', 'action', 'target_type', 'target_id', 'changes', 'reason', 'created_at'], '         Apply docs/migrations/2026-10-admin-audit.sql (not DB_SYNC=alter). Until then admin role / plan / credit changes return 500.');
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
@@ -309,6 +311,9 @@ const startServer = async () => {
     schedule('0 10 * * *', async () => {
       try { await require('./utils/notifyJobs').runPlanExpiry(); } catch (e) { console.error('[cron] plan expiry:', e.message); }
     }, { timezone: 'Asia/Kolkata' });
+
+    // API metrics: flush timer + daily retention on the same timer, independent of ENABLE_CRON (rows older than API_METRICS_RETENTION_DAYS, default 40, in small batches). Drops on error; table: 2026-10-api-metrics.sql.
+    require('./middleware/apiMetrics').start();
 
     // Purge expired question cache rows every hour
     schedule('0 * * * *', async () => {
@@ -350,7 +355,9 @@ const startServer = async () => {
     // Platforms send SIGTERM on redeploy — finish in-flight requests first
     const shutdown = (signal) => {
       console.log(`\n${signal} received — shutting down`);
-      server.close(() => sequelize.close().finally(() => process.exit(0)));
+      // best effort: write the last <60 s of metrics before the pool closes (capped at 3 s; the 10 s kill timer below still fires)
+      const flushed = Promise.race([require('./middleware/apiMetrics').flush(), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+      server.close(() => flushed.finally(() => sequelize.close()).finally(() => process.exit(0)));
       setTimeout(() => process.exit(1), 10000).unref();
     };
     ['SIGTERM', 'SIGINT'].forEach(sig => process.on(sig, () => shutdown(sig)));

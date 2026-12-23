@@ -74,6 +74,7 @@ const AdminBroadcast = lazy(() => import('./pages/admin/Broadcast'));
 const AdminAnalytics = lazy(() => import('./pages/admin/Analytics'));
 const AdminSystem    = lazy(() => import('./pages/admin/System'));
 const AdminAudit     = lazy(() => import('./pages/admin/Audit'));
+const AdminApiLogs   = lazy(() => import('./pages/admin/ApiLogs'));
 
 const Login          = lazy(() => import('./pages/Auth').then(m => ({ default: m.Login })));
 const Register       = lazy(() => import('./pages/Auth').then(m => ({ default: m.Register })));
@@ -227,6 +228,7 @@ export default function AppRoutes() {
             <Route path="analytics" element={<AdminAnalytics />} />
             <Route path="system" element={<AdminSystem />} />
             <Route path="audit" element={<AdminAudit />} />
+            <Route path="api-logs" element={<AdminApiLogs />} />
             <Route path="question-bank" element={<Navigate to="/admin/bank" replace />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>

@@ -469,6 +469,26 @@ const AdminAuditLog = sequelize.define('AdminAuditLog', {
   hooks: (() => { const no = () => { throw new Error('admin_audit_log is append-only'); }; return { beforeUpdate: no, beforeSave: (r) => { if (!r.isNewRecord) no(); }, beforeDestroy: no, beforeBulkUpdate: no, beforeBulkDestroy: no, beforeUpsert: no, beforeBulkCreate: (_rows, o) => { if (o && o.updateOnDuplicate) no(); } }; })(),
 });
 
+// ── API METRICS ───────────────────────────────────────────────────────────────
+// Hourly per-route counters (docs/migrations/2026-10-api-metrics.sql). Written ONLY by middleware/apiMetrics.js with a raw additive
+// upsert and read by utils/apiStats.js; the model exists so the SQLite test harness (sync) creates the table. Route template only, no user data.
+const ApiMetricHourly = sequelize.define('ApiMetricHourly', {
+  id: { type: DataTypes.BIGINT.UNSIGNED, autoIncrement: true, primaryKey: true },
+  hour_start: { type: DataTypes.DATE, allowNull: false },
+  method: { type: DataTypes.STRING(10), allowNull: false },
+  route: { type: DataTypes.STRING(191), allowNull: false },
+  status: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: false },
+  count: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  total_ms: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false, defaultValue: 0 },
+  max_ms: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  b_lt100: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  b_lt300: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  b_lt1000: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  b_lt3000: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  b_lt10000: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+  b_ge10000: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
+}, { tableName: 'api_metrics_hourly', timestamps: false, indexes: [{ name: 'uq_apim_bucket', unique: true, fields: ['hour_start', 'method', 'route', 'status'] }, { name: 'ix_apim_hour', fields: ['hour_start'] }] });
+
 module.exports = {
   sequelize, User, ExamCategory, ScheduledExam, GeneratedExam,
   ExamAttempt, Contest, ContestEnrollment, Subscription, Transaction,
@@ -478,4 +498,4 @@ module.exports = {
   DeviceToken,
   Mentor, MentorRequest,
   QuestionBank, QuestionFlag,
-  AdminAuditLog };
+  AdminAuditLog, ApiMetricHourly };
