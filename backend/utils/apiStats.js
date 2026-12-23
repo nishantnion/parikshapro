@@ -28,6 +28,18 @@ const shape = (r) => {
 // mysql2 returns Date for DATETIME/DATE, sqlite returns text; both are UTC.
 const iso = (v) => (v instanceof Date ? v.toISOString() : new Date(String(v).includes('T') ? String(v) : String(v).replace(' ', 'T') + (String(v).length <= 10 ? 'T00:00:00' : '') + 'Z').toISOString());
 
+// One point per hour (1d) or per UTC day (7d / 30d) from `since` to now, zero where nothing was recorded: an outage shows as a gap, and bars are spaced by time.
+const fill = (rows, since, perHour, now = Date.now()) => {
+  const by = new Map(rows.map(r => [iso(r.t), r])), step = perHour ? 3600000 : 86400000;
+  let t = new Date(since.replace(' ', 'T') + 'Z').getTime(); if (!perHour) t = Math.floor(t / step) * step;
+  const out = [];
+  for (; t <= now && out.length < 800; t += step) {
+    const k = new Date(t).toISOString(), r = by.get(perHour ? k : k.slice(0, 10) + 'T00:00:00.000Z') || {}, h = Number(r.hits) || 0;
+    out.push({ t: k, requests: h, errors: Number(r.errs) || 0, avg_ms: h ? Math.round((Number(r.ms) || 0) / h) : 0 });
+  }
+  return out;
+};
+
 const stats = async (range) => {
   const hours = RANGES[range], since = hourOf(Date.now() - hours * 3600000), perHour = range === '1d';
   const q = (sql) => sequelize.query(sql, { replacements: [since], type: QueryTypes.SELECT });
@@ -40,7 +52,7 @@ const stats = async (range) => {
     range, hours, granularity: perHour ? 'hour' : 'day',
     totals: shape(tot[0] || {}),
     routes: routes.map(r => ({ method: r.method, route: r.route, ...shape(r) })),
-    series: series.map(r => { const h = Number(r.hits) || 0; return { t: iso(r.t), requests: h, errors: Number(r.errs) || 0, avg_ms: h ? Math.round((Number(r.ms) || 0) / h) : 0 }; }),
+    series: fill(series, since, perHour),
   };
 };
-module.exports = { stats, pct, shape, RANGES };
+module.exports = { stats, pct, shape, fill, RANGES };

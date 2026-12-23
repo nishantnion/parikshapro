@@ -169,12 +169,12 @@ Honesty: `fallback_paise` is our **estimate** reserved before the call (`utils/a
 - Express middleware mounted before the routers: on `res.on('finish')` record `method`, **route pattern** (`req.baseUrl + req.route.path`, e.g. `/api/exams/:id/start`, never the real URL, never query string, never user id, IP, body or headers), status code, duration ms. Unmatched requests (scanners, 404s) go into one bucket `unmatched`, so route cardinality stays bounded; cap the in-memory map at ~500 keys.
 - Aggregate **in memory** per hour bucket: `count`, `total_ms`, `max_ms`, and 6 latency buckets (<100, <300, <1000, <3000, <10000, ≥10000 ms). p50/p95 are **estimates from these buckets**, labelled as such.
 - Flush every 60 s (and on SIGTERM) with an upsert that **adds** to the row, so multiple instances and restarts do not double count. Lose at most ~60 s on a crash; say so in the UI.
-- Table `api_metrics_hourly`: unique `(hour_start, method, route, status)`; a daily cron deletes rows older than 30 days (`API_METRICS_RETENTION_DAYS`, new env var, add to `.env.example` and DEPLOYMENT.md). Expected size: routes (~150) × statuses (~4) × 24 h × 30 d is the ceiling, in practice far less.
+- Table `api_metrics_hourly`: unique `(hour_start, method, route, status)`; a daily purge (on the collector's own timer, independent of `ENABLE_CRON`) deletes rows older than 40 days (`API_METRICS_RETENTION_DAYS`, default 40 so the 30-day view is complete; new env var, add to `.env.example` and DEPLOYMENT.md). Expected size: routes (~150) × statuses (~4) × 24 h × 30 d is the ceiling, in practice far less.
 - Exclude `/api/health*` and the metrics endpoints themselves from recording.
 
 | Method | Path | Authz | Notes |
 |---|---|---|---|
-| GET | `/admin/system/api-metrics?hours=24&sort=hits\|slow\|errors&route=` | admin | `hours` 1-168 (clamped), `sort` allow-list, `route` substring escaped for LIKE, ≤ 200 rows. Returns per route: hits, error count (5xx), client-error count (4xx), error rate, avg ms, estimated p95, max ms. |
+| GET | `/admin/api-stats?range=1d\|7d\|30d` (as built; replaces `/admin/system/api-metrics`; filtering and sorting are client-side) | admin | `range` allow-list, ≤ 500 routes + zero-filled series (hourly for 1d, UTC days otherwise). Returns per route: hits, error count (5xx), client-error count (4xx), error rate, avg ms, estimated p95, max ms. |
 | GET | `/admin/system/api-metrics/series?route=&hours=24` | admin | hourly points for one route: hits, 5xx, avg ms (≤ 168 points). |
 
 Screen: tabs **Busiest / Slowest / Failing**, time range 1h/24h/7d, route search, a sparkline per route, row click opens the hourly chart. Honesty: "Counts from the moment collection was deployed; the last minute may be missing; p95 is estimated." No individual requests, no error messages, no user data are shown or stored.

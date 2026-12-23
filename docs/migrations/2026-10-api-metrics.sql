@@ -23,7 +23,7 @@
 --     max_ms = GREATEST(max_ms, VALUES(max_ms)), b_lt100 = b_lt100 + VALUES(b_lt100), ... (same for the other five)
 --
 -- Retention: the collector PR adds a daily cron that deletes rows with hour_start older than
--- API_METRICS_RETENTION_DAYS (default 30). That env var is used by the later collector PR and is
+-- API_METRICS_RETENTION_DAYS (default 30 in the spec; the collector defaults to 40). That env var is used by the later collector PR and is
 -- NOT added to .env.example / DEPLOYMENT.md by this docs-only change.
 --
 -- Conventions copied from 2026-10-olympiad.sql / 2026-10-quota.sql:

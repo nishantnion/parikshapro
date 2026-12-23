@@ -272,6 +272,7 @@ const startServer = async () => {
     await checkTable('GeneratedExam', ['source']);
     await checkTable('User', ['google_sub'], '         Apply docs/migrations/2026-10-google-login.sql (not DB_SYNC=alter) BEFORE this code runs. Until then EVERY authenticated route and login return 500.');
     // Admin audit log: user PATCH (role / plan / credits / verified) FAILS CLOSED without it, so those admin actions return 500.
+    await checkTable('ApiMetricHourly', ['hour_start', 'route', 'status', 'count', 'total_ms', 'max_ms', 'b_lt100', 'b_ge10000'], '         Apply docs/migrations/2026-10-api-metrics.sql (not DB_SYNC=alter). Until then API metrics flushes are dropped and Admin > API Logs shows an error; nothing else is affected.');
     await checkTable('AdminAuditLog', ['id', 'actor_id', 'actor_role', 'action', 'target_type', 'target_id', 'changes', 'reason', 'created_at'], '         Apply docs/migrations/2026-10-admin-audit.sql (not DB_SYNC=alter). Until then admin role / plan / credit changes return 500.');
 
     // ── CRON JOBS ─────────────────────────────────────────────────────────────
@@ -311,9 +312,8 @@ const startServer = async () => {
       try { await require('./utils/notifyJobs').runPlanExpiry(); } catch (e) { console.error('[cron] plan expiry:', e.message); }
     }, { timezone: 'Asia/Kolkata' });
 
-    // API metrics: flush timer + daily retention (rows older than API_METRICS_RETENTION_DAYS, default 40, in small batches). Drops on error; table: 2026-10-api-metrics.sql.
+    // API metrics: flush timer + daily retention on the same timer, independent of ENABLE_CRON (rows older than API_METRICS_RETENTION_DAYS, default 40, in small batches). Drops on error; table: 2026-10-api-metrics.sql.
     require('./middleware/apiMetrics').start();
-    schedule('30 3 * * *', async () => { try { const n = await require('./middleware/apiMetrics').purge(); if (n) console.log(`[api-metrics] purged ${n} old rows`); } catch (e) {} }, { timezone: 'Asia/Kolkata' });
 
     // Purge expired question cache rows every hour
     schedule('0 * * * *', async () => {

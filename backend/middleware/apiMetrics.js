@@ -9,17 +9,19 @@ const ENABLED = () => process.env.API_METRICS_ENABLED !== 'false';
 const MAX_KEYS = 2000;           // distinct (hour, method, route, status) kept in memory; new keys past this are dropped, never grown
 const EDGES = [100, 300, 1000, 3000, 10000];   // b_lt100, b_lt300, b_lt1000, b_lt3000, b_lt10000, b_ge10000
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
-const SKIP = /^\/api\/(health|admin\/api-stats)(\/|$)/;
+const SKIP = /^\/api\/(health|admin\/api-stats)(\/|\?|$)/i;
 const ID_SEG = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{3,}|[0-9a-f]{16,})$/i;
 
 let buf = new Map();
-let dropped = 0, lastWarn = 0;
+let dropped = 0, lastWarn = 0, lastDropWarn = 0, lastPurge = 0;
 
 // "/api/exams" + "/:id/start" -> "/api/exams/:id/start". Only a matched route has a template; everything else is ONE label so a scanner cannot grow the table.
-const routeOf = (req) => {
+// 429 from the rate limiter has no matched route: its own label so a flood is visible as such, not buried in 'unmatched'.
+const routeOf = (req, status) => {
   const p = req.route && req.route.path;
-  if (typeof p !== 'string') return 'unmatched';
-  const base = typeof req.baseUrl === 'string' ? req.baseUrl : '';
+  if (typeof p !== 'string') return status === 429 ? 'rate-limited' : 'unmatched';
+  // lower-cased: Express matches mount paths case-insensitively, so /API/Exams must not become a second key
+  const base = typeof req.baseUrl === 'string' ? req.baseUrl.toLowerCase() : '';
   // a mount path with a real id in it (app.use('/x/42', r)) would leak it: any id-looking segment becomes :id
   const full = (base + (p === '/' ? '' : p)).split('/').map(s => (ID_SEG.test(s) ? ':id' : s)).join('/') || '/';
   return full.slice(0, 191);
@@ -44,14 +46,19 @@ const record = (method, route, status, ms, now = Date.now()) => {
 };
 
 const middleware = (req, res, next) => {
-  if (!ENABLED()) return next();
+  if (!ENABLED() || req.method === 'OPTIONS') return next();   // CORS preflights would only inflate the counts
   const t0 = process.hrtime.bigint();
-  res.once('finish', () => {
+  let done = false;
+  // 'close' fires after 'finish' on a normal response and alone when the client hangs up first: count that one too, as 499.
+  const end = () => {
+    if (done) return; done = true;
     try {
       if (SKIP.test(req.originalUrl || req.url || '')) return;
-      record(req.method, routeOf(req), res.statusCode, Number(process.hrtime.bigint() - t0) / 1e6);
+      const status = res.writableFinished ? res.statusCode : 499;
+      record(req.method, routeOf(req, status), status, Number(process.hrtime.bigint() - t0) / 1e6);
     } catch { /* ignore */ }
-  });
+  };
+  res.once('finish', end); res.once('close', end);
   next();
 };
 
@@ -75,11 +82,12 @@ const flush = () => {
     try {
       for (let i = 0; i < rows.length; i += 100) {
         const part = rows.slice(i, i + 100);
-        await sequelize.query(upsertSql(part.length), { replacements: part.flatMap(r => [r.hour, r.method, r.route, r.status, r.count, r.total_ms, r.max_ms, ...r.b]), type: QueryTypes.INSERT });
+        await sequelize.query(upsertSql(part.length), { replacements: part.flatMap(r => [r.hour, r.method, r.route, r.status, r.count, r.total_ms, r.max_ms, ...r.b]), type: QueryTypes.INSERT, retry: { max: 0 } });   // no driver retry: a retried additive upsert could count twice
       }
+      if (dropped && Date.now() - lastDropWarn > 600000) { lastDropWarn = Date.now(); console.warn(`[api-metrics] key cap ${MAX_KEYS} reached: ${dropped} new keys dropped`); dropped = 0; }
       return rows.length;
     } catch (err) {
-      if (Date.now() - lastWarn > 600000) { lastWarn = Date.now(); console.error(`[api-metrics] flush failed, ${rows.length} rows dropped: ${err && err.name}${err && err.parent && err.parent.code ? ' ' + err.parent.code : ''}`); }
+      if (Date.now() - lastWarn > 600000) { lastWarn = Date.now(); dropped = 0; console.error(`[api-metrics] flush failed, ${rows.length} rows dropped (${dropped} over the key cap since last report): ${err && err.name}${err && err.parent && err.parent.code ? ' ' + err.parent.code : ''}`); }
       return 0;
     } finally { flushing = null; }
   })();
@@ -87,7 +95,15 @@ const flush = () => {
 };
 
 let timer = null;
-const start = () => { if (!ENABLED() || timer) return; timer = setInterval(() => { flush().catch(() => {}); }, 60000); timer.unref(); };
+// Retention rides the same timer (once a day, first run ~1 min after boot) so a cron-less staging (ENABLE_CRON=false) cannot grow forever.
+const start = () => {
+  if (timer) return;
+  timer = setInterval(() => {
+    if (ENABLED()) flush().catch(() => {});
+    if (Date.now() - lastPurge > 86400000) { lastPurge = Date.now(); purge().catch(() => {}); }
+  }, 60000);
+  timer.unref();
+};
 
 // Daily retention: small batches so one run never holds a long lock on a free-tier DB.
 const purge = async (days = Number(process.env.API_METRICS_RETENTION_DAYS) || 40) => {
@@ -102,5 +118,5 @@ const purge = async (days = Number(process.env.API_METRICS_RETENTION_DAYS) || 40
   return total;
 };
 
-const _reset = () => { buf = new Map(); dropped = 0; lastWarn = 0; };
+const _reset = () => { buf = new Map(); dropped = 0; lastWarn = 0; lastDropWarn = 0; };
 module.exports = { middleware, record, routeOf, flush, start, purge, hourOf, bucketOf, EDGES, MAX_KEYS, _reset, _size: () => buf.size, _dropped: () => dropped };
