@@ -56,7 +56,7 @@ test('bad, missing, array and oversized credential: 400, and nothing is verified
     assert.strictEqual(r.status, 400, JSON.stringify(credential)?.slice(0, 30));
     assert.ok(!JSON.stringify(r.json).includes('xxxxxxxx'), 'the rejected value is never echoed back');
   }
-  assert.strictEqual((await google(idToken(), { referral_code: ['A', 'B'] })).status, 400, 'referral_code must be a string');
+  assert.strictEqual((await google(idToken(), { referral_code: ['A', 'B'] })).status, 200, 'an unusable referral_code is ignored, it never blocks sign-in');
 });
 
 test('GOOGLE_CLIENT_ID unset: 503 and nothing else happens', async () => {
@@ -159,7 +159,7 @@ test('referral: valid code gives 7 tests and pays the referrer exactly once, eve
   assert.strictEqual((await M.User.findByPk(ref.id)).tests_remaining, 3, 'a second sign-in pays nothing');
   assert.strictEqual(await M.Referral.count({ where: { referee_id: u.id } }), 1);
   // and the OTP path cannot pay it again: the account is already verified
-  assert.strictEqual((await post('/verify-email', { email: 'refd@example.test', otp: '123456' })).status, 200);
+  assert.strictEqual((await post('/verify-email', { email: 'refd@example.test', otp: '123456' })).status, 400); // already verified: a stranger gets the wrong-code answer
   assert.strictEqual((await M.User.findByPk(ref.id)).tests_remaining, 3);
 });
 

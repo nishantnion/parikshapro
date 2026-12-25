@@ -3,8 +3,7 @@
 // mounting it on a path prefix would either miss the expensive routes or
 // throttle the cheap ones sitting next to them.
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
-const jwt = require('jsonwebtoken');
-const { tokenOf } = require('../utils/bearer');
+const { tokenOf, verifyAccess } = require('../utils/bearer');
 
 // Key by user when the request carries a valid token, by IP otherwise. Without
 // this, everyone behind one NAT (a hostel, a college, a mobile carrier's CGNAT)
@@ -14,7 +13,7 @@ const limiterKey = (req) => {
   const token = tokenOf(req);   // same parse as the auth middleware, whatever the scheme word
   if (token) {
     try {
-      return 'u:' + jwt.verify(token, process.env.JWT_SECRET).id;
+      return 'u:' + verifyAccess(token).id;
     } catch { /* fall through to IP */ }
   }
   // ipKeyGenerator normalises IPv6 to its /56 prefix — keying on the raw
@@ -88,6 +87,8 @@ const bankAdminLimiter = mk(Number(process.env.BANK_ADMIN_RATE_LIMIT_MAX) || 120
 const adminWriteLimiter = mk(10, 'Too many admin changes, slow down'); // user role/plan/credit edits, broadcast
 // POST /admin/test-mail sends a real email on every call. Hourly and per admin, so a stolen admin session cannot turn it into a mail cannon (the mail only ever goes to that admin's own address, this bounds the volume).
 const testMailLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, keyGenerator: limiterKey, message: { error: 'Too many test mails, try again in an hour', reason: 'rate_limited' } });
+// Money routes. Each create-order call is a Razorpay API call plus a pending transaction row, each verify an HMAC and a row lock: a human does a few a minute.
+const paymentLimiter = mk(Number(process.env.PAYMENT_RATE_LIMIT_MAX) || 20, 'Too many payment requests, please wait a moment');
 const mistakesLimiter = mk(30, 'Too many requests');   // GET /user/mistakes reads up to 20 stored papers per call
 const forumWriteLimiter = mk(20, 'Too many forum changes, slow down');   // PUT/DELETE on your own forum posts and replies
 // Creating content is capped per user per hour, separately from the 20/min edit limiter above (edits are cheap, new posts are what spam is made of). The hourly window is fixed (not sliding) and the counters are in memory: they reset on a restart and are per instance.
@@ -114,4 +115,4 @@ const deleteAccountIpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 20, ke
 // `reason` is not `wrong_password`, so the client shows its own message and does not try to refresh the token.
 const changePasswordLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, skipSuccessfulRequests: true, keyGenerator: limiterKey, message: { error: 'Too many attempts. Please wait a few minutes and try again.', reason: 'change_password_rate_limited' } });
 
-module.exports = { changePasswordLimiter, limiter, authLimiter, aiLimiter, startLimiter, beginLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter, forumPostLimiter, forumReplyLimiter, FORUM_POSTS_PER_HOUR, FORUM_REPLIES_PER_HOUR, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };
+module.exports = { paymentLimiter, changePasswordLimiter, limiter, authLimiter, aiLimiter, startLimiter, beginLimiter, diagnosticLimiter, limiterKey, bankBuildLimiter, bankAdminLimiter, adminWriteLimiter, adminReadLimiter, testMailLimiter, mistakesLimiter, forumWriteLimiter, forumPostLimiter, forumReplyLimiter, FORUM_POSTS_PER_HOUR, FORUM_REPLIES_PER_HOUR, olympiadSpecLimiter, flagLimiter, deleteAccountUserLimiter, deleteAccountIpLimiter };

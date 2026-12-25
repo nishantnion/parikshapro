@@ -62,7 +62,7 @@ test('verify-email sends no mail at all (the welcome is the in-app notification 
   assert.strictEqual((await post('/verify-email', { email: a, otp: '0000000' })).status, 400);
   const otp = await otpOf(a);
   assert.strictEqual((await post('/verify-email', { email: a, otp })).status, 200);
-  const again = await post('/verify-email', { email: a, otp }); assert.strictEqual(again.json.message, 'Email already verified');
+  const again = await post('/verify-email', { email: a, otp }); assert.strictEqual(again.status, 400); assert.strictEqual(again.json.error, 'Invalid OTP'); // not an oracle on verified addresses
   assert.strictEqual(to(a).length, 1, 'only the OTP mail');
   assert.strictEqual((await bell(a)).length, 1, 'one welcome notification');
 });

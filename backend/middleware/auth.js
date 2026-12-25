@@ -1,8 +1,7 @@
 const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 const { User } = require('../models');
-const { tokenOf } = require('../utils/bearer');
+const { tokenOf, verifyAccess } = require('../utils/bearer');
 
 // A deleted account (routes/account.js) keeps its row, anonymised, because payment records still
 // point at it. The marker is the placeholder email it is given, on `.invalid`, a reserved TLD that
@@ -37,7 +36,7 @@ const load = (allowDeleted) => async (req, res, next) => {
   try {
     const token = tokenOf(req);
     if (!token) return res.status(401).json({ error: 'No token provided' });
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyAccess(token);
     const user = await User.findByPk(decoded.id, {
       attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] }
     });
@@ -73,7 +72,7 @@ const optionalAuth = async (req, res, next) => {
   try {
     const token = tokenOf(req);
     if (token) {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const decoded = verifyAccess(token);
       const user = await User.findByPk(decoded.id, { attributes: { exclude: ['password_hash', 'otp', 'refresh_token', 'reset_token'] } });
       req.user = isDeleted(user) ? null : user;
     }

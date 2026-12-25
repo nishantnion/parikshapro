@@ -40,8 +40,11 @@ userRouter.get('/profile', auth, async (req, res) => {
   } catch (err) { (console.error('[misc]', err), res.status(500).json({ error: 'Something went wrong' })); }
 });
 
-userRouter.put('/profile', auth, async (req, res) => {
+userRouter.put('/profile', auth, [
+  body('preferred_language').optional().isString().isIn(['en', 'hi']).withMessage('Language must be en or hi.'),
+], async (req, res) => {
   try {
+    const bad = validationResult(req); if (!bad.isEmpty()) return res.status(400).json({ errors: bad.array(), error: bad.array()[0].msg });
     const { name, preferred_language, target_exams, state, rank_hidden } = req.body;
     const patch = {};
     // Same three fields as before, but only the ones that were actually sent.
@@ -53,7 +56,11 @@ userRouter.put('/profile', auth, async (req, res) => {
       patch.name = clean;
     }
     if (preferred_language !== undefined) patch.preferred_language = preferred_language;
-    if (target_exams !== undefined) patch.target_exams = target_exams;
+    // Checked only when it CHANGES: an older account that already holds more than 20 can still save its name or language (the app trims the list when it sends it).
+    if (target_exams !== undefined && JSON.stringify(target_exams) !== JSON.stringify(req.user.target_exams)) {
+      if (!Array.isArray(target_exams) || target_exams.length < 1 || target_exams.length > 20 || !target_exams.every(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,30}$/.test(x))) return res.status(400).json({ error: 'Choose 1 to 20 exams.', errors: [{ path: 'target_exams', msg: 'Choose 1 to 20 exams.' }] });
+      patch.target_exams = target_exams;
+    }
     // Rankings. `state` must be on the allow-list (utils/regions.js) or null/'' to clear it.
     if (state !== undefined) {
       if (state === null || state === '') patch.state = null;
@@ -633,10 +640,17 @@ studyRouter.get('/notes/:id', auth, async (req, res) => {
 // No provider key, or the provider failed (quota, outage, bad output): a 503 the UI can word, not a bare 500.
 const AI_UNAVAILABLE = { error: 'AI is busy or unavailable right now. Please try again in a little while.', reason: 'ai_unavailable' };
 
-studyRouter.post('/ai-note', auth, async (req, res) => {
+// The topic goes into an LLM prompt AND a cache key: one line of plain text, 2-200 characters (newlines, quotes, backticks and control characters are
+// what a prompt-injection payload is built from, so they are turned into spaces), and the exam / language are checked, not trusted.
+const noteRules = [
+  body('topic').isString().withMessage('Topic required').bail().customSanitizer(v => v.replace(/[\u0000-\u001f\u007f"`\\]+/g, ' ').replace(/\s+/g, ' ').trim()).isLength({ min: 2, max: 200 }).withMessage('Topic must be 2 to 200 characters'),
+  body('exam_category_id').optional({ values: 'null' }).isString().matches(/^[A-Za-z0-9_-]{1,30}$/).withMessage('Invalid exam'),
+  body('language').optional({ values: 'null' }).isString().isIn(['en', 'hi']).withMessage('Invalid language'),
+];
+studyRouter.post('/ai-note', auth, noteRules, async (req, res) => {
   try {
+    const bad = validationResult(req); if (!bad.isEmpty()) return res.status(400).json({ error: bad.array()[0].msg });
     const { topic, exam_category_id, language } = req.body;
-    if (!topic) return res.status(400).json({ error: 'Topic required' });
 
     let content;
     try { content = await generateStudyNote({ topic, examName: catalogueName(exam_category_id) || 'competitive exams', language: language || 'en' }); }

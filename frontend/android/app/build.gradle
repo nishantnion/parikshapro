@@ -21,7 +21,7 @@ android {
         applicationId "in.parikshapro.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode Integer.parseInt(System.getenv('RANKDESK_VERSION_CODE') ?: '1') // CI passes the run number so every Play upload is higher
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -45,6 +45,10 @@ android {
             if (rdSigning) signingConfig signingConfigs.rankdesk
         }
         release {
+            debuggable false
+            // Same repository key as the debug APK (Google sign-in matches the app by package + key SHA-1). With Play App Signing this is the UPLOAD key.
+            if (rdSigning) signingConfig signingConfigs.rankdesk
+            // R8 is off on purpose until a release build has been run on a device: Capacitor plugins (push, social login) are loaded by reflection.
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
