@@ -13,6 +13,7 @@ const assert = require('node:assert');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const sha = (v) => require('node:crypto').createHash('sha256').update(v).digest('hex'); // reset tokens are stored hashed
 const mailed = []; let mailFails = false;
 require('../utils/email').sendMail = async (m) => { if (mailFails) throw new Error('smtp down'); mailed.push(m); return { sent: true }; };
 const M = require('../models');
@@ -164,7 +165,7 @@ test('other users are unaffected', async () => {
 });
 
 test('one email and one notification per change, no password in either, and a pending reset link dies', async () => {
-  const a = await mkUser(); await a.u.update({ reset_token: 'pending-reset-token', reset_token_expires: new Date(Date.now() + 3600000) });
+  const a = await mkUser(); await a.u.update({ reset_token: sha('pending-reset-token'), reset_token_expires: new Date(Date.now() + 3600000) });
   const r = await change(a.access, { current_password: OLD, new_password: 'brand-new-pw' });
   assert.strictEqual(r.status, 200);
   const mine = mailed.filter(m => m.to === a.email);
@@ -230,7 +231,7 @@ test('an old token forced back into the stored column after the change is still 
 
 test('/reset-password kills tokens from the old password the same way', async () => {
   const a = await mkUser();
-  await M.User.update({ reset_token: 'pv-reset-token', reset_token_expires: new Date(Date.now() + 3600000) }, { where: { id: a.u.id } });
+  await M.User.update({ reset_token: sha('pv-reset-token'), reset_token_expires: new Date(Date.now() + 3600000) }, { where: { id: a.u.id } });
   assert.strictEqual((await call('POST', '/reset-password', { token: 'pv-reset-token', password: 'reset-new-pw' })).status, 200);
   await M.User.update({ refresh_token: a.refresh }, { where: { id: a.u.id } });
   assert.strictEqual((await refreshWith(a.refresh)).status, 401);

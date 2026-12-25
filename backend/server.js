@@ -12,7 +12,21 @@ const PORT = process.env.PORT || 5000;
 
 // Render/Koyeb terminate TLS at their proxy. Without this, express-rate-limit
 // sees the proxy IP for every request and its X-Forwarded-For check throws.
-app.set('trust proxy', 1);
+// TRUST_PROXY = how many proxy hops sit in front (Northflank's ingress = 1). If a CDN such as Cloudflare is put in front of it, set 2: with the
+// wrong number every client shares the proxy's IP (one budget for everybody) or, worse, the client can spoof X-Forwarded-For to dodge the limiters.
+app.set('trust proxy', Number.isInteger(Number(process.env.TRUST_PROXY)) && process.env.TRUST_PROXY !== '' ? Number(process.env.TRUST_PROXY) : 1);
+app.disable('x-powered-by'); // helmet does too; stated here so it survives a helmet change
+// ?a[b]=c would otherwise arrive as an OBJECT in req.query.a; the simple parser only ever yields strings (or arrays of strings).
+app.set('query parser', 'simple');
+
+// A production server with no (or a placeholder) JWT secret would sign and accept tokens it cannot protect: refuse to boot. Short secrets and
+// the same value for both are only warned about, since refusing would take a live site down on a deploy.
+if (process.env.NODE_ENV === 'production') {
+  const bad = (v) => !v || /^(generate_|your_|changeme|secret$)/i.test(v);
+  if (bad(process.env.JWT_SECRET) || bad(process.env.JWT_REFRESH_SECRET)) { console.error('FATAL: JWT_SECRET and JWT_REFRESH_SECRET must be set to real random values.'); process.exit(1); }
+  if (process.env.JWT_SECRET.length < 32 || process.env.JWT_REFRESH_SECRET.length < 32) console.warn('[security] a JWT secret is shorter than 32 characters; use 64 random hex characters');
+  if (process.env.JWT_SECRET === process.env.JWT_REFRESH_SECRET) console.warn('[security] JWT_SECRET and JWT_REFRESH_SECRET are the same value; make them different');
+}
 
 // FRONTEND_URL is the canonical app URL — password-reset links and email
 // templates build on it, so it must stay a single value. Additional allowed
@@ -80,6 +94,8 @@ app.use(helmet({
         directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"] },
       },
 }));
+// Browser features a quiz app never uses are switched off, so injected script could not use them either (camera, mic, location, USB...).
+app.use((req, res, next) => { res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self), usb=(), bluetooth=(), serial=(), accelerometer=(), gyroscope=(), magnetometer=()'); next(); });
 app.use(compression());
 app.use(require('./middleware/apiMetrics').middleware);   // per-route hit/latency counters, in memory; never throws (docs/admin-portal.md 4.5)
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
@@ -103,8 +119,11 @@ app.use(cors({
 
 // Raw body for Razorpay webhook
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+// 1mb: the biggest real body is an exam's answer map or an admin bank edit, a few KB. 10mb let one request pin the event loop parsing junk.
+app.use(express.json({ limit: '1mb' }));
+// Repeated keys (?a=1&a=2) arrive as an array; no route wants one, so keep the last value and every handler sees a string.
+app.use((req, res, next) => { for (const k of Object.keys(req.query)) if (Array.isArray(req.query[k])) req.query[k] = req.query[k][req.query[k].length - 1]; next(); });
+app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
 // Static uploads
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -203,6 +222,10 @@ if (process.env.SERVE_FRONTEND === 'true') {
 
 // ── ERROR HANDLER ─────────────────────────────────────────────────────────────
 app.use((err, req, res, next) => {
+  // Client mistakes from the body parsers: a short fixed answer, not the parser's message and not a stack trace in the log.
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Malformed JSON body' });
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request body too large' });
+  if (err.type === 'encoding.unsupported' || err.type === 'charset.unsupported') return res.status(415).json({ error: 'Unsupported content encoding' });
   console.error(err.stack);
   // Anything that reaches here is unhandled, so err.message is whatever the
   // driver or a library produced — a Sequelize failure names the host, the
