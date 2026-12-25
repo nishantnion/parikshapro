@@ -63,7 +63,7 @@ test('each public route page gets its own head and the shared app scripts', () =
     assert.equal(h.match(/<title>([^<]*)<\/title>/)[1].replaceAll('&amp;', '&'), PAGES[p].title, p);
     assert.ok(h.includes('<script type="module" src="/src/main.jsx"></script>'), p);
     assert.equal((h.match(/<h1>/g) || []).length, 1, p);
-    assert.ok(!h.includes('Tukka Meter'), `${p} must not carry the home text`);
+    assert.ok(!h.includes('Confidence Meter'), `${p} must not carry the home text`);
   }
 });
 
@@ -72,6 +72,6 @@ test('the landing hero names the brand once as RankDesk AI and index.html fallba
   const lead = landing.match(/<p className="ld-lead">([^<]+)<\/p>/)[1];
   assert.ok(index.includes(lead), 'noscript lead paragraph must equal the Landing hero paragraph');
   assert.equal((lead.match(/RankDesk AI/g) || []).length, 1);
-  for (const t of ['Tukka Meter', 'Meri galtiyan']) assert.ok(landing.includes(t) && index.includes(t), t);
+  for (const t of ['Confidence Meter', 'My mistakes']) assert.ok(landing.includes(t) && index.includes(t), t);
   assert.ok(index.includes('No promise of marks, ranks or selection.') && landing.includes('No promise of marks, ranks or selection.'));
 });

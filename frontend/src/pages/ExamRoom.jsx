@@ -56,7 +56,7 @@ export default function ExamRoom() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [answers, setAnswers] = useState(session?.answers || {});
   const [marked, setMarked] = useState(session?.marked || {});
-  // Tukka Meter: key -> 'p' | 'h' | 'g'. Optional, self-reported, never part of the score.
+  // Confidence Meter: key -> 'p' | 'h' | 'g'. Optional, self-reported, never part of the score.
   const [confidence, setConfidence] = useState(session?.confidence || {});
   const [currentSection, setCurrentSection] = useState(0);
   const [currentQ, setCurrentQ] = useState(0);
@@ -395,7 +395,7 @@ export default function ExamRoom() {
             );
           })}
 
-          {/* Tukka Meter. Only once an option is picked, optional, and kept out of the pinned bar so Next/Prev/Mark and the timer do not move. */}
+          {/* Confidence Meter. Only once an option is picked, optional, and kept out of the pinned bar so Next/Prev/Mark and the timer do not move. */}
           {answers[currentKey] && (
             <div className="exam-sure" role="group" aria-label="How sure are you about this answer? Optional.">
               <span className="exam-sure-q">How sure? <span className="exam-sure-opt">optional</span></span>
