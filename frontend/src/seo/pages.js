@@ -17,6 +17,7 @@ export const PAGES = {
   '/contact': legal('Contact Us', `How to reach ${B.legalName}, who runs ${B.brand}, for a question about a payment, your account or the app.`),
   '/privacy': legal('Privacy Policy', `What ${B.brand} collects, why, who it is shared with, and the choices you have, including deleting your account.`),
   '/terms': legal('Terms & Conditions', `The terms for using ${B.brand}: AI-written practice papers, accounts, payments, and what we do not promise.`),
+  '/download': legal(`Download ${B.brand} for Android`, `Download the ${B.brand} Android app (APK) directly, with install steps and a SHA-256 to check the file. A Google Play release is coming.`),
   '/refund': legal('Refund & Cancellation Policy', `When ${B.brand} gives money back for a paid pack, how to ask, and how long a refund takes.`),
 };
 export const PUBLIC_PATHS = Object.keys(PAGES);
