@@ -12,7 +12,7 @@ import FeatureList from '../legal/FeatureList';
 import { planFeatures, freeFeatures } from '../legal/planFeatures';
 import { Mail } from '../legal/parts';
 import { BUSINESS as B } from '../legal/business';
-import { PAYMENTS_LIVE } from '../config';
+import { PAYMENTS_LIVE, IS_NATIVE } from '../config';
 import { FREE_TESTS, PACK_TESTS_NOTE, FREE_EXPIRY_SENTENCE, FREE_TUTOR_PHRASE, VALIDITY_NOTE, REPLY_TIME, orderedPlans, firstTutorPlan, formatStamp } from '../legal/facts';
 import imgExam from '../assets/landing/exam-player.webp';
 import imgMarks from '../assets/landing/result-marks.webp';
@@ -460,6 +460,7 @@ export default function Landing() {
         <div className="ld-wrap">
           <div className="ld-brand"><Mark />{B.brand} <span className="ld-foot-co">by {B.legalName}</span></div>
           <LegalLinks />
+          {!IS_NATIVE && <p><Link to="/download">Android app</Link></p>}
           {B.supportEmail && <p>Contact: <Mail />.</p>}
           <p>Not affiliated with NTA, UPSC, SSC or any exam body. Questions are written by AI and can contain errors.</p>
         </div>

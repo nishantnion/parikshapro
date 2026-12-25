@@ -20,7 +20,7 @@ env:
 
 jobs:
   apk:
-    name: Build debug APK
+    name: Build APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +90,10 @@ jobs:
 
       - name: Copy web assets into the Android project
         working-directory: frontend
-        run: npx cap sync android
+        # public/downloads/rankdesk.apk is a website download, never part of the app: drop it from the web assets before they are packaged.
+        run: |
+          rm -rf dist/downloads
+          npx cap sync android
 
       - name: Assemble APK
         working-directory: frontend/android
@@ -100,7 +103,8 @@ jobs:
           RANKDESK_KEYSTORE_PASSWORD: ${{ steps.key.outputs.path != '' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+          # The shared APK is a signed RELEASE build (debuggable=false, same repository key). Only the try-out fallback (no key, never master) builds debug, because an unsigned release cannot be installed.
+          if [ -n "$RANKDESK_KEYSTORE" ]; then ./gradlew assembleRelease --no-daemon; else ./gradlew assembleDebug --no-daemon; fi
 
       # The Play Store takes an app bundle, not an APK, and never a debuggable one. This builds the release variant (debuggable=false) so a broken release
       # config shows up here, not on the day of the upload. Signed with the repository key when the secrets exist (that key is then the Play UPLOAD key).
@@ -117,6 +121,7 @@ jobs:
         run: |
           test -z "$VITE_ANDROID_BILLING" || { echo '::error::VITE_ANDROID_BILLING must be empty for the Play bundle'; exit 1; }
           npm run build
+          rm -rf dist/downloads
           npx cap sync android
 
       - name: Assemble release bundle (AAB)
@@ -136,9 +141,27 @@ jobs:
       - name: Name the APK with the commit
         run: |
           mkdir -p out
-          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk \
-             "out/rankdesk-${GITHUB_SHA::7}.apk"
+          if [ -n "${{ steps.key.outputs.path }}" ]; then SRC=frontend/android/app/build/outputs/apk/release/app-release.apk; else SRC=frontend/android/app/build/outputs/apk/debug/app-debug.apk; fi
+          cp "$SRC" "out/rankdesk-${GITHUB_SHA::7}.apk"
           ls -lh out/
+
+      # The shared APK must not be debuggable (anyone could attach a debugger or read app data over adb). Skipped only for the unsigned-key try-out build, which is debug by design.
+      - name: Check the shared APK is not debuggable
+        if: steps.key.outputs.path != ''
+        run: |
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)"
+          BADGING="$("$AAPT2" dump badging out/*.apk)"
+          if printf '%s\n' "$BADGING" | grep -q 'application-debuggable'; then echo "::error::The shared APK is debuggable"; exit 1; fi
+          echo "APK is not debuggable."
+
+      # public/downloads/rankdesk.apk must never be packaged inside the app (it would nest an APK in the APK and in the Play bundle).
+      - name: Check no APK is nested in the APK or the AAB
+        run: |
+          for f in out/*.apk frontend/android/app/build/outputs/bundle/release/app-release.aab; do
+            LIST="$(unzip -Z1 "$f")"   # its own statement: if unzip fails, the step fails
+            if printf '%s\n' "$LIST" | grep -qi '\.apk$'; then echo "::error::$f contains an .apk file"; printf '%s\n' "$LIST" | grep -i '\.apk$'; exit 1; fi
+          done
+          echo "No nested .apk."
 
       # The SHA-1 of the key that really signed this APK (public, not a secret). This is the one the Android OAuth client in Google Cloud must list.
       - name: Print the signing SHA-1 of the APK
@@ -160,10 +183,12 @@ jobs:
         with:
           name: rankdesk-apk
           path: out/*.apk
+          if-no-files-found: error
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
           name: rankdesk-aab
           path: frontend/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
           retention-days: 30

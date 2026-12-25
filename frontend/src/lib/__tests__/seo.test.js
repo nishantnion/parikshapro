@@ -18,7 +18,7 @@ test('siteUrl: default, trailing slash trimmed, junk falls back to the default',
 });
 
 test('every public page has a brand title and a description under 160 characters, and none promises a rank or marks', () => {
-  assert.deepEqual(PUBLIC_PATHS, ['/', '/pricing', '/about', '/contact', '/privacy', '/terms', '/refund']);
+  assert.deepEqual(PUBLIC_PATHS, ['/', '/pricing', '/about', '/contact', '/privacy', '/terms', '/download', '/refund']);
   for (const p of PUBLIC_PATHS) {
     assert.match(PAGES[p].title, /RankDesk/, p);
     assert.ok(PAGES[p].description.length <= 160 && PAGES[p].description.length >= 50, `${p} ${PAGES[p].description.length}`);

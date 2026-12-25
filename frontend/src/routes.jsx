@@ -62,6 +62,7 @@ const Refund  = lazy(() => import('./legal/Refund'));
 const Contact = lazy(() => import('./legal/Contact'));
 const About   = lazy(() => import('./legal/About'));
 const Pricing = lazy(() => import('./legal/Pricing'));
+const Download = lazy(() => import('./legal/Download'));
 // Admin panel (web only, own layout). Every page is its own lazy chunk, so students never download any of it.
 const AdminLayout    = lazy(() => import('./pages/admin/AdminLayout'));
 const AdminDashboard = lazy(() => import('./pages/admin/Dashboard'));
@@ -165,6 +166,7 @@ export default function AppRoutes() {
         <Route path="/contact" element={<Contact />} />
         <Route path="/about" element={<About />} />
         <Route path="/pricing" element={<Pricing />} />
+        {!IS_NATIVE && <Route path="/download" element={<Download />} />}   {/* not in the Play bundle: it tells people where to buy */}
 
         {/* No shell: the exam owns the whole viewport and must show no way out. */}
         <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />
