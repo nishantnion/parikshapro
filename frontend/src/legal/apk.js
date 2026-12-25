@@ -11,4 +11,5 @@ export const APK = {
 };
 export const MIN_ANDROID = { sdk: 23, name: 'Android 6.0' };   // minSdkVersion in android/variables.gradle
 export const UNAVAILABLE_TEXT = 'The Android app file is not published yet. Please check back soon, or use RankDesk in your phone browser.';
-export const apkReady = (a = APK) => !!a.available && !!a.version && /^[0-9a-f]{64}$/.test(a.sha256 || '') && a.sizeMb > 0 && !!a.builtOn;
+const isoDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && Number.isFinite(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+export const apkReady = (a = APK) => a.available === true && /^[0-9a-f]{7}$/.test(a.version || '') && /^[0-9a-f]{64}$/.test(a.sha256 || '') && typeof a.sizeMb === 'number' && a.sizeMb > 0 && isoDate(a.builtOn);

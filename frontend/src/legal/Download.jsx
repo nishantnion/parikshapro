@@ -31,10 +31,10 @@ const sections = [
     id: 'install', title: 'How to install',
     body: (
       <ol>
-        <li>If an older {B.brand} or ParikshaPro app is on your phone, uninstall it first. The older app was signed differently, so Android will not install this one over it.</li>
+        <li>Try installing over the old app. If Android says &quot;App not installed&quot; or reports a conflict, uninstall the old {B.brand} or ParikshaPro app first and install again; you will need to sign in again.</li>
         <li>Download the file with the button above.</li>
         <li>Open the downloaded file. When Android asks, allow &quot;Install unknown apps&quot; for your browser, then go back and tap Install.</li>
-        <li>Google Play Protect may say the app is unrecognised or has not been scanned. That is expected for any app installed from outside Google Play, because this one is not on Play yet. You can check the file as described below before you continue.</li>
+        <li>Google Play Protect may say the app is unrecognised or has not been scanned. That is expected for any app installed from outside Google Play, because this one is not on Play yet. If it says the app is harmful or blocks it, stop and write to us. You can check the file as described below before you continue.</li>
         <li>Open {B.brand} and sign in with your existing account.</li>
       </ol>
     ),
@@ -54,7 +54,7 @@ const sections = [
     id: 'notes', title: 'Good to know',
     body: (
       <ul>
-        <li>Google Play release is coming. The Play version will not show a Billing screen; buy plans on the website (<Link to="/pricing">Pricing</Link>).</li>
+        <li>This direct download can show a Billing screen once payments are live. Google Play release is coming. The Play version will not show a Billing screen; buy plans on the website (<Link to="/pricing">Pricing</Link>).</li>
         <li>{B.brand} is not affiliated with NTA, UPSC, SSC or any exam body.</li>
         <li>Questions are written by AI for practice and can contain errors.</li>
         {B.supportEmail && <li>Trouble installing? Write to <Mail />.</li>}

@@ -10,7 +10,7 @@
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/refund", "destination": "/refund.html" },
     { "source": "/download", "destination": "/download.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!downloads/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

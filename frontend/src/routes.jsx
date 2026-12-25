@@ -166,7 +166,7 @@ export default function AppRoutes() {
         <Route path="/contact" element={<Contact />} />
         <Route path="/about" element={<About />} />
         <Route path="/pricing" element={<Pricing />} />
-        <Route path="/download" element={<Download />} />
+        {!IS_NATIVE && <Route path="/download" element={<Download />} />}   {/* not in the Play bundle: it tells people where to buy */}
 
         {/* No shell: the exam owns the whole viewport and must show no way out. */}
         <Route path="/exam" element={<ProtectedRoute><ExamRoom /></ProtectedRoute>} />

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { APK, MIN_ANDROID, UNAVAILABLE_TEXT, apkReady } from '../../legal/apk.js';
 import { PAGES, PUBLIC_PATHS } from '../../seo/pages.js';
 import { sitemapXml } from '../../seo/render.js';
@@ -17,7 +18,7 @@ test('/download is a public, sitemapped page with a description', () => {
 });
 
 test('the route is registered and vercel serves its head-only html', () => {
-  assert.match(read('../../routes.jsx'), /path="\/download" element=\{<Download \/>\}/);
+  assert.match(read('../../routes.jsx'), /!IS_NATIVE && <Route path="\/download" element=\{<Download \/>\}/);
   const v = JSON.parse(read('../../../vercel.json'));
   assert.ok(v.rewrites.some(r => r.source === '/download' && r.destination === '/download.html'));
 });
@@ -35,6 +36,24 @@ test('apkReady needs every field and a 64-hex sha256', () => {
   assert.equal(apkReady({ ...ok, sha256: 'xyz' }), false);
   assert.equal(apkReady({ ...ok, version: null }), false);
   assert.equal(apkReady({ ...ok, available: false }), false);
+  assert.equal(apkReady({ ...ok, version: '27d51c6a' }), false);
+  assert.equal(apkReady({ ...ok, builtOn: '2026-13-40' }), false);
+  assert.equal(apkReady({ ...ok, builtOn: 'yesterday' }), false);
+  assert.equal(apkReady({ ...ok, sizeMb: '7.9' }), false);
+});
+
+test('when apk.js says available, the committed file exists and matches its sha256 and size', () => {
+  if (!APK.available) return;
+  const f = new URL('../../../public/downloads/rankdesk.apk', import.meta.url);
+  assert.ok(fs.existsSync(f), 'available:true but public/downloads/rankdesk.apk is missing');
+  const b = fs.readFileSync(f);
+  assert.equal(createHash('sha256').update(b).digest('hex'), APK.sha256);
+  assert.ok(Math.abs(b.length / 1048576 - APK.sizeMb) <= 0.05, `size ${b.length} vs ${APK.sizeMb} MB`);
+});
+
+test('the SPA fallback rewrite leaves /downloads/ alone so a missing file is a 404', () => {
+  const v = JSON.parse(read('../../../vercel.json'));
+  assert.ok(v.rewrites.some(r => r.destination === '/index.html' && r.source.includes('(?!downloads/)')));
 });
 
 test('minimum Android matches variables.gradle', () => {
