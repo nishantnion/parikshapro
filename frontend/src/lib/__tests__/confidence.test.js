@@ -30,7 +30,7 @@ test('a losing level says it cost marks; an even one says so; a tiny sample says
   const lose = confidenceReport([row({ conf: 'g' }), row({ conf: 'g' })], [q(), q()])[0];
   assert.match(confidenceLine(lose), /^Your Guess answers: 0 of 2 right\. This exam needs 20% to break even, so your guess answers cost you 2 marks on this paper\. Only 2 answers, so take it as a hint/);
   const even = confidenceReport([row({ conf: 'h', isCorrect: true, marks: 1 }), ...Array.from({ length: 4 }, () => row({ conf: 'h', marks: 1 }))], Array(5).fill(q(1, -0.25)))[0];
-  assert.equal(even.net, 0); assert.match(confidenceLine(even), /so 50-50 came out even on this paper\.$/);
+  assert.equal(even.net, 0); assert.match(confidenceLine(even), /so your 50-50 answers came out even on this paper\.$/);
   assert.equal(confidenceLine({ ...lose, net: -1, attempted: 1, right: 0 }).includes('cost you 1 mark on'), true, 'singular');
 });
 
