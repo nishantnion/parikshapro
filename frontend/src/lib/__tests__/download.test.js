@@ -22,10 +22,10 @@ test('the route is registered and vercel serves its head-only html', () => {
   assert.ok(v.rewrites.some(r => r.source === '/download' && r.destination === '/download.html'));
 });
 
-test('apk data file has the expected shape and ships unavailable', () => {
+test('apk data file has the expected shape and is complete and ready', () => {
   assert.deepEqual(Object.keys(APK).sort(), ['available', 'builtOn', 'sha256', 'sizeMb', 'url', 'version']);
   assert.equal(APK.url, '/downloads/rankdesk.apk');
-  if (!APK.available) assert.equal(apkReady(), false);
+  assert.equal(apkReady(), true);
   assert.match(UNAVAILABLE_TEXT, /not published yet/);
 });
 
