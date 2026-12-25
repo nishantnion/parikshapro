@@ -54,7 +54,8 @@ const sections = [
     id: 'notes', title: 'Good to know',
     body: (
       <ul>
-        <li>This direct download can show a Billing screen once payments are live. Google Play release is coming. The Play version will not show a Billing screen; buy plans on the website (<Link to="/pricing">Pricing</Link>).</li>
+        <li>This direct APK can show the Billing screen and take payments. A Google Play release is coming; the Play version will not show a Billing screen, so buy plans on the website (<Link to="/pricing">Pricing</Link>).</li>
+        <li>If you later install {B.brand} from Google Play, its signing certificate may differ from this one. Uninstall this direct-install version first.</li>
         <li>{B.brand} is not affiliated with NTA, UPSC, SSC or any exam body.</li>
         <li>Questions are written by AI for practice and can contain errors.</li>
         {B.supportEmail && <li>Trouble installing? Write to <Mail />.</li>}

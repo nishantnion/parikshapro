@@ -158,7 +158,8 @@ jobs:
       - name: Check no APK is nested in the APK or the AAB
         run: |
           for f in out/*.apk frontend/android/app/build/outputs/bundle/release/app-release.aab; do
-            if unzip -Z1 "$f" | grep -qi '\.apk$'; then echo "::error::$f contains an .apk file"; unzip -Z1 "$f" | grep -i '\.apk$'; exit 1; fi
+            LIST="$(unzip -Z1 "$f")"   # its own statement: if unzip fails, the step fails
+            if printf '%s\n' "$LIST" | grep -qi '\.apk$'; then echo "::error::$f contains an .apk file"; printf '%s\n' "$LIST" | grep -i '\.apk$'; exit 1; fi
           done
           echo "No nested .apk."
 
@@ -182,10 +183,12 @@ jobs:
         with:
           name: rankdesk-apk
           path: out/*.apk
+          if-no-files-found: error
           retention-days: 30
 
       - uses: actions/upload-artifact@v4
         with:
           name: rankdesk-aab
           path: frontend/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
           retention-days: 30
