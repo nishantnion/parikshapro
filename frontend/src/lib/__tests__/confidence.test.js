@@ -13,14 +13,14 @@ test('no tags, or rows that do not line up with the paper, give no report', () =
   assert.equal(confidenceReport([row({ conf: 'z' })], [q()]), null, 'an unknown value is not a tag');
 });
 
-test('+4/-1: 4 of 10 tukka right = 16 earned, 6 lost, +10 net, break-even 20%', () => {
+test('+4/-1: 4 of 10 guess right = 16 earned, 6 lost, +10 net, break-even 20%', () => {
   const rows = Array.from({ length: 10 }, (_, i) => row({ conf: 'g', isCorrect: i < 4 }));
   const [t] = confidenceReport(rows, rows.map(() => q()));
-  assert.deepEqual(t, { id: 'g', label: 'Tukka', attempted: 10, right: 4, earned: 16, lost: 6, net: 10, accuracy: 40, breakEven: 20, groups: [{ sections: [], m: 4, x: 1, attempted: 10, right: 4, breakEven: 20 }], allNoNeg: false });
-  assert.equal(confidenceLine(t), 'Your Tukka answers: 4 of 10 right. This exam needs 20% to break even, so tukka paid off by +10 marks on this paper.');
+  assert.deepEqual(t, { id: 'g', label: 'Guess', attempted: 10, right: 4, earned: 16, lost: 6, net: 10, accuracy: 40, breakEven: 20, groups: [{ sections: [], m: 4, x: 1, attempted: 10, right: 4, breakEven: 20 }], allNoNeg: false });
+  assert.equal(confidenceLine(t), 'Your Guess answers: 4 of 10 right. This exam needs 20% to break even, so your guess answers paid off by +10 marks on this paper.');
 });
 
-test('levels are separate and only levels with answers appear, in Pakka, 50-50, Tukka order', () => {
+test('levels are separate and only levels with answers appear, in Sure, 50-50, Guess order', () => {
   const rows = [row({ conf: 'g' }), row({ conf: 'p', isCorrect: true }), row({ conf: 'p', isCorrect: true }), row({ isCorrect: true })];
   const r = confidenceReport(rows, rows.map(() => q()));
   assert.deepEqual(r.map(l => [l.id, l.attempted, l.right, l.net]), [['p', 2, 2, 8], ['g', 1, 0, -1]]);
@@ -28,9 +28,9 @@ test('levels are separate and only levels with answers appear, in Pakka, 50-50, 
 
 test('a losing level says it cost marks; an even one says so; a tiny sample says it is a hint', () => {
   const lose = confidenceReport([row({ conf: 'g' }), row({ conf: 'g' })], [q(), q()])[0];
-  assert.match(confidenceLine(lose), /^Your Tukka answers: 0 of 2 right\. This exam needs 20% to break even, so tukka cost you 2 marks on this paper\. Only 2 answers, so take it as a hint/);
+  assert.match(confidenceLine(lose), /^Your Guess answers: 0 of 2 right\. This exam needs 20% to break even, so your guess answers cost you 2 marks on this paper\. Only 2 answers, so take it as a hint/);
   const even = confidenceReport([row({ conf: 'h', isCorrect: true, marks: 1 }), ...Array.from({ length: 4 }, () => row({ conf: 'h', marks: 1 }))], Array(5).fill(q(1, -0.25)))[0];
-  assert.equal(even.net, 0); assert.match(confidenceLine(even), /so 50-50 came out even on this paper\.$/);
+  assert.equal(even.net, 0); assert.match(confidenceLine(even), /so your 50-50 answers came out even on this paper\.$/);
   assert.equal(confidenceLine({ ...lose, net: -1, attempted: 1, right: 0 }).includes('cost you 1 mark on'), true, 'singular');
 });
 
@@ -53,7 +53,7 @@ test('SSC MTS: Session I is 3/0 and Session II is 3/-1. One level spanning both 
   const t = confidenceLine(l);
   assert.doesNotMatch(t, /This exam has no negative marking/);
   assert.match(t, /Session I: no negative marking, guessing cost nothing there \(1 of 2 right\); Session II: needs 25% to break even \(1 of 3 right\)/);
-  assert.match(t, /Overall your tukka paid off by \+4 marks on this paper/);
+  assert.match(t, /Overall your guess answers paid off by \+4 marks on this paper/);
 });
 
 test('only the penalty-free part of a mixed paper tagged: "these questions", not "this exam"', () => {
@@ -82,7 +82,7 @@ test('mixed marking with penalties everywhere (NDA: 2.5/-0.83 and 4/-1.33): one 
   const [l] = confidenceReport(rows, [q(2.5, -0.83), q(4, -1.33), q(4, -1.33)]);
   assert.equal(l.earned, 2.5); assert.equal(l.lost, 2.66); assert.equal(l.net, -0.16); assert.equal(l.breakEven, null);
   assert.deepEqual(l.groups.map(g => g.breakEven), [25, 25]);
-  assert.match(confidenceLine(l), /Mathematics: needs 25% to break even \(1 of 1 right\); General Ability Test: needs 25% to break even \(0 of 2 right\)\. Overall your tukka cost you 0\.16 marks/);
+  assert.match(confidenceLine(l), /Mathematics: needs 25% to break even \(1 of 1 right\); General Ability Test: needs 25% to break even \(0 of 2 right\)\. Overall your guess answers cost you 0\.16 marks/);
 });
 
 test('row marks win over the question, and a wrong tagged answer loses the question negative', () => {

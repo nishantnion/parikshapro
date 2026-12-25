@@ -50,7 +50,7 @@ const packExpiredBody = { error: PACK_EXPIRED_MSG, reason: 'pack_expired' };
 const EASY_ONLY_MSG = 'Free accounts can take Easy papers. Pick a pack to unlock Medium, Hard and Adaptive.';
 const needsPack = (user, difficulty) => !paidActive(user) && difficulty !== 'Easy';
 
-// Tukka Meter: how sure the student says they were, per answered question. p = Pakka (sure), h = 50-50, g = Tukka (guess). Optional, self-reported,
+// Confidence Meter: how sure the student says they were, per answered question. p = Sure, h = 50-50, g = Guess. Optional, self-reported,
 // and it never touches scoring. While in progress it lives in the answers column as `__conf`; submit copies it onto each scored row as `conf`.
 const CONF = new Set(['p', 'h', 'g']);
 // Only real question keys that have an answer (a tag on an unanswered question means nothing), only the three values, so the result is never bigger

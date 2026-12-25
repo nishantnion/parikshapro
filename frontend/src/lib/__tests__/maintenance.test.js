@@ -25,7 +25,7 @@ test('maintenanceHtml: title, description, share tags and the no-JavaScript text
   assert.ok(h.includes(`<meta name="description" content="${MAINTENANCE_DESCRIPTION}" />`));
   for (const t of ['og:title', 'twitter:title']) assert.ok(h.includes(`content="${MAINTENANCE_TITLE}"`) && h.includes(t), t);
   assert.ok(!h.includes('checkout.razorpay.com'));
-  assert.ok(!/Free accounts take Easy papers|Tukka Meter/.test(h), 'the home page text is gone from <noscript>');
+  assert.ok(!/Free accounts take Easy papers|Confidence Meter/.test(h), 'the home page text is gone from <noscript>');
   assert.match(h, /<noscript data-seo>[\s\S]*launching 1 January 2027[\s\S]*<\/noscript>/);
   assert.match(h, /<script type="module" src="\/src\/main\.jsx"><\/script>/, 'the app entry is still there (the native app runs the real app)');
   assert.doesNotMatch(MAINTENANCE_DESCRIPTION + MAINTENANCE_TITLE, /guarantee|rank \d|\d+ ?(students|users)/i);

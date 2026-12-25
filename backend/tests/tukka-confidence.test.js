@@ -1,4 +1,4 @@
-// Tukka Meter: the optional per-question "how sure" tag (p = Pakka, h = 50-50, g = Tukka) rides along with autosave, resume and submit,
+// Confidence Meter: the optional per-question "how sure" tag (p = Sure, h = 50-50, g = Guess) rides along with autosave, resume and submit,
 // is validated on the server, and never changes a score. Old clients send no field and must behave exactly as before.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
@@ -28,7 +28,7 @@ test('autosave stores the tags, and a left test (abandon) scores with them on th
 
 test('the server validates: only the three values, only real keys, only answered questions, nothing bigger than the answers', async () => {
   const { token, id } = await open();
-  const junk = { '0-0': 'p', '0-1': 'x', '0-2': 'PAKKA', '0-4': 'g', '99-99': 'p', '__proto__': 'p', 'a-b': 'h', '0-3': { p: 1 }, '0-5': 1 };
+  const junk = { '0-0': 'p', '0-1': 'x', '0-2': 'SURE', '0-4': 'g', '99-99': 'p', '__proto__': 'p', 'a-b': 'h', '0-3': { p: 1 }, '0-5': 1 };
   for (let i = 0; i < 3000; i++) junk[`7-${i}`] = 'g';
   const r = await progress(token, id, { answers: answersOf({ right: 1, wrong: 1 }), confidence: junk });   // answered: 0-0, 0-1
   assert.strictEqual(r.status, 200);

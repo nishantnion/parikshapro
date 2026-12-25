@@ -1,7 +1,7 @@
-// Tukka Meter. The student may tag an answered question as Pakka (p), 50-50 (h) or Tukka (g) in the exam player. The server stores it as `conf` on each
+// Confidence Meter. The student may tag an answered question as Sure (p), 50-50 (h) or Guess (g) in the exam player. The server stores it as `conf` on each
 // scored row. This turns the rows plus the paper's own marks/negative into one honest summary per level. Nothing here is a prediction: every figure is what
 // happened on THIS paper, from the paper's own marking.
-export const CONF_LEVELS = [{ id: 'p', label: 'Pakka', hint: 'sure' }, { id: 'h', label: '50-50', hint: 'half sure' }, { id: 'g', label: 'Tukka', hint: 'guess' }];
+export const CONF_LEVELS = [{ id: 'p', label: 'Sure', hint: 'sure' }, { id: 'h', label: '50-50', hint: 'half sure' }, { id: 'g', label: 'Guess', hint: 'guess' }];
 export const CONF_IDS = CONF_LEVELS.map(l => l.id);
 // Fewer answers than this at a level and the line says it is only a hint.
 export const CONF_MIN_SAMPLE = 5;
@@ -69,8 +69,8 @@ export const confidenceLine = (l) => {
     const why = l.allNoNeg ? 'This exam has no negative marking, so a guess costs nothing here.' : 'These questions had no negative marking, so guessing cost nothing there.';
     return `${head} ${why}${hint}`;
   }
-  if (l.groups.length === 1) return `${head} This exam needs ${l.breakEven}% to break even, so ${l.label.toLowerCase()} ${verdictOf(l)} on this paper.${hint}`;
+  if (l.groups.length === 1) return `${head} This exam needs ${l.breakEven}% to break even, so your ${l.label.toLowerCase()} answers ${verdictOf(l)} on this paper.${hint}`;
   // Mixed marking: one clause per group, then the one figure that is true whatever the marking, the net marks.
   const parts = l.groups.map(g => `${g.sections.length ? g.sections.join(' and ') : `+${g.m}/-${g.x}`}: ${g.breakEven === null ? 'no negative marking, guessing cost nothing there' : `needs ${g.breakEven}% to break even`} (${g.right} of ${g.attempted} right)`);
-  return `${head} The marking differs by section, so there is no single break-even. ${parts.join('; ')}. Overall your ${l.label.toLowerCase()} ${verdictOf(l)} on this paper.${hint}`;
+  return `${head} The marking differs by section, so there is no single break-even. ${parts.join('; ')}. Overall your ${l.label.toLowerCase()} answers ${verdictOf(l)} on this paper.${hint}`;
 };

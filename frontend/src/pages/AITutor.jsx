@@ -11,7 +11,7 @@ import { tutorAllowed, firstTutorPlan } from '../legal/facts';
 // ── AI TUTOR ──────────────────────────────────────────────────────────────────
 export default function AITutor() {
   const { user } = useAuth();
-  const [messages, setMessages] = useState([{ role: 'assistant', content: `Namaste! 🙏 I'm your AI Tutor. Ask me anything about ${user?.target_exams?.[0]?.toUpperCase() || 'your exam'} — concepts, problems, strategy, doubt-clearing!` }]);
+  const [messages, setMessages] = useState([{ role: 'assistant', content: `Hi! 🙏 I'm your AI Tutor. Ask me anything about ${user?.target_exams?.[0]?.toUpperCase() || 'your exam'} — concepts, problems, strategy, doubt-clearing!` }]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState('');   // why the last send failed; '' = fine. A failed message stays in the thread with a Retry.

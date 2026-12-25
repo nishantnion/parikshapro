@@ -9,13 +9,13 @@ import { PAYMENTS_LIVE } from '../config.js';
 //   exam-style papers   routes/exams.js generateExamPaper: the exam's sections and marking; ExamRoom.jsx: timer, question palette, negative marks per question
 //   analysis, solutions Results.jsx (correct answers by section, a worked solution per question), AIAnalysis.jsx via POST /exams/attempts/:id/analyze (no plan check)
 //   mistakes practice   pages/Mistakes.jsx + lib/mistakes.js (revision after 1, 3, 7 and 21 days; the dates are kept on this device)
-//   Tukka Meter, marks  lib/confidence.js (tags in ExamRoom, report in Results) and lib/marksBreakdown.js
+//   Confidence Meter, marks  lib/confidence.js (tags in ExamRoom, report in Results) and lib/marksBreakdown.js
 //   notes, roadmaps     POST /study/ai-note and data/roadmaps.js (a checklist the student keeps)
 const COMMON = [
   { id: 'pattern', text: 'Exam-style papers: timer, question palette and negative marking' },
   { id: 'analysis', text: 'Score by section, AI analysis and a solution for every question' },
-  { id: 'mistakes', text: 'Meri galtiyan: practise your mistakes, with 1-3-7-21 day revision' },
-  { id: 'tukka', text: 'Tukka Meter and a “Where did my marks go” breakdown' },
+  { id: 'mistakes', text: 'Practise your mistakes, with 1-3-7-21 day revision' },
+  { id: 'tukka', text: 'Confidence Meter and a “Where did my marks go” breakdown' },
   { id: 'notes', text: 'AI study notes and exam roadmaps' },
 ];
 

@@ -57,9 +57,9 @@ export default function Maintenance() {
               <p className="mt-q">If 3x + 5 = 20, what is the value of x?</p>
               <div className="mt-opt"><span className="mt-bub">A</span>3</div>
               <div className="mt-opt mt-pick"><span className="mt-bub">B</span>4</div>
-              <div className="mt-opt"><span className="mt-bub">C</span>5<span className="mt-tag">Pakka</span></div>
+              <div className="mt-opt"><span className="mt-bub">C</span>5<span className="mt-tag">Sure</span></div>
               <div className="mt-opt"><span className="mt-bub">D</span>6</div>
-              <div className="mt-conf">How sure? <span>Tukka</span><span>50-50</span><span className="on">Pakka</span></div>
+              <div className="mt-conf">How sure? <span>Guess</span><span>50-50</span><span className="on">Sure</span></div>
               <div className="mt-soon">1 Jan</div>
             </div>
           </aside>

@@ -563,7 +563,7 @@ body {
 .exam-act-next { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); padding: 0 var(--s5); }
 .exam-act-next:active:not(:disabled) { background: var(--blue-press); }
 
-/* Tukka Meter: "how sure?" under the options, shown only once one is picked. One compact row that sticks to the bottom of the scrolling area, so it is in view without scrolling even on a short laptop screen; the pinned bar and the timer never move. */
+/* Confidence Meter: "how sure?" under the options, shown only once one is picked. One compact row that sticks to the bottom of the scrolling area, so it is in view without scrolling even on a short laptop screen; the pinned bar and the timer never move. */
 .exam-sure { position: sticky; bottom: var(--s2); z-index: 2; display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); padding: var(--s2) var(--s3); border: 1px dashed var(--line-strong); border-radius: var(--rad); background: var(--page); }
 .exam-sure-q { flex: none; font-size: var(--f-sub); font-weight: var(--w-semi); color: var(--ink-2); }
 .exam-sure-opt { font-weight: 400; color: var(--ink-3); }

@@ -71,9 +71,9 @@ const STEPS = [
 ];
 
 const WHY = [
-  { Icon: Gauge, t: 'Tukka Meter', d: 'Tag an answer Pakka, 50-50 or Tukka as you take the test. Afterwards see how each kind did on that paper, in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking.' },
+  { Icon: Gauge, t: 'Confidence Meter', d: 'Tag an answer Sure, 50-50 or Guess as you take the test. Afterwards see how each kind did on that paper, in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking.' },
   { Icon: Scale, t: 'Where did my marks go?', d: 'Your score broken down into marks not attempted, marks wrong answers did not earn, and the negative-marking penalty. Worked out from the paper’s own marking.' },
-  { Icon: Repeat2, t: 'Meri galtiyan', d: 'Redo the questions you got wrong, untimed, without using a test. Questions you fix come back after 1, 3, 7 and 21 days.' },
+  { Icon: Repeat2, t: 'Practise your mistakes', d: 'Redo the questions you got wrong, untimed, without using a test. Questions you fix come back after 1, 3, 7 and 21 days.' },
   { Icon: ListChecks, t: 'Analysis and solutions', d: 'Right answers by section, strong and weak topics, an AI analysis, and a worked solution for every question.' },
 ];
 
@@ -83,8 +83,8 @@ const LIMITS = [
   'Not affiliated with NTA, UPSC, SSC or any exam body. No promise of marks, ranks or selection.',
   'Free accounts take Easy papers. Medium, Hard and Adaptive need a pack.',
   'The app is in English only for now. There are no video lectures.',
-  'Revision dates for Meri galtiyan are kept on your device. A new phone starts the list again.',
-  'Tukka Meter tags are what you chose during the test. They describe one paper, not a prediction.',
+  'Revision dates for your mistakes are kept on your device. A new phone starts the list again.',
+  'Confidence Meter tags are what you chose during the test. They describe one paper, not a prediction.',
 ];
 
 // The brand mark (the same blue rounded square with a white R as public/favicon.svg), inline so it costs no request and follows no theme.
@@ -193,7 +193,7 @@ function Compare() {
           <p>Practice and analysis in one app.</p>
           <ul className="ld-ticks">
             <li><Check size={16} aria-hidden="true" /> Exam-style papers with timer and negative marking</li>
-            <li><Check size={16} aria-hidden="true" /> Tukka Meter and a marks breakdown</li>
+            <li><Check size={16} aria-hidden="true" /> Confidence Meter and a marks breakdown</li>
             <li><Check size={16} aria-hidden="true" /> Mistakes practice with 1-3-7-21 day revision</li>
             <li><Check size={16} aria-hidden="true" /> {FREE_TESTS} free tests to try it</li>
             <li><Minus size={16} aria-hidden="true" /> No real past papers, no video lectures</li>
@@ -252,8 +252,8 @@ export default function Landing() {
     { q: 'Is it free?', a: <>Yes, to start. Sign up and get {FREE_TESTS} free mock tests at Easy level. {PAYMENTS_LIVE ? 'Paid packs are optional.' : 'Paid packs open soon.'}</> },
     { q: 'How do the free tests and levels work?', a: <>Sign up, verify your email, then start a test. You get {FREE_TESTS} tests and free tests are Easy level. A paid pack adds more tests and unlocks Medium, Hard and Adaptive papers while it is active. {FREE_EXPIRY_SENTENCE} {PACK_TESTS_NOTE}</> },
     { q: 'Are the questions real past papers?', a: <>No. The AI writes fresh questions in each exam’s pattern for practice. They can contain mistakes, so check important points with official sources. We are not affiliated with NTA, UPSC, SSC or any exam body.</> },
-    { q: 'What is the Tukka Meter?', a: <>While you take a test you can tag an answer Pakka (sure), 50-50 or Tukka (a guess). After the test you see, for that paper, how each kind of answer did in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking. It never changes your score and it is not a prediction.</> },
-    { q: 'How does Meri galtiyan revision work?', a: <>Questions you got wrong are collected for untimed practice that uses no test. A question you then get right is marked fixed and comes back after 1, 3, 7 and 21 days. A wrong answer starts it again from day 1. The revision dates are saved on your device only.</> },
+    { q: 'What is the Confidence Meter?', a: <>While you take a test you can tag an answer Sure, 50-50 or Guess. After the test you see, for that paper, how each kind of answer did in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking. It never changes your score and it is not a prediction.</> },
+    { q: 'How does mistakes revision work?', a: <>Questions you got wrong are collected for untimed practice that uses no test. A question you then get right is marked fixed and comes back after 1, 3, 7 and 21 days. A wrong answer starts it again from day 1. The revision dates are saved on your device only.</> },
     { q: 'What does the AI Tutor do?', a: <>You can ask it doubts any time. It is open to a free account {FREE_TUTOR_PHRASE}. {tutorPlan ? `It is included in ${tutorPlan.name} and above.` : 'It is included in some paid packs.'} Like all AI, it can be wrong.</> },
     { q: 'Is my data safe? Can I delete my account?', a: <>We keep only what the app needs, as set out in the <Link to="/privacy">Privacy Policy</Link>. You can delete your account any time from Profile, or ask us to.</> },
     { q: 'Does it work on my phone?', a: <>{APK_URL ? 'Yes. The Android app is the best way to practise on a phone, and the website also works in any phone browser.' : 'Yes. It works in any phone browser, nothing to install.'}</> },
@@ -323,7 +323,7 @@ export default function Landing() {
               <p className="ld-hint">{FREE_TESTS} free tests · Easy level · {APK_URL ? 'best on the Android app, also works in your phone browser' : 'works in your phone browser'}</p>
             </div>
             <figure className="ld-shot ld-hero-shot">
-              <img src={imgExam} width="390" height="844" alt="The exam screen on a phone: a question with four options, a timer, and Pakka, 50-50 and Tukka buttons under the answer." decoding="async" loading="lazy" />
+              <img src={imgExam} width="390" height="844" alt="The exam screen on a phone: a question with four options, a timer, and Sure, 50-50 and Guess buttons under the answer." decoding="async" loading="lazy" />
               <figcaption>{CAPTION}</figcaption>
             </figure>
           </div>
@@ -352,13 +352,13 @@ export default function Landing() {
             <Feat id="f3" img={imgSections} h="665" alt="Correct answers by section as bars, followed by strong areas and areas that need work." title="Section-wise, topic-wise">
               <p>See your correct answers in each section, and which topics went well or badly on that paper. The topics come from the questions you were asked, so a short paper shows a short list.</p>
             </Feat>
-            <Feat id="f4" flip img={imgTukka} h="844" alt="The Tukka Meter report with three cards for Pakka, 50-50 and Tukka answers, each showing attempted, right, earned, lost and net marks." title="Tukka Meter">
-              <p>Tag answers as Pakka, 50-50 or Tukka while you test. Afterwards see what each kind earned or lost on that paper, and the accuracy at which a guess breaks even for this exam. It never changes your score.</p>
+            <Feat id="f4" flip img={imgTukka} h="844" alt="The Confidence Meter report with three cards for Sure, 50-50 and Guess answers, each showing attempted, right, earned, lost and net marks." title="Confidence Meter">
+              <p>Tag answers as Sure, 50-50 or Guess while you test. Afterwards see what each kind earned or lost on that paper, and the accuracy at which a guess breaks even for this exam. It never changes your score.</p>
             </Feat>
             <Feat id="f5" img={imgReview} h="844" alt="The analysis screen listing an incorrect question with your answer, the correct answer and a short explanation." title="A solution for every question">
               <p>Review every question with your answer, the correct answer and the working. AI-written solutions can contain mistakes, so check anything that looks off.</p>
             </Feat>
-            <Feat id="f6" flip img={imgMistakes} h="530" alt="The Practise your mistakes screen with topic chips and a Start questions button." title="Meri galtiyan">
+            <Feat id="f6" flip img={imgMistakes} h="530" alt="The Practise your mistakes screen with topic chips and a Start questions button." title="Practise your mistakes">
               <p>Your wrong answers are collected for untimed practice that uses no test. Questions you fix come back after 1, 3, 7 and 21 days. The revision dates stay on your device.</p>
             </Feat>
             <h3 className="ld-also">Also included</h3>

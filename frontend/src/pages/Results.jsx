@@ -188,7 +188,7 @@ export default function Results({ attemptId }) {
     });
     const topics = Object.entries(stats).map(([name, t]) => ({ name, pct: Math.round((t.correct / t.total) * 100) }));
 
-    // Tukka Meter: null (section hidden) unless the student tagged at least one answer on this attempt.
+    // Confidence Meter: null (section hidden) unless the student tagged at least one answer on this attempt.
     const sure = confidenceReport(answers, sections.flatMap(s => s.questions || []));
     const untagged = sure ? answers.filter(a => a.answered && !a.conf).length : 0;
 
@@ -364,7 +364,7 @@ export default function Results({ attemptId }) {
           </section>
         )}
 
-        {/* Tukka Meter: only when the student tagged answers. Every figure is from this paper's own rows and marking; nothing is projected. */}
+        {/* Confidence Meter: only when the student tagged answers. Every figure is from this paper's own rows and marking; nothing is projected. */}
         {sure && (
           <section className="rs-block" aria-labelledby="rs-sure-title">
             <h2 className="rs-block-title" id="rs-sure-title">How sure were you? On this practice paper</h2>

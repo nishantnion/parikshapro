@@ -114,7 +114,7 @@
 .rs-wf-sub { font-size: var(--f-cap); color: var(--dark-ink-2); margin-top: var(--s2); }
 .rs-wf-bill { margin: var(--s3) 0 0; font-size: var(--f-sub); line-height: 1.5; color: var(--dark-ink); }
 
-/* Tukka Meter: one card per confidence level. The bar is the student's accuracy; the tick is the paper's break-even. */
+/* Confidence Meter: one card per confidence level. The bar is the student's accuracy; the tick is the paper's break-even. */
 .rs-sure { background: var(--dark-2); border: 1px solid var(--dark-line); border-radius: var(--rad); padding: var(--s3) var(--s4); margin-bottom: var(--s3); }
 .rs-sure-bar { position: relative; height: 8px; border-radius: var(--rad-full); background: var(--dark-line); margin-top: var(--s2); }
 .rs-sure-bar span { display: block; height: 100%; border-radius: var(--rad-full); background: var(--blue); }
