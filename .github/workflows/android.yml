@@ -158,7 +158,7 @@ jobs:
       - name: Check no APK is nested in the APK or the AAB
         run: |
           for f in out/*.apk frontend/android/app/build/outputs/bundle/release/app-release.aab; do
-            if unzip -l "$f" | grep -qi '\.apk$'; then echo "::error::$f contains an .apk file"; unzip -l "$f" | grep -i '\.apk$'; exit 1; fi
+            if unzip -Z1 "$f" | grep -qi '\.apk$'; then echo "::error::$f contains an .apk file"; unzip -Z1 "$f" | grep -i '\.apk$'; exit 1; fi
           done
           echo "No nested .apk."
 
