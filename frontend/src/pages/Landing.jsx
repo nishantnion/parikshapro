@@ -73,7 +73,7 @@ const STEPS = [
 const WHY = [
   { Icon: Gauge, t: 'Confidence Meter', d: 'Tag an answer Sure, 50-50 or Guess as you take the test. Afterwards see how each kind did on that paper, in marks, next to the accuracy at which guessing breaks even under the exam’s negative marking.' },
   { Icon: Scale, t: 'Where did my marks go?', d: 'Your score broken down into marks not attempted, marks wrong answers did not earn, and the negative-marking penalty. Worked out from the paper’s own marking.' },
-  { Icon: Repeat2, t: 'My mistakes', d: 'Redo the questions you got wrong, untimed, without using a test. Questions you fix come back after 1, 3, 7 and 21 days.' },
+  { Icon: Repeat2, t: 'Practise your mistakes', d: 'Redo the questions you got wrong, untimed, without using a test. Questions you fix come back after 1, 3, 7 and 21 days.' },
   { Icon: ListChecks, t: 'Analysis and solutions', d: 'Right answers by section, strong and weak topics, an AI analysis, and a worked solution for every question.' },
 ];
 
@@ -83,7 +83,7 @@ const LIMITS = [
   'Not affiliated with NTA, UPSC, SSC or any exam body. No promise of marks, ranks or selection.',
   'Free accounts take Easy papers. Medium, Hard and Adaptive need a pack.',
   'The app is in English only for now. There are no video lectures.',
-  'Revision dates for your mistakes list are kept on your device. A new phone starts the list again.',
+  'Revision dates for your mistakes are kept on your device. A new phone starts the list again.',
   'Confidence Meter tags are what you chose during the test. They describe one paper, not a prediction.',
 ];
 
@@ -358,7 +358,7 @@ export default function Landing() {
             <Feat id="f5" img={imgReview} h="844" alt="The analysis screen listing an incorrect question with your answer, the correct answer and a short explanation." title="A solution for every question">
               <p>Review every question with your answer, the correct answer and the working. AI-written solutions can contain mistakes, so check anything that looks off.</p>
             </Feat>
-            <Feat id="f6" flip img={imgMistakes} h="530" alt="The Practise your mistakes screen with topic chips and a Start questions button." title="My mistakes">
+            <Feat id="f6" flip img={imgMistakes} h="530" alt="The Practise your mistakes screen with topic chips and a Start questions button." title="Practise your mistakes">
               <p>Your wrong answers are collected for untimed practice that uses no test. Questions you fix come back after 1, 3, 7 and 21 days. The revision dates stay on your device.</p>
             </Feat>
             <h3 className="ld-also">Also included</h3>

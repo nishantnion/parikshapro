@@ -80,7 +80,7 @@ export async function initPush() {
     // Android does not surface a tray banner while the app is foregrounded.
     // A toast substitutes for it; the sidebar's existing notification poll
     // is what actually adds the row, so there is nothing else to do here.
-    toast(notification.body || notification.title || 'Naya notification aaya', { icon: '🔔' });
+    toast(notification.body || notification.title || 'New notification', { icon: '🔔' });
   });
 
   PushNotifications.addListener('pushNotificationActionPerformed', (action) => {

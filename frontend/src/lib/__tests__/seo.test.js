@@ -72,6 +72,6 @@ test('the landing hero names the brand once as RankDesk AI and index.html fallba
   const lead = landing.match(/<p className="ld-lead">([^<]+)<\/p>/)[1];
   assert.ok(index.includes(lead), 'noscript lead paragraph must equal the Landing hero paragraph');
   assert.equal((lead.match(/RankDesk AI/g) || []).length, 1);
-  for (const t of ['Confidence Meter', 'My mistakes']) assert.ok(landing.includes(t) && index.includes(t), t);
+  for (const t of ['Confidence Meter', 'Practise your mistakes']) assert.ok(landing.includes(t) && index.includes(t), t);
   assert.ok(index.includes('No promise of marks, ranks or selection.') && landing.includes('No promise of marks, ranks or selection.'));
 });

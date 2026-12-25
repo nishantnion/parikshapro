@@ -527,7 +527,7 @@ export default function Dashboard() {
             {(toFix > 0 || dueN > 0) && (
               <section className="ui-card" aria-label="Practise your mistakes">
                 <ul className="hm-start">
-                  {dueN > 0 && <li><LinkRow icon={RotateCcw} title={`Aaj revise karne ke liye ${dueN}\u00a0sawal`} sub="Galtiyon ki revision. Progress is saved on this device." onClick={() => navigate('/mistakes')} /></li>}
+                  {dueN > 0 && <li><LinkRow icon={RotateCcw} title={`${dueN}\u00a0question${dueN === 1 ? "" : "s"} to revise today`} sub="Mistakes revision. Progress is saved on this device." onClick={() => navigate('/mistakes')} /></li>}
                   {toFix > 0 && <li><LinkRow icon={Target} title={`Practise your mistakes · ${toFix}\u00a0to\u00a0fix`} sub="Untimed. Uses no test credit." onClick={() => navigate('/mistakes')} /></li>}
                 </ul>
               </section>

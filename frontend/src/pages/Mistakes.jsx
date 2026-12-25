@@ -176,8 +176,8 @@ export default function Mistakes() {
         <Top onBack={back} title="Practise your mistakes" sub={`${info.total_wrong} to fix · untimed · uses no test credit`} />
         {dueN > 0 && (
           <section className="ui-card mk-rev" aria-label="Revision due today">
-            <div className="ui-card-title">Aaj revise karne ke liye {dueN} sawal</div>
-            <p className="mk-note">Galtiyon ki revision: questions you fixed come back four times, after 1, 3, 7 and 21 days. A wrong answer starts that question again from day 1. Your progress is saved on this device only.</p>
+            <div className="ui-card-title">{noun(dueN)} to revise today</div>
+            <p className="mk-note">Mistakes revision: questions you fixed come back four times, after 1, 3, 7 and 21 days. A wrong answer starts that question again from day 1. Your progress is saved on this device only.</p>
             <button type="button" className="ui-btn" disabled={busy} onClick={() => reviseNow()}>
               {busy ? <><LoaderCircle size={18} className="ui-spin" aria-hidden="true" /> Loading</> : <>Revise {noun(Math.min(SET, dueN))} <ArrowRight size={18} aria-hidden="true" /></>}
             </button>
